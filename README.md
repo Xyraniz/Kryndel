@@ -25,7 +25,15 @@ make
 ./tools/kry /tmp/hello.kexe
 ```
 
-The direct file form is useful for desktop integrations. On Windows, the release installer associates `.kry` and `.kexe` with Kryndel for the current user. On Linux, `make install-association` installs a per-user desktop association.
+On Windows, the compiler can also be built directly from a checkout in PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force build | Out-Null
+go build -o .\build\kry.exe .\cmd\kry
+.\build\kry.exe run .\examples\hello.kry
+```
+
+The direct file form is useful for desktop integrations. A published Windows release includes an installer that associates `.kry` and `.kexe` with Kryndel for the current user. On Linux, `make install-association` installs a per-user desktop association.
 
 ## Commands
 
@@ -96,7 +104,7 @@ For concurrent workers, `TaskGroup` provides structured ownership, cancellation 
 
 Direct self-recursive calls in tail position use a runtime trampoline, allowing iterative algorithms written recursively without consuming one call-depth slot per iteration.
 
-Kryndel has three build products: `kry run` interprets portable source; `kry build --format=kexe` writes a portable `KRYNATIVE6` bundle containing validated source and canonical typed KIR; and native formats emit machine code. The loader validates embedded KIR against the representation regenerated from those sources. `--format=elf` and `--format=exe` use the generated-C ahead-of-time backend by default. With `--target=windows-x64 --no-external-toolchain`, `--format=exe` selects the direct PE backend and emits machine code without C; `--format=pe-direct` requests that backend explicitly. Both direct PE routes support a documented subset and report unsupported source features before writing an executable. On the direct PE backend, `--gui` sets the Windows GUI subsystem field in the PE header; it does not provide GUI toolkit APIs. `--format=elf-direct` emits Linux amd64 machine code without C for its documented subset. Windows C AOT (`--format=exe` without the flag) still requires MinGW; Linux C AOT requires `cc`/`gcc`/`clang`. `--no-external-toolchain` rejects C formats without a direct target backend, and successful builds print the selected backend and toolchain dependency. `--format=c` emits C source without compiling it. For the Kryndel-authored compiler, `bash scripts/build-selfhost-pe.sh program.kry [program.exe]` runs the locked Stage 1 compiler ELF on Linux amd64/WSL and emits a Windows PE without Go, C, an assembler, or a linker. The generated-C AOT backend supports the TCP client builtins `tcp_connect`, `tcp_send`, `tcp_receive`, and `tcp_close`, plus SQLite `sqlite_open`, `sqlite_exec`, `sqlite_query`, and `sqlite_close`, on Linux amd64/arm64 and Windows amd64. SQLite dynamically loads a system runtime library; see [native backend limits](docs/native.md#sqlite-in-c-aot) for the library names and value limits. TCP listeners, UDP, HTTP/TLS, WebSockets, FFI, regex handles, camera/display APIs, geolocation, process enumeration, and Windows APIs remain unsupported in native backends. The direct ELF and PE backends reject TCP and SQLite builtins. Unsupported host integrations report an explicit builtin diagnostic instead of being silently degraded; the interpreter remains the complete host-integration backend.
+Kryndel has three build products: `kry run` interprets portable source; `kry build --format=kexe` writes a portable `KRYNATIVE6` bundle containing validated source and canonical typed KIR; and native formats emit machine code. The loader validates embedded KIR against the representation regenerated from those sources. `--format=elf` and `--format=exe` use the generated-C ahead-of-time backend by default. With `--target=windows-x64 --no-external-toolchain`, `--format=exe` selects the direct PE backend and emits machine code without C; `--format=pe-direct` requests that backend explicitly. Both direct PE routes support a documented subset and report unsupported source features before writing an executable. On the direct PE backend, `--gui` sets the Windows GUI subsystem field in the PE header; it does not provide GUI toolkit APIs. `--format=elf-direct` emits Linux amd64 machine code without C for its documented subset. Windows C AOT (`--format=exe` without the flag) still requires MinGW; Linux C AOT requires `cc`/`gcc`/`clang`. `--no-external-toolchain` rejects C formats without a direct target backend, and successful builds print the selected backend and toolchain dependency. `--format=c` emits C source without compiling it. On Linux amd64 or WSL, `scripts/build-selfhost-pe.sh` uses the locked Stage 1 compiler to generate Windows PE for its supported subset. The Stage 1–3 compiler bootstrap is reproducible on Linux amd64; see [the bootstrap contract](selfhost/bootstrap-contract.md) for its verified stages and boundaries. The generated-C AOT backend supports the TCP client builtins `tcp_connect`, `tcp_send`, `tcp_receive`, and `tcp_close`, plus SQLite `sqlite_open`, `sqlite_exec`, `sqlite_query`, and `sqlite_close`, on Linux amd64/arm64 and Windows amd64. SQLite dynamically loads a system runtime library; see [native backend limits](docs/native.md#sqlite-in-c-aot) for the library names and value limits. TCP listeners, UDP, HTTP/TLS, WebSockets, FFI, regex handles, camera/display APIs, geolocation, process enumeration, and Windows APIs remain unsupported in native backends. The direct ELF and PE backends reject TCP and SQLite builtins. Unsupported host integrations report an explicit builtin diagnostic instead of being silently degraded; the interpreter remains the complete host-integration backend.
 
 Project dependencies are managed with `kry install PACKAGE` and removed with `kry uninstall PACKAGE [PACKAGE ...]`. Uninstall updates `kry.toml`, prunes `vendor/`, and rewrites `kry.lock` while retaining transitive packages still required by another direct dependency. The global download cache is intentionally preserved.
 
@@ -109,9 +117,11 @@ The cryptography library covers hashing (`crypto_sha256`, `crypto_sha512`, `cryp
 Built artifacts can be protected. `kry build --encrypt` wraps an artifact in the authenticated `KRYSEAL1` container — AES-256-GCM under a PBKDF2-HMAC-SHA-256 key derived from a passphrase — and the plaintext artifact never touches disk. A wrong passphrase, a truncated file, or any tampering fails the GCM tag check and is reported as a categorized artifact diagnostic. Supply the secret with `--passphrase` or `--passphrase-file`; running a sealed `.kexe` interactively prompts for it. `kry build --obfuscate` masks string literals in the native binary so a `strings` scan does not reveal messages or secrets, without changing observable output.
 
 ```sh
-kry build app.kry --format=elf --encrypt --passphrase-file secret.txt --obfuscate
-kry run app.kexe --passphrase-file secret.txt
+kry --passphrase-file secret.txt build app.kry --encrypt -o app.kexe
+kry --passphrase-file secret.txt run app.kexe
 ```
+
+Encryption applies to portable `.kexe` artifacts. For a native build with masked string literals, use `kry build app.kry --format=elf --obfuscate` on a supported Linux toolchain.
 
 ## Python-style ergonomics
 

@@ -29,6 +29,7 @@ static KValue k_fs_read_text(KValue path) {
     if (!f) return kv_res(0,k_fs_path_error("open",path));
     fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET);
     if (n<0) { fclose(f); return kv_res(0,kv_cstr("cannot read file")); }
+    if ((long long)n>k_max_file_read) { fclose(f); return kv_res(0,kv_cstr("file exceeds configured input limit")); }
     char *buf=(char*)kalloc((size_t)n+1);
     size_t got=fread(buf,1,(size_t)n,f); fclose(f);
     buf[got]=0;
@@ -46,6 +47,7 @@ static KValue k_fs_read_bytes(KValue path) {
     if (!f) return kv_res(0,k_fs_path_error("open",path));
     fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET);
     if (n<0) { fclose(f); return kv_res(0,kv_cstr("cannot read file")); }
+    if ((long long)n>k_max_file_read) { fclose(f); return kv_res(0,kv_cstr("file exceeds configured input limit")); }
     char *buf=(char*)kalloc((size_t)n+1);
     size_t got=fread(buf,1,(size_t)n,f); fclose(f);
     return kv_res(1,kv_bytesn(buf,got));

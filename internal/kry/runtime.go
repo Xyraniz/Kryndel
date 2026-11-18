@@ -26,6 +26,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -757,11 +758,38 @@ type ExecContext struct {
 	Memory       int64
 	Calls        int
 	Output       int64
+	shared       *executionBudget
+}
+
+type executionBudget struct {
+	instructions atomic.Uint64
+	memory       atomic.Int64
+}
+
+func (x *ExecContext) shareBudget() *executionBudget {
+	if x.shared == nil {
+		x.shared = &executionBudget{}
+		x.shared.instructions.Store(x.Instructions)
+		x.shared.memory.Store(x.Memory)
+	}
+	return x.shared
 }
 
 func (x *ExecContext) step(src *Source, line, col int) *Diagnostic {
-	if x.Instructions >= x.Lim.MaxInstructions {
-		return Diag(CatResource, src, line, col, "instruction limit exceeded")
+	if x.shared == nil {
+		if x.Instructions >= x.Lim.MaxInstructions {
+			return Diag(CatResource, src, line, col, "instruction limit exceeded")
+		}
+	} else {
+		for {
+			used := x.shared.instructions.Load()
+			if used >= x.Lim.MaxInstructions {
+				return Diag(CatResource, src, line, col, "instruction limit exceeded")
+			}
+			if x.shared.instructions.CompareAndSwap(used, used+1) {
+				break
+			}
+		}
 	}
 	x.Instructions++
 	return x.contextFailure(src, line, col)
@@ -778,8 +806,23 @@ func (x *ExecContext) contextFailure(src *Source, line, col int) *Diagnostic {
 	}
 }
 func (x *ExecContext) account(n int64, src *Source, line, col int) *Diagnostic {
-	if n < 0 || x.Memory > x.Lim.MaxMemoryBytes-n {
+	if n < 0 || n > x.Lim.MaxMemoryBytes {
 		return Diag(CatResource, src, line, col, "memory budget exceeded")
+	}
+	if x.shared == nil {
+		if x.Memory > x.Lim.MaxMemoryBytes-n {
+			return Diag(CatResource, src, line, col, "memory budget exceeded")
+		}
+	} else {
+		for {
+			used := x.shared.memory.Load()
+			if used > x.Lim.MaxMemoryBytes-n {
+				return Diag(CatResource, src, line, col, "memory budget exceeded")
+			}
+			if x.shared.memory.CompareAndSwap(used, used+n) {
+				break
+			}
+		}
 	}
 	x.Memory += n
 	return nil
@@ -3063,7 +3106,7 @@ func (r *Runtime) evalBuiltin(e *Expr, b Builtin, a []Value) (Value, *Diagnostic
 		}
 		return resVal(true, stringVal(host)), nil
 	case "dotenv_load":
-		data, err := r.Sandbox.ReadFile(a[0].S)
+		data, err := r.readFileLimited(a[0].S)
 		if err != nil {
 			return resVal(false, stringVal(err.Error())), nil
 		}
@@ -3759,12 +3802,9 @@ func (r *Runtime) evalBuiltin(e *Expr, b Builtin, a []Value) (Value, *Diagnostic
 		}
 		return resVal(true, nilVal()), nil
 	case "fs_read_bytes":
-		v, err := r.Sandbox.Read(a[0].S)
+		v, err := r.readFileLimited(a[0].S)
 		if err != nil {
 			return resVal(false, stringVal(err.Error())), nil
-		}
-		if len(v) > r.Lim.MaxSourceBytes {
-			return resVal(false, stringVal("file exceeds configured input limit")), nil
 		}
 		return resVal(true, bytesVal(v)), nil
 	case "fs_write_bytes":
@@ -3912,11 +3952,7 @@ func (r *Runtime) evalBuiltin(e *Expr, b Builtin, a []Value) (Value, *Diagnostic
 		return resVal(true, nilVal()), nil
 	case "fs_copy_file":
 		src, dst := a[0].S, a[1].S
-		data, err := r.Sandbox.ReadFile(src)
-		if err != nil {
-			return resVal(false, stringVal(err.Error())), nil
-		}
-		if err := r.Sandbox.WriteFile(dst, data, 0644); err != nil {
+		if err := r.Sandbox.CopyFile(src, dst); err != nil {
 			return resVal(false, stringVal(err.Error())), nil
 		}
 		return resVal(true, nilVal()), nil
@@ -3981,18 +4017,14 @@ func (r *Runtime) evalBuiltin(e *Expr, b Builtin, a []Value) (Value, *Diagnostic
 		}
 		return stringVal(os.TempDir()), nil
 	case "fs_temp_file":
-		directory := ""
 		if r.Sandbox.Restricted {
-			if err := r.Sandbox.MkdirAll("tmp", 0o700); err != nil {
-				return resVal(false, stringVal(err.Error())), nil
-			}
-			var err error
-			directory, err = r.Sandbox.Resolve("tmp", true)
+			name, err := r.Sandbox.restrictedTempFile(a[0].S)
 			if err != nil {
 				return resVal(false, stringVal(err.Error())), nil
 			}
+			return resVal(true, stringVal(name)), nil
 		}
-		f, err := os.CreateTemp(directory, a[0].S+"-*")
+		f, err := os.CreateTemp("", a[0].S+"-*")
 		if err != nil {
 			return resVal(false, stringVal(err.Error())), nil
 		}
@@ -4000,14 +4032,6 @@ func (r *Runtime) evalBuiltin(e *Expr, b Builtin, a []Value) (Value, *Diagnostic
 		if err := f.Close(); err != nil {
 			_ = os.Remove(name)
 			return resVal(false, stringVal(err.Error())), nil
-		}
-		if r.Sandbox.Restricted {
-			relative, err := filepath.Rel(r.Sandbox.Root, name)
-			if err != nil {
-				_ = os.Remove(name)
-				return resVal(false, stringVal(err.Error())), nil
-			}
-			name = filepath.ToSlash(relative)
 		}
 		return resVal(true, stringVal(name)), nil
 	case "async_sleep_ms":
@@ -4731,8 +4755,28 @@ func (r *Runtime) substring(e *Expr, a []Value) (Value, *Diagnostic) {
 	}
 	return resVal(true, stringVal(string(rs[start:start+n]))), nil
 }
+func (r *Runtime) readFileLimited(path string) ([]byte, error) {
+	limit := min(r.Lim.MaxSourceBytes, r.Lim.MaxStringBytes)
+	used := r.Ctx.Memory
+	if r.Ctx.shared != nil {
+		used = r.Ctx.shared.memory.Load()
+	}
+	remaining := r.Lim.MaxMemoryBytes - used
+	if remaining < int64(limit) {
+		limit = int(max(remaining, 0))
+	}
+	data, err := r.Sandbox.ReadLimited(path, limit)
+	if err != nil {
+		return nil, err
+	}
+	if diagnostic := r.Ctx.account(int64(len(data)), nil, 1, 1); diagnostic != nil {
+		return nil, errors.New(diagnostic.Message)
+	}
+	return data, nil
+}
+
 func (r *Runtime) readText(path string) (Value, *Diagnostic) {
-	data, err := r.Sandbox.Read(path)
+	data, err := r.readFileLimited(path)
 	if err != nil {
 		return resVal(false, stringVal(err.Error())), nil
 	}
@@ -4754,6 +4798,7 @@ func (r *Runtime) spawn(e *Expr, name string) (Value, *Diagnostic) {
 	r.Threads = append(r.Threads, t)
 	threadsSnapshot := append([]*Thread(nil), r.Threads...)
 	channelsSnapshot := append([]*Channel(nil), r.Channels...)
+	budget := r.Ctx.shareBudget()
 	channelSnapshot := make(map[string]Value)
 	for n, b := range r.Global.Values {
 		if b.Value.Kind == VChannel || b.Value.Kind == VShared {
@@ -4763,7 +4808,7 @@ func (r *Runtime) spawn(e *Expr, name string) (Value, *Diagnostic) {
 	go func() {
 		defer close(t.Done)
 		dispatchMu, dispatch := r.dispatchStateForWorker()
-		wr := &Runtime{Prog: r.Prog, Checker: r.Checker, Funcs: r.Funcs, Global: newRunScope(nil), Lim: r.Lim, Sandbox: r.Sandbox, Ctx: &ExecContext{Ctx: ctx, Cancel: cancel, Lim: r.Lim}, Channels: channelsSnapshot, Threads: threadsSnapshot, Dispatch: dispatch, sharedDispatchMu: dispatchMu, Worker: true, discordRates: r.discordRates, discordCache: r.discordCache, discordAPIBaseURL: r.discordAPIBaseURL, discordGateway: r.discordGateway}
+		wr := &Runtime{Prog: r.Prog, Checker: r.Checker, Funcs: r.Funcs, Global: newRunScope(nil), Lim: r.Lim, Sandbox: r.Sandbox, Ctx: &ExecContext{Ctx: ctx, Cancel: cancel, Lim: r.Lim, shared: budget}, Channels: channelsSnapshot, Threads: threadsSnapshot, Dispatch: dispatch, sharedDispatchMu: dispatchMu, Worker: true, discordRates: r.discordRates, discordCache: r.discordCache, discordAPIBaseURL: r.discordAPIBaseURL, discordGateway: r.discordGateway}
 		wr.Worker = true
 		for n, v := range channelSnapshot {
 			_ = wr.Global.define(n, v, false)

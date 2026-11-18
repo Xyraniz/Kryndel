@@ -192,7 +192,7 @@ func TestPackageDownloadRejectsDependencyMetadataMismatch(t *testing.T) {
 	cache := filepath.Join(root, "cache")
 	pm := &PackageManager{Registry: server.URL, Client: server.Client(), CacheDir: cache}
 	version := RegistryVersion{Version: "1.0.0", URL: "/package.tar.gz", SHA256: hex.EncodeToString(sum[:])}
-	if _, err := pm.download("util", version); err == nil || !strings.Contains(err.Error(), "dependency metadata does not match") {
+	if _, _, err := pm.download("util", version); err == nil || !strings.Contains(err.Error(), "dependency metadata does not match") {
 		t.Fatalf("download accepted dependency metadata missing from the index: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(cache, "archives", "util-1.0.0.tar.gz")); !os.IsNotExist(err) {
@@ -228,7 +228,7 @@ func TestPackageDownloadRejectsIncompatibleCompilerRequirement(t *testing.T) {
 	cache := filepath.Join(root, "cache")
 	pm := &PackageManager{Registry: server.URL, Client: server.Client(), CacheDir: cache}
 	version := RegistryVersion{Version: "1.0.0", URL: "/package.tar.gz", SHA256: hex.EncodeToString(sum[:])}
-	if _, err := pm.download("future", version); err == nil || !strings.Contains(err.Error(), `package "future" requires Kryndel ">=999.0.0", current compiler is `+CompilerVersion) {
+	if _, _, err := pm.download("future", version); err == nil || !strings.Contains(err.Error(), `package "future" requires Kryndel ">=999.0.0", current compiler is `+CompilerVersion) {
 		t.Fatalf("download did not reject the incompatible package requirement: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(cache, "archives", "future-1.0.0.tar.gz")); !os.IsNotExist(err) {

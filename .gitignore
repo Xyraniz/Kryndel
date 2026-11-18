@@ -27,6 +27,7 @@ venv/
 *.log
 *.tmp
 *.swp
+.kry-project.lock
 
 # Editors
 .vscode/

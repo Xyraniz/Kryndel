@@ -751,6 +751,7 @@ func (g *cgen) emitMain() {
 		maxMemory = DefaultLimits().MaxMemoryBytes
 	}
 	fmt.Fprintf(&g.buf, "  k_max_mem = %dLL;\n", maxMemory)
+	fmt.Fprintf(&g.buf, "  k_max_file_read = %dLL;\n", min(g.limits.MaxSourceBytes, g.limits.MaxStringBytes))
 	fmt.Fprintf(&g.buf, "  k_max_tcp_receive = %dLL;\n", g.limits.MaxSourceBytes)
 	fmt.Fprintf(&g.buf, "  k_max_array_elements = %dLL;\n", g.limits.MaxArrayElements)
 	wallMS := g.limits.MaxWallTimeMS

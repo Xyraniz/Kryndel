@@ -249,6 +249,10 @@ func ReadManifest(dir string) (PackageManifest, error) {
 }
 
 func ValidateProjectForPath(path string) error {
+	return validateProjectForPath(path, "")
+}
+
+func validateProjectForPath(path, restrictedRoot string) error {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
 		return err
@@ -256,6 +260,35 @@ func ValidateProjectForPath(path string) error {
 	dir := filepath.Dir(absPath)
 	if info, statErr := os.Stat(absPath); statErr == nil && info.IsDir() {
 		dir = absPath
+	}
+	if restrictedRoot != "" {
+		root, err := filepath.Abs(restrictedRoot)
+		if err != nil || !within(root, dir) {
+			return fmt.Errorf("project path is outside restricted root")
+		}
+		sandbox := Sandbox{Root: root, Restricted: true}
+		for {
+			manifestPath := filepath.Join(dir, "kry.toml")
+			relative, err := filepath.Rel(root, manifestPath)
+			if err != nil {
+				return err
+			}
+			data, err := sandbox.ReadLimited(relative, 16<<20)
+			if err == nil {
+				manifest, err := ParseManifest(string(data))
+				if err != nil {
+					return fmt.Errorf("invalid project manifest %s: %w", manifestPath, err)
+				}
+				return ValidateCompilerRequirement(manifest.Name, manifest.Kryndel)
+			}
+			if !os.IsNotExist(err) {
+				return fmt.Errorf("cannot inspect project manifest %s: %w", manifestPath, err)
+			}
+			if dir == root {
+				return nil
+			}
+			dir = filepath.Dir(dir)
+		}
 	}
 	for {
 		manifestPath := filepath.Join(dir, "kry.toml")
@@ -284,6 +317,11 @@ func AddDependency(dir, name, version string) error {
 	if !validPackageName(name) {
 		return fmt.Errorf("invalid package name %q", name)
 	}
+	unlock, err := lockPackageProject(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	m, err := ReadManifest(dir)
 	if err != nil {
 		return err
@@ -295,6 +333,20 @@ func AddDependency(dir, name, version string) error {
 	return WriteManifest(dir, m)
 }
 
+func RemoveDependency(dir, name string) error {
+	unlock, err := lockPackageProject(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	m, err := ReadManifest(dir)
+	if err != nil {
+		return err
+	}
+	delete(m.Dependencies, name)
+	return WriteManifest(dir, m)
+}
+
 func (pm *PackageManager) index(name string) (RegistryIndex, error) {
 	if !validPackageName(name) {
 		return RegistryIndex{}, fmt.Errorf("invalid package name %q", name)
@@ -302,10 +354,14 @@ func (pm *PackageManager) index(name string) (RegistryIndex, error) {
 	cachePath := filepath.Join(pm.CacheDir, "index", name+".json")
 	var data []byte
 	if pm.Offline {
-		var err error
-		data, err = os.ReadFile(cachePath)
+		file, err := os.Open(cachePath)
 		if err != nil {
 			return RegistryIndex{}, fmt.Errorf("offline mode: registry index for %s is not cached", name)
+		}
+		data, err = ReadAllLimit(file, 4<<20)
+		_ = file.Close()
+		if err != nil {
+			return RegistryIndex{}, err
 		}
 	} else {
 		resp, err := pm.httpClient().Get(pm.Registry + "/index/" + url.PathEscape(name) + ".json")
@@ -316,12 +372,13 @@ func (pm *PackageManager) index(name string) (RegistryIndex, error) {
 		if resp.StatusCode != http.StatusOK {
 			return RegistryIndex{}, fmt.Errorf("registry returned HTTP %d", resp.StatusCode)
 		}
-		data, err = io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		data, err = io.ReadAll(io.LimitReader(resp.Body, (4<<20)+1))
 		if err != nil {
 			return RegistryIndex{}, err
 		}
-		_ = os.MkdirAll(filepath.Dir(cachePath), 0o755)
-		_ = os.WriteFile(cachePath, data, 0o644)
+	}
+	if len(data) > 4<<20 {
+		return RegistryIndex{}, fmt.Errorf("registry index is too large")
 	}
 	var idx RegistryIndex
 	if err := json.Unmarshal(data, &idx); err != nil {
@@ -349,57 +406,43 @@ func (pm *PackageManager) index(name string) (RegistryIndex, error) {
 		}
 	}
 	sort.Slice(idx.Versions, func(i, j int) bool { return compareVersion(idx.Versions[i].Version, idx.Versions[j].Version) > 0 })
+	if !pm.Offline {
+		if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err == nil {
+			_ = atomicWrite(cachePath, data)
+		}
+	}
 	return idx, nil
 }
 
-func (pm *PackageManager) resolve(name, constraint string) (RegistryVersion, error) {
-	if _, err := parseVersionConstraint(constraint); err != nil {
-		return RegistryVersion{}, fmt.Errorf("invalid version constraint for %s: %w", name, err)
-	}
-	idx, err := pm.index(name)
-	if err != nil {
-		return RegistryVersion{}, err
-	}
-	for _, v := range idx.Versions {
-		if satisfies(v.Version, constraint) {
-			return v, nil
-		}
-	}
-	return RegistryVersion{}, fmt.Errorf("no version of %s satisfies %q", name, constraint)
-}
-
-func (pm *PackageManager) download(name string, v RegistryVersion) (LockedPackage, error) {
+func (pm *PackageManager) download(name string, v RegistryVersion) (LockedPackage, []byte, error) {
 	if v.URL == "" || v.SHA256 == "" {
-		return LockedPackage{}, fmt.Errorf("registry entry for %s@%s lacks URL or SHA-256", name, v.Version)
+		return LockedPackage{}, nil, fmt.Errorf("registry entry for %s@%s lacks URL or SHA-256", name, v.Version)
 	}
-	downloadURL := v.URL
-	if parsed, err := url.Parse(downloadURL); err == nil && !parsed.IsAbs() {
-		downloadURL = pm.Registry + "/" + strings.TrimLeft(downloadURL, "/")
-	}
+	downloadURL := pm.packageURL(v.URL)
 	archivePath := filepath.Join(pm.CacheDir, "archives", name+"-"+v.Version+".tar.gz")
 	var data []byte
 	var err error
 	if pm.Offline {
-		data, err = os.ReadFile(archivePath)
+		data, err = readPackageArchive(archivePath)
 		if err != nil {
-			return LockedPackage{}, fmt.Errorf("offline mode: package %s@%s is not cached", name, v.Version)
+			return LockedPackage{}, nil, fmt.Errorf("offline mode: package %s@%s is not cached", name, v.Version)
 		}
 	} else {
 		resp, getErr := pm.httpClient().Get(downloadURL)
 		if getErr != nil {
-			return LockedPackage{}, getErr
+			return LockedPackage{}, nil, getErr
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			return LockedPackage{}, fmt.Errorf("package download returned HTTP %d", resp.StatusCode)
+			return LockedPackage{}, nil, fmt.Errorf("package download returned HTTP %d", resp.StatusCode)
 		}
 		data, err = io.ReadAll(io.LimitReader(resp.Body, maxPackageArchiveBytes+1))
 		if err != nil {
-			return LockedPackage{}, err
+			return LockedPackage{}, nil, err
 		}
 	}
 	if int64(len(data)) > maxPackageArchiveBytes {
-		return LockedPackage{}, fmt.Errorf("package is too large")
+		return LockedPackage{}, nil, fmt.Errorf("package is too large")
 	}
 	sum := sha256.Sum256(data)
 	got := hex.EncodeToString(sum[:])
@@ -407,49 +450,53 @@ func (pm *PackageManager) download(name string, v RegistryVersion) (LockedPackag
 		if pm.Offline {
 			_ = os.Remove(archivePath)
 		}
-		return LockedPackage{}, fmt.Errorf("hash mismatch for %s@%s", name, v.Version)
+		return LockedPackage{}, nil, fmt.Errorf("hash mismatch for %s@%s", name, v.Version)
 	}
 	manifest, err := validatePackageArchive(data, name, v.Version)
 	if err != nil {
 		if pm.Offline {
 			_ = os.Remove(archivePath)
 		}
-		return LockedPackage{}, fmt.Errorf("invalid package %s@%s: %w", name, v.Version, err)
+		return LockedPackage{}, nil, fmt.Errorf("invalid package %s@%s: %w", name, v.Version, err)
 	}
 	if !sameStringMap(manifest.Dependencies, v.Dependencies) || !sameTargetDependencyMap(manifest.TargetDependencies, v.TargetDependencies) {
 		if pm.Offline {
 			_ = os.Remove(archivePath)
 		}
-		return LockedPackage{}, fmt.Errorf("package %s@%s dependency metadata does not match the registry index", name, v.Version)
+		return LockedPackage{}, nil, fmt.Errorf("package %s@%s dependency metadata does not match the registry index", name, v.Version)
 	}
 	if err := ValidateCompilerRequirement(manifest.Name, manifest.Kryndel); err != nil {
-		return LockedPackage{}, err
-	}
-	dir := filepath.Join(pm.CacheDir, name+"-"+v.Version)
-	if err := os.RemoveAll(dir); err != nil {
-		return LockedPackage{}, err
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return LockedPackage{}, err
-	}
-	if err := extractPackage(data, dir); err != nil {
-		_ = os.RemoveAll(dir)
-		if pm.Offline {
-			_ = os.Remove(archivePath)
-		}
-		return LockedPackage{}, err
+		return LockedPackage{}, nil, err
 	}
 	if !pm.Offline {
 		if err := os.MkdirAll(filepath.Dir(archivePath), 0o755); err != nil {
-			_ = os.RemoveAll(dir)
-			return LockedPackage{}, err
+			return LockedPackage{}, nil, err
 		}
 		if err := atomicWrite(archivePath, data); err != nil {
-			_ = os.RemoveAll(dir)
-			return LockedPackage{}, err
+			matching := false
+			for attempt := 0; attempt < 20; attempt++ {
+				cached, readErr := readPackageArchive(archivePath)
+				if readErr == nil && bytes.Equal(cached, data) {
+					matching = true
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			if !matching {
+				return LockedPackage{}, nil, err
+			}
 		}
 	}
-	return LockedPackage{Name: name, Version: v.Version, URL: downloadURL, SHA256: got, Dependencies: v.Dependencies}, nil
+	return LockedPackage{Name: name, Version: v.Version, URL: downloadURL, SHA256: got, Dependencies: v.Dependencies}, data, nil
+}
+
+func readPackageArchive(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return io.ReadAll(io.LimitReader(file, maxPackageArchiveBytes+1))
 }
 
 func sameStringMap(a, b map[string]string) bool {
@@ -568,6 +615,37 @@ func safeArchivePath(name string) (string, error) {
 }
 
 func (pm *PackageManager) Install(dir string, requested []string) (LockFile, error) {
+	return pm.installWithProjectLock(dir, requested, false, false)
+}
+
+func (pm *PackageManager) Update(dir string, requested []string) (LockFile, error) {
+	return pm.installWithProjectLock(dir, requested, true, false)
+}
+
+// InstallOrInit also creates a manifest and entrypoint for a new CLI project.
+func (pm *PackageManager) InstallOrInit(dir string, requested []string, update bool) (LockFile, error) {
+	return pm.installWithProjectLock(dir, requested, update, true)
+}
+
+func (pm *PackageManager) installWithProjectLock(dir string, requested []string, update, initialize bool) (LockFile, error) {
+	unlock, err := lockPackageProject(dir)
+	if err != nil {
+		return LockFile{}, err
+	}
+	defer unlock()
+	if initialize {
+		if _, err := os.Stat(filepath.Join(dir, "kry.toml")); os.IsNotExist(err) {
+			if err := EnsureProject(dir, filepath.Base(dir)); err != nil {
+				return LockFile{}, err
+			}
+		} else if err != nil {
+			return LockFile{}, err
+		}
+	}
+	return pm.install(dir, requested, update)
+}
+
+func (pm *PackageManager) install(dir string, requested []string, update bool) (LockFile, error) {
 	m, err := ReadManifest(dir)
 	if err != nil {
 		return LockFile{}, err
@@ -575,11 +653,15 @@ func (pm *PackageManager) Install(dir string, requested []string) (LockFile, err
 	if err := ValidateCompilerRequirement(m.Name, m.Kryndel); err != nil {
 		return LockFile{}, err
 	}
+	manifestChanged := false
 	for _, name := range requested {
-		if err := AddDependency(dir, name, "*"); err != nil {
-			return LockFile{}, err
+		if !validPackageName(name) {
+			return LockFile{}, fmt.Errorf("invalid package name %q", name)
 		}
-		m.Dependencies[name] = "*"
+		if _, exists := m.Dependencies[name]; !exists {
+			m.Dependencies[name] = "*"
+			manifestChanged = true
+		}
 	}
 	target := runtime.GOOS + "-" + runtime.GOARCH
 	if runtime.GOOS == "windows" && runtime.GOARCH == "amd64" {
@@ -588,47 +670,83 @@ func (pm *PackageManager) Install(dir string, requested []string) (LockFile, err
 	if runtime.GOOS == "windows" && runtime.GOARCH == "arm64" {
 		target = "windows-arm64"
 	}
-	for name, constraint := range m.TargetDependencies[target] {
-		m.Dependencies[name] = constraint
+	locked := map[string]LockedPackage{}
+	if !update {
+		data, readErr := os.ReadFile(filepath.Join(dir, "kry.lock"))
+		if readErr == nil {
+			var previous LockFile
+			if err := json.Unmarshal(data, &previous); err != nil || previous.Version != 1 {
+				return LockFile{}, fmt.Errorf("invalid kry.lock")
+			}
+			for _, pkg := range previous.Packages {
+				if !validPackageName(pkg.Name) || !validVersion(pkg.Version) || len(pkg.SHA256) != 64 || pkg.URL == "" {
+					return LockFile{}, fmt.Errorf("invalid package %q in kry.lock", pkg.Name)
+				}
+				if _, err := hex.DecodeString(pkg.SHA256); err != nil {
+					return LockFile{}, fmt.Errorf("invalid hash for %q in kry.lock", pkg.Name)
+				}
+				if _, exists := locked[pkg.Name]; exists {
+					return LockFile{}, fmt.Errorf("duplicate package %q in kry.lock", pkg.Name)
+				}
+				locked[pkg.Name] = pkg
+			}
+		} else if !os.IsNotExist(readErr) {
+			return LockFile{}, fmt.Errorf("cannot read kry.lock: %w", readErr)
+		}
+	}
+	selected, err := pm.resolveGraph(resolvedDependencies(m.Dependencies, m.TargetDependencies, target), target, locked)
+	if err != nil {
+		return LockFile{}, err
+	}
+	stage, err := os.MkdirTemp(dir, ".kry-install-*")
+	if err != nil {
+		return LockFile{}, err
+	}
+	keepStage := false
+	defer func() {
+		if !keepStage {
+			_ = os.RemoveAll(stage)
+		}
+	}()
+	if err := os.MkdirAll(filepath.Join(stage, "new"), 0o755); err != nil {
+		return LockFile{}, err
 	}
 	lock := LockFile{Version: 1}
-	queue := sortedKeys(m.Dependencies)
-	seen := map[string]bool{}
-	for len(queue) > 0 {
-		name := queue[0]
-		queue = queue[1:]
-		if seen[name] {
-			continue
-		}
-		seen[name] = true
-		v, err := pm.resolve(name, m.Dependencies[name])
+	for _, name := range sortedKeys(selected) {
+		version := selected[name]
+		pkg, archive, err := pm.download(name, version)
 		if err != nil {
-			return lock, err
+			return LockFile{}, err
 		}
-		lp, err := pm.download(name, v)
-		if err != nil {
-			return lock, err
+		if err := extractPackage(archive, filepath.Join(stage, "new", name)); err != nil {
+			return LockFile{}, err
 		}
-		cachePackage := filepath.Join(pm.CacheDir, name+"-"+v.Version)
-		if err := copyPackageTree(cachePackage, filepath.Join(dir, "vendor", name)); err != nil {
-			return lock, err
-		}
-		lp.Dependencies = resolvedDependencies(v.Dependencies, v.TargetDependencies, target)
-		lock.Packages = append(lock.Packages, lp)
-		for dep, constraint := range lp.Dependencies {
-			if !seen[dep] {
-				if _, ok := m.Dependencies[dep]; !ok {
-					m.Dependencies[dep] = constraint
-				}
-				queue = append(queue, dep)
-			}
-		}
-		sort.Strings(queue)
+		pkg.Dependencies = resolvedDependencies(version.Dependencies, version.TargetDependencies, target)
+		lock.Packages = append(lock.Packages, pkg)
 	}
-	sort.Slice(lock.Packages, func(i, j int) bool { return lock.Packages[i].Name < lock.Packages[j].Name })
-	data, _ := json.MarshalIndent(lock, "", "  ")
-	if err := os.WriteFile(filepath.Join(dir, "kry.lock"), append(data, '\n'), 0o644); err != nil {
-		return lock, err
+	data, err := json.MarshalIndent(lock, "", "  ")
+	if err != nil {
+		return LockFile{}, err
+	}
+	lockMode := os.FileMode(0o644)
+	if info, err := os.Stat(filepath.Join(dir, "kry.lock")); err == nil {
+		lockMode = info.Mode().Perm()
+	}
+	if err := os.WriteFile(filepath.Join(stage, "lock"), append(data, '\n'), lockMode); err != nil {
+		return LockFile{}, err
+	}
+	if manifestChanged {
+		manifestMode := os.FileMode(0o644)
+		if info, err := os.Stat(filepath.Join(dir, "kry.toml")); err == nil {
+			manifestMode = info.Mode().Perm()
+		}
+		if err := os.WriteFile(filepath.Join(stage, "manifest"), []byte(FormatManifest(m)), manifestMode); err != nil {
+			return LockFile{}, err
+		}
+	}
+	keepStage, err = commitPackageInstall(dir, stage, sortedKeys(selected), manifestChanged)
+	if err != nil {
+		return LockFile{}, err
 	}
 	return lock, nil
 }
@@ -637,6 +755,15 @@ func (pm *PackageManager) Install(dir string, requested []string) (LockFile, err
 // kry.lock that are no longer reachable from the remaining manifest roots.
 // It never touches the global cache, so a later install can reuse downloads.
 func (pm *PackageManager) Uninstall(dir string, requested []string) (LockFile, error) {
+	unlock, err := lockPackageProject(dir)
+	if err != nil {
+		return LockFile{}, err
+	}
+	defer unlock()
+	return pm.uninstall(dir, requested)
+}
+
+func (pm *PackageManager) uninstall(dir string, requested []string) (LockFile, error) {
 	m, err := ReadManifest(dir)
 	if err != nil {
 		return LockFile{}, err
@@ -658,9 +785,17 @@ func (pm *PackageManager) Uninstall(dir string, requested []string) (LockFile, e
 		if err := json.Unmarshal(data, &lock); err != nil {
 			return LockFile{}, fmt.Errorf("invalid kry.lock: %w", err)
 		}
+	} else if !os.IsNotExist(readErr) {
+		return LockFile{}, fmt.Errorf("cannot read kry.lock: %w", readErr)
 	}
 	byName := make(map[string]LockedPackage, len(lock.Packages))
 	for _, pkg := range lock.Packages {
+		if !validPackageName(pkg.Name) {
+			return LockFile{}, fmt.Errorf("invalid package name %q in kry.lock", pkg.Name)
+		}
+		if _, exists := byName[pkg.Name]; exists {
+			return LockFile{}, fmt.Errorf("duplicate package %q in kry.lock", pkg.Name)
+		}
 		byName[pkg.Name] = pkg
 	}
 	oldPackages := append([]LockedPackage(nil), lock.Packages...)
@@ -690,24 +825,47 @@ func (pm *PackageManager) Uninstall(dir string, requested []string) (LockFile, e
 			sort.Strings(queue)
 		}
 	}
+	var removals []string
 	for _, pkg := range oldPackages {
 		if !reachable[pkg.Name] {
-			if err := os.RemoveAll(filepath.Join(dir, "vendor", pkg.Name)); err != nil {
-				return LockFile{}, err
-			}
+			removals = append(removals, pkg.Name)
 			continue
 		}
 		lock.Packages = append(lock.Packages, pkg)
 	}
-	if err := WriteManifest(dir, m); err != nil {
-		return LockFile{}, err
-	}
+	sort.Strings(removals)
 	sort.Slice(lock.Packages, func(i, j int) bool { return lock.Packages[i].Name < lock.Packages[j].Name })
 	data, err := json.MarshalIndent(lock, "", "  ")
 	if err != nil {
 		return LockFile{}, err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "kry.lock"), append(data, '\n'), 0o644); err != nil {
+	stage, err := os.MkdirTemp(dir, ".kry-uninstall-*")
+	if err != nil {
+		return LockFile{}, err
+	}
+	keepStage := false
+	defer func() {
+		if !keepStage {
+			_ = os.RemoveAll(stage)
+		}
+	}()
+	for _, file := range []struct {
+		name, target string
+		data         []byte
+	}{
+		{"manifest", "kry.toml", []byte(FormatManifest(m))},
+		{"lock", "kry.lock", append(data, '\n')},
+	} {
+		mode := os.FileMode(0o644)
+		if info, err := os.Stat(filepath.Join(dir, file.target)); err == nil {
+			mode = info.Mode().Perm()
+		}
+		if err := os.WriteFile(filepath.Join(stage, file.name), file.data, mode); err != nil {
+			return LockFile{}, err
+		}
+	}
+	keepStage, err = commitPackageChanges(dir, stage, nil, removals, true)
+	if err != nil {
 		return LockFile{}, err
 	}
 	return lock, nil
@@ -852,6 +1010,11 @@ func ensureProjectFiles(dir, name string, replaceMain bool) error {
 }
 
 func PackageArchive(dir, out string) error {
+	unlock, err := lockPackageProject(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -885,7 +1048,7 @@ func PackageArchive(dir, out string) error {
 		if err != nil {
 			return err
 		}
-		if rel == "kry.lock" || filepath.Base(path) == ".DS_Store" {
+		if rel == "kry.lock" || rel == projectLockName || filepath.Base(path) == ".DS_Store" {
 			return nil
 		}
 		if len(files) == maxPackageArchiveEntries {

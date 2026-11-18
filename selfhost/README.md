@@ -4,6 +4,14 @@ The bootstrap stage names and completion evidence are defined in the
 [bootstrap contract](bootstrap-contract.md). The Stage 14–39 entries below are
 feature milestones and must not be mistaken for complete bootstrap stages.
 
+The checked-in Stage 1 seed and hash lock were regenerated from the current Go
+Stage 0 compiler. On Linux amd64, `scripts/bootstrap-stage3.sh` verifies the
+seed and source hashes, runs smoke and enum-match fixtures at Stages 1–3, and
+requires byte-identical Stage 2 and Stage 3 compiler ELFs. This proves the
+documented compiler subset; full language and target self-hosting remains open.
+The self-host PE script uses this locked Stage 1 seed to build supported Windows
+programs. The Go compiler remains available for source builds.
+
 `elf_backend.kry` is the reusable lowering component of the first executable
 compiler written in Kryndel. `dynamic_backend.kry` adds the second lowering
 slice, and `kir_backend.kry` provides the portable KIR command-line entrypoint.

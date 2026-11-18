@@ -7,12 +7,13 @@ import (
 )
 
 type ModuleLoader struct {
-	Lim      Limits
-	Root     string
-	Overlay  map[string]*Source
-	State    map[string]int
-	Programs map[string]*Program
-	Stack    map[string]bool
+	Lim        Limits
+	Root       string
+	Restricted bool
+	Overlay    map[string]*Source
+	State      map[string]int
+	Programs   map[string]*Program
+	Stack      map[string]bool
 }
 
 func LoadProgram(path string, lim Limits, restrictedRoot string) (*Program, *Diagnostic) {
@@ -51,7 +52,7 @@ func loadProgram(path string, overlay map[string]*Source, lim Limits, restricted
 			return nil, Diag(CatIO, nil, 1, 1, "source path traverses a symlink")
 		}
 	}
-	l := &ModuleLoader{Lim: lim, Root: root, Overlay: overlay, State: map[string]int{}, Programs: map[string]*Program{}, Stack: map[string]bool{}}
+	l := &ModuleLoader{Lim: lim, Root: root, Restricted: restrictedRoot != "", Overlay: overlay, State: map[string]int{}, Programs: map[string]*Program{}, Stack: map[string]bool{}}
 	p, d := l.load(abs)
 	if d != nil {
 		return nil, d
@@ -96,7 +97,20 @@ func (l *ModuleLoader) load(path string) (*Program, *Diagnostic) {
 	src := l.Overlay[path]
 	if src == nil {
 		var d *Diagnostic
-		src, d = ReadSource(path, l.Lim)
+		if l.Restricted {
+			relative, err := filepath.Rel(l.Root, path)
+			if err != nil {
+				return nil, Diag(CatIO, nil, 1, 1, "cannot resolve source %s: %v", path, err)
+			}
+			file, err := (Sandbox{Root: l.Root, Restricted: true}).openRead(relative)
+			if err != nil {
+				return nil, Diag(CatIO, nil, 1, 1, "cannot read %s: %v", path, err)
+			}
+			src, d = readSource(path, file, l.Lim)
+			_ = file.Close()
+		} else {
+			src, d = ReadSource(path, l.Lim)
+		}
 		if d != nil {
 			return nil, d
 		}

@@ -30,7 +30,7 @@ The stable language has no general `unsafe` block or raw-pointer dereference. FF
 
 ## Modules and packaging
 
-Imports are quoted relative paths resolved relative to the importing source file. The `.kry` suffix is optional. Absolute paths and parent traversal are rejected, canonical paths are confined to the root program directory, duplicate declarations are rejected, public declarations are exported, and import cycles are diagnosed. Module resolution is source-only and deterministic. Package manifests, dependency selection, lock files, and versioned packages are outside the stable command set until their validation and reproducible-build semantics are specified.
+Imports are quoted relative paths resolved relative to the importing source file. The `.kry` suffix is optional. Absolute paths and parent traversal are rejected, paths are confined to the module root, duplicate declarations are rejected, public declarations are exported, and import cycles are diagnosed. Manifest-backed projects and vendored dependencies are described in [packages](packages.md).
 
 ## System access
 

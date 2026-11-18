@@ -9,6 +9,27 @@ import (
 	"testing"
 )
 
+func TestCAOTFilesystemReadLimitMatchesInterpreter(t *testing.T) {
+	if !((runtime.GOOS == "linux" || runtime.GOOS == "windows") && runtime.GOARCH == "amd64") {
+		t.Skip("native filesystem limit test requires linux/amd64 or windows/amd64")
+	}
+	path := filepath.Join(t.TempDir(), "large.txt")
+	if err := os.WriteFile(path, []byte(strings.Repeat("x", 4096)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	source := "println(fs_read_text(" + strconv.Quote(path) + "))\nprintln(fs_read_bytes(" + strconv.Quote(path) + "))\n"
+	limits := DefaultLimits()
+	limits.MaxSourceBytes = 1024
+	interpreted, diagnostic := runInterpreterCaptureWithLimits(t, source, limits)
+	if diagnostic != nil {
+		t.Fatalf("interpreter failed: %s", diagnostic.Message)
+	}
+	native, status, err := buildAndRunNativeAOTWithLimits(t, source, limits)
+	if err != nil || status != 0 || native != interpreted || !strings.Contains(native, "file exceeds configured input limit") {
+		t.Fatalf("read limits differ: interpreter=%q native=%q status=%d err=%v", interpreted, native, status, err)
+	}
+}
+
 func TestCAOTFilesystemIOMatchesInterpreter(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("C AOT filesystem differential test requires linux/amd64")

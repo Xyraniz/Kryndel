@@ -21,4 +21,6 @@ Worker names are string literals resolved by the checker. The target must be a z
 
 `thread_join` waits for the managed Go worker and re-raises its first runtime diagnostic. `thread_join_timeout` reports a typed timeout while leaving the worker joinable; `thread_cancel` sets a cooperative context token and wakes channel waits. If main execution fails before an explicit join, the runtime requests cancellation, closes channels, wakes blocked workers, joins every outstanding worker within the shutdown budget, and preserves the earlier diagnostic unless the worker is the first failure. A worker that does not observe cancellation remains joinable and is never detached. This shutdown rule also applies to normal completion and is covered by the Go race-detector target.
 
+Interpreter workers share the invocation's instruction limit and accounted-memory budget. The generated C backend runs its supported worker subset on demand rather than concurrently; see [native backend limits](native.md).
+
 The current model intentionally excludes detached threads, nested worker creation, arbitrary shared mutable state, atomics, and async tasks. Process metadata, sockets, and FFI are separate host-resource APIs with their own bounded handles; they are not transferable through `Channel[T]`, are not silently shared between workers, and do not change the channel ownership rules.

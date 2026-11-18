@@ -2,6 +2,7 @@ package kry
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -26,13 +27,40 @@ func (e *Engine) CheckPath(path string) (*Program, *Checker, *Diagnostic) {
 // when one exists. Source paths and legacy artifacts return nil KIR so callers
 // can emit it for the current host target.
 func (e *Engine) checkPathWithKIR(path string) (*Program, *Checker, *ValidatedMIR, *Diagnostic) {
-	if err := ValidateProjectForPath(path); err != nil {
+	if e.RestrictedRoot != "" {
+		root, rootErr := filepath.Abs(e.RestrictedRoot)
+		input, pathErr := filepath.Abs(path)
+		if rootErr != nil || pathErr != nil || !within(root, input) || !safeComponents(root, input) {
+			return nil, nil, nil, Diag(CatIO, nil, 1, 1, "source or artifact path is outside restricted root or traverses a symlink")
+		}
+	}
+	if err := validateProjectForPath(path, e.RestrictedRoot); err != nil {
 		return nil, nil, nil, Diag(CatCLI, nil, 1, 1, "%v", err)
 	}
 	if filepath.Ext(path) == ".kexe" {
-		data, err := os.ReadFile(path)
+		var f *os.File
+		var err error
+		if e.RestrictedRoot != "" {
+			root, _ := filepath.Abs(e.RestrictedRoot)
+			input, _ := filepath.Abs(path)
+			relative, relErr := filepath.Rel(root, input)
+			if relErr != nil {
+				return nil, nil, nil, Diag(CatIO, nil, 1, 1, "cannot resolve artifact: %v", relErr)
+			}
+			f, err = (Sandbox{Root: root, Restricted: true}).openRead(relative)
+		} else {
+			f, err = os.Open(path)
+		}
 		if err != nil {
 			return nil, nil, nil, Diag(CatIO, nil, 1, 1, "cannot read artifact: %v", err)
+		}
+		data, err := ReadAllLimit(f, e.Limits.MaxArtifactBytes)
+		closeErr := f.Close()
+		if err != nil || closeErr != nil {
+			return nil, nil, nil, Diag(CatIO, nil, 1, 1, "cannot read artifact: %v", errors.Join(err, closeErr))
+		}
+		if len(data) > e.Limits.MaxArtifactBytes {
+			return nil, nil, nil, Diag(CatResource, nil, 1, 1, "configured artifact size limit exceeded")
 		}
 		if IsSealedArtifact(data) {
 			plain, err := DecryptArtifact(data, e.Passphrase, e.Limits)

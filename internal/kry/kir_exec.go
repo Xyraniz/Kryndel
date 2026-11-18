@@ -3515,10 +3515,13 @@ func (executor *kirExecutor) spawnKIRWorker(expression *KIRExpr, name string) (V
 			return nilVal(), executor.fail(CatArtifact, expression.Source, expression.Line, expression.Column, "cannot capture worker binding: %s", err)
 		}
 	}
+	channelsSnapshot := append([]*Channel(nil), runtime.Channels...)
+	threadsSnapshot := append([]*Thread(nil), runtime.Threads...)
+	budget := runtime.Ctx.shareBudget()
 	go func() {
 		defer close(thread.Done)
 		defer cancel()
-		ctx := &ExecContext{Ctx: workerContext, Cancel: cancel, Lim: executor.limits}
+		ctx := &ExecContext{Ctx: workerContext, Cancel: cancel, Lim: executor.limits, shared: budget}
 		worker := &kirExecutor{
 			limits: executor.limits, context: ctx, document: executor.document, metadata: executor.metadata,
 			arenaView: executor.arenaView, sources: executor.sources,
@@ -3531,8 +3534,8 @@ func (executor *kirExecutor) spawnKIRWorker(expression *KIRExpr, name string) (V
 		worker.builtins.Args = append([]string(nil), runtime.Args...)
 		worker.builtins.Ctx = ctx
 		worker.builtins.Worker = true
-		worker.builtins.Channels = append([]*Channel(nil), runtime.Channels...)
-		worker.builtins.Threads = append([]*Thread(nil), runtime.Threads...)
+		worker.builtins.Channels = channelsSnapshot
+		worker.builtins.Threads = threadsSnapshot
 		worker.builtins.sharedDispatchMu, worker.builtins.Dispatch = runtime.dispatchStateForWorker()
 		worker.builtins.discordRates = runtime.discordRates
 		worker.builtins.discordCache = runtime.discordCache

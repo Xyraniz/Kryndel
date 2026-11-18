@@ -1,5 +1,15 @@
 # Bootstrap contract
 
+**Current status (18 November 2026):** the current Go 1.27.1 Stage 0 build
+emitted the locked 200,830,345-byte source compiler KIR and regenerated the
+checked-in Stage 1 seed through the typed source path. The standalone
+`scripts/bootstrap-stage3.sh` passes on Linux amd64: Stage 1, 2, and 3 run the
+smoke and enum-match fixtures, and their compiler ELFs have the same SHA-256
+recorded in the lock. This establishes the documented compiler subset. Stage 4,
+full language support, and complete cross-target self-hosting remain unimplemented;
+the dedicated Go provenance test and GitHub CI run are still useful independent
+checks after this change is published.
+
 This document names the compiler stages and the proof required at each
 boundary. The numbered `Stage 14` through `Stage 38` notes in
 [`README.md`](README.md) describe incremental features; they are not the
@@ -13,22 +23,20 @@ bind the exact current input bytes without requiring a commit to contain its
 own hash. A stage is not reproducible until a second clean build produces
 identical hashes.
 
-The source frontend now fills `KIRTypedArena` directly, validates it through
+The source frontend fills `KIRTypedArena` directly, validates it through
 `validate_kir_typed_arena`, and passes `ValidatedKIR` to the lowerer. Portable
-KIR decoding and optional `--emit-kir` output remain boundary operations. This
-changes the compiler module graph's bytes and generated artifacts. A lock or
-seed from before this migration does not establish current provenance: first
-regenerate Stage 0 and Stage 1, run Stage 1–3 successfully, and record the
-observed source and artifact hashes, including `kir_typed_arena.kry`. Then
-rerun the locked script and provenance test. Source inspection and structural
-tests alone do not establish bootstrap completion.
+KIR decoding and optional `--emit-kir` output remain boundary operations. The
+regenerated lock records the current source files, including
+`kir_typed_arena.kry`, the measured Stage 0 KIR, and Stage 1–3 compiler hashes.
+The checks establish the current bounded chain; they do not prove unsupported
+language constructs or host targets.
 
 | Bootstrap stage | Compiler and job | Expected output | Required independence proof | Current evidence |
 | --- | --- | --- | --- | --- |
 | 0 | Go reference compiler built from `cmd/kry` and `internal/kry`. | Linux amd64 host `kry` executable. | This is the trusted reference used only to regenerate the checked-in Stage 1 seed. Record its exact build command, executable hash, and Go version. | Schema 3 of `selfhost/bootstrap.lock.json` records Go 1.27.1, `CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags='-s -w' -o <tmp>/kry ./cmd/kry`, and the executable SHA-256. The provenance test builds that executable, verifies its hash, emits and hashes portable KIR as a separate output-boundary check, then runs `source_kir_compiler.kry` on its own source file to build Stage 1 through `compile_path` and the typed arena. It does not feed that JSON back through `kir_backend.kry`. Resource bounds are recorded in the lock. Ordinary CLI commands retain their 256 MiB memory, 64 MiB JSON, and 1,000,000-element defaults. Input hashes bind the exact source files, while `source_revision` is a history anchor required to precede the checkout. |
-| 1 | Checked-in Stage 1 compiler, reproducible from Stage 0. | `source-kir-compiler-stage1.elf` Linux amd64 executable built directly from `source_kir_compiler.kry`. | The normal Stage 1–3 bootstrap starts from this Kryndel compiler seed and does not require Go. Regenerating and validating the seed may use Stage 0. | `selfhost/bootstrap/linux-amd64/source-kir-compiler-stage1.elf` is hash-locked in `bootstrap.lock.json`. `TestStage36KryndelSecondCompilerBootstrap` rebuilds Stage 1 from source via the typed self-host frontend; the standalone script compiles and runs the enum-match fixture with the checked-in seed. `scripts/build-selfhost-pe.sh` verifies the same locked seed and compiles a supported source program into Windows PE without Go or C. |
-| 2 | Stage 1 uses the source compiler's import resolver on the checked-in `source_kir_compiler.kry` → `dynamic_backend.kry` → `validated_kir.kry`/`kir_typed_arena.kry` → `elf_backend.kry`/`native_image.kry`/`pe_backend.kry` module graph. `kir_arena.kry` remains a standalone generic JSON arena test utility. | Second-level source compiler ELF and its source modules. | Stage 1 itself must compile the module graph and fixtures without launching Go, C, an assembler, a linker, or its earlier Stage 0 host. | The second half of `TestStage36KryndelSecondCompilerBootstrap` compiles and runs smoke, enum-match, module, and Windows PE fixtures and checks a non-exhaustive match diagnostic. It emits the Stage 2 Windows PE with `PATH` pointing to an empty directory; `TestStage2KryndelGeneratedPEExecutesOnWindows` validates that artifact and runs it on native Windows. Stage 37 tests nested imports, direct-import visibility, and module-qualified private function symbols. This proves the tested subset, not complete language support. |
-| 3 | Rebuild the second-level source compiler from the same checked-in module graph using that compiler itself. | Rebuilt compiler ELF with byte-identical SHA-256. | The rebuild must succeed without Stage 0 and without Go, C, an assembler, a linker, or an earlier compiler. | `scripts/bootstrap-stage3.sh` starts from the locked Stage 1 ELF seed, builds Stage 2 and Stage 3, runs smoke fixtures at each stage and the enum-match fixture at all three stages, verifies locked hashes, and requires Stage 2/3 byte identity. The separate Stage 0 provenance test proves the checked-in seed is reproducible. This claim remains limited to the tested compiler subset. |
+| 1 | Checked-in Stage 1 compiler, reproducible from Stage 0. | `source-kir-compiler-stage1.elf` Linux amd64 executable built directly from `source_kir_compiler.kry`. | The normal Stage 1–3 bootstrap starts from this Kryndel compiler seed and does not require Go. Regenerating and validating the seed may use Stage 0. | The measured Stage 0 build regenerated this seed through the typed source path; its hash matches the checked-in file and lock. The standalone script compiles and runs smoke and enum-match fixtures with the checked-in seed. `scripts/build-selfhost-pe.sh` produced a Windows PE from `examples/fibonacci.kry`; the PE ran natively on Windows and printed `55`. |
+| 2 | Stage 1 uses the source compiler's import resolver on the checked-in `source_kir_compiler.kry` → `dynamic_backend.kry` → `validated_kir.kry`/`kir_typed_arena.kry` → `elf_backend.kry`/`native_image.kry`/`pe_backend.kry` module graph. `kir_arena.kry` remains a standalone generic JSON arena test utility. | Second-level source compiler ELF and its source modules. | Stage 1 itself must compile the module graph and fixtures without launching Go, C, an assembler, a linker, or its earlier Stage 0 host. | The second half of `TestStage36KryndelSecondCompilerBootstrap` covers smoke, enums, modules, and Windows PE. The local locked bootstrap also rebuilt Stage 2 and ran smoke and enum fixtures without Go, C, an assembler, or a linker. This proves the tested subset, not complete language support. |
+| 3 | Rebuild the second-level source compiler from the same checked-in module graph using that compiler itself. | Rebuilt compiler ELF with byte-identical SHA-256. | The rebuild must succeed without Stage 0 and without Go, C, an assembler, a linker, or an earlier compiler. | The local `scripts/bootstrap-stage3.sh` verified input and artifact hashes, ran smoke at every stage and enum-match at Stages 1–3, and required Stage 2 and Stage 3 to match byte-for-byte. Both hashes are `20db3049d5e09ecfd6c17f8857d7ae1a9cea4e861261be82069b981e34c02eae`. The independent Go provenance test remains the CI gate. This claim remains limited to the tested compiler subset. |
 | 4 | Compile the complete published language specification for every declared target. | Release compiler artifacts and the compatibility fixture results for every target. | The compiler must accept the full language and all its targets; every target build must honor the target's declared external-toolchain policy. | Not implemented. General heap values, linker/object-file support, full Windows language parity, and other documented unsupported features remain outstanding. |
 
 ## Reproducing the current Stage 1–3 probe

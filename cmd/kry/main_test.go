@@ -33,6 +33,29 @@ func TestDirectProgramInvocation(t *testing.T) {
 	}
 }
 
+func TestSealedArtifactCommandWithGlobalPassphraseFile(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "app.kry")
+	artifact := filepath.Join(dir, "app.kexe")
+	secret := filepath.Join(dir, "secret.txt")
+	writeTestSource(t, source, "println(\"sealed example\")\n")
+	if err := os.WriteFile(secret, []byte("test passphrase\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, status := captureKryStdout(t, func() int {
+		return run([]string{"--passphrase-file", secret, "build", source, "--encrypt", "-o", artifact})
+	})
+	if status != 0 {
+		t.Fatalf("sealed build returned %d", status)
+	}
+	output, status := captureKryStdout(t, func() int {
+		return run([]string{"--passphrase-file", secret, "run", artifact})
+	})
+	if status != 0 || output != "sealed example\n" {
+		t.Fatalf("sealed run = %d, %q", status, output)
+	}
+}
+
 func TestProjectTestDiscoversSortedCasesAndCapturesOutput(t *testing.T) {
 	dir := t.TempDir()
 	writeTestSource(t, filepath.Join(dir, "tests", "z_test.kry"), "println(\"second case output\")\nassert_eq(2 + 2, 4)\n")

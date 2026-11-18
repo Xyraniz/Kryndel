@@ -1,6 +1,6 @@
 # Memory and resource lifecycle
 
-Kryndel uses bounded per-invocation Go state for the source tree, tokens, typed declarations, diagnostics, runtime binding records, immutable collection payloads, channel records, and thread records. The context is released after checking, successful execution, parser failure, module failure, artifact rejection, formatter validation, and REPL evaluation. File buffers and artifact payloads are scoped to each command.
+Kryndel uses per-invocation Go state for the source tree, tokens, typed declarations, diagnostics, runtime bindings, collections, channels, and threads. Selected runtime allocations count against a budget shared with workers; this accounting is not a hard limit on total process memory. File and artifact inputs have separate size limits, and their buffers are scoped to each command.
 
 ## Value categories
 

@@ -215,8 +215,10 @@ func run(args []string) (status int) {
 		return projectAdd(rest)
 	case "remove":
 		return projectRemove(rest)
-	case "install", "update":
-		return projectInstall(rest)
+	case "install":
+		return projectInstall(rest, false)
+	case "update":
+		return projectInstall(rest, true)
 	case "uninstall":
 		return projectUninstall(rest)
 	case "search":
@@ -472,9 +474,29 @@ func maybePromptPassphrase(e *kry.Engine, path string) error {
 	if e.Passphrase != "" || filepath.Ext(path) != ".kexe" {
 		return nil
 	}
-	data, err := os.ReadFile(path)
+	var data []byte
+	var err error
+	if e.RestrictedRoot != "" {
+		root, rootErr := filepath.Abs(e.RestrictedRoot)
+		input, pathErr := filepath.Abs(path)
+		if rootErr != nil || pathErr != nil {
+			return nil
+		}
+		rel, err := filepath.Rel(root, input)
+		if err != nil {
+			return nil
+		}
+		data, err = (kry.Sandbox{Root: root, Restricted: true}).ReadPrefix(rel, 64)
+	} else {
+		var f *os.File
+		f, err = os.Open(path)
+		if err == nil {
+			data, err = io.ReadAll(io.LimitReader(f, 64))
+			_ = f.Close()
+		}
+	}
 	if err != nil {
-		return nil // let the engine report the read error
+		return nil
 	}
 	if !kry.IsSealedArtifact(data) {
 		return nil
@@ -884,30 +906,16 @@ func projectRemove(a []string) int {
 	if len(a) != 1 {
 		return usage("remove expects PACKAGE")
 	}
-	m, err := kry.ReadManifest(projectDir())
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "kry remove:", err)
-		return 1
-	}
-	delete(m.Dependencies, a[0])
-	if err := kry.WriteManifest(projectDir(), m); err != nil {
+	if err := kry.RemoveDependency(projectDir(), a[0]); err != nil {
 		fmt.Fprintln(os.Stderr, "kry remove:", err)
 		return 1
 	}
 	fmt.Println("removed " + a[0])
 	return 0
 }
-func projectInstall(a []string) int {
-	if _, err := os.Stat(filepath.Join(projectDir(), "kry.toml")); os.IsNotExist(err) {
-		if err := kry.EnsureProject(projectDir(), filepath.Base(projectDir())); err != nil {
-			fmt.Fprintln(os.Stderr, "kry install:", err)
-			return 1
-		}
-	} else if err != nil {
-		fmt.Fprintln(os.Stderr, "kry install:", err)
-		return 1
-	}
-	lock, err := kry.NewPackageManager().Install(projectDir(), a)
+func projectInstall(a []string, update bool) int {
+	pm := kry.NewPackageManager()
+	lock, err := pm.InstallOrInit(projectDir(), a, update)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "kry install:", err)
 		return 1

@@ -26,42 +26,30 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	bin := filepath.Join(root, "Kryndel", "bin")
-	if err := os.MkdirAll(bin, 0o755); err != nil {
-		fail(err)
-	}
-
 	asset := "kry-windows-amd64.exe"
 	base := "https://github.com/Xyraniz/Kryndel/releases/latest/download/"
 
 	fmt.Println("Downloading Kryndel from " + base + asset)
-	data, err := download(base + asset)
+	data, err := verifiedRelease(base, asset, os.Getenv("KRY_EXPECTED_SHA"))
 	if err != nil {
 		fail(err)
 	}
+	fmt.Println("SHA256 verified successfully")
 
-	expectedSHA := os.Getenv("KRY_EXPECTED_SHA")
-	if expectedSHA != "" {
-		actualSHA := sha256.Sum256(data)
-		if hex.EncodeToString(actualSHA[:]) != expectedSHA {
-			fail(fmt.Errorf("SHA256 mismatch: expected %s, got %s", expectedSHA, hex.EncodeToString(actualSHA[:])))
-		}
-		fmt.Println("SHA256 verified successfully")
+	bin := filepath.Join(root, "Kryndel", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		fail(err)
 	}
-
 	executable := filepath.Join(bin, "kry.exe")
-	if err := os.WriteFile(executable, data, 0o755); err != nil {
+	if err := replaceExecutable(executable, data); err != nil {
 		fail(err)
 	}
 	if err := registerFileAssociations(executable); err != nil {
 		fail(err)
 	}
 
-	path := os.Getenv("PATH")
-	if !pathContains(path, bin) {
-		if err := runSetx(path + ";" + bin); err != nil {
-			fail(err)
-		}
+	if err := addToUserPath(bin); err != nil {
+		fail(err)
 	}
 
 	fmt.Println("")
@@ -88,7 +76,50 @@ func main() {
 	fmt.Println("")
 }
 
-func download(url string) ([]byte, error) {
+func verifiedRelease(base, asset, expected string) ([]byte, error) {
+	data, err := download(base+asset, 128<<20)
+	if err != nil {
+		return nil, err
+	}
+	if expected == "" {
+		checksums, err := download(base+"SHA256SUMS", 1<<20)
+		if err != nil {
+			return nil, fmt.Errorf("cannot download release checksums: %w", err)
+		}
+		expected, err = checksumForAsset(string(checksums), asset)
+		if err != nil {
+			return nil, err
+		}
+	}
+	decoded, err := hex.DecodeString(expected)
+	if err != nil || len(decoded) != sha256.Size {
+		return nil, fmt.Errorf("invalid SHA256 for %s", asset)
+	}
+	actual := sha256.Sum256(data)
+	if !strings.EqualFold(hex.EncodeToString(actual[:]), expected) {
+		return nil, fmt.Errorf("SHA256 mismatch for %s", asset)
+	}
+	return data, nil
+}
+
+func checksumForAsset(checksums, asset string) (string, error) {
+	match := ""
+	for _, line := range strings.Split(checksums, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == asset {
+			if match != "" {
+				return "", fmt.Errorf("duplicate SHA256 for %s", asset)
+			}
+			match = fields[0]
+		}
+	}
+	if match == "" {
+		return "", fmt.Errorf("release checksums do not include %s", asset)
+	}
+	return match, nil
+}
+
+func download(url string, limit int64) ([]byte, error) {
 	client := &http.Client{Timeout: 2 * time.Minute}
 	resp, err := client.Get(url)
 	if err != nil {
@@ -98,14 +129,41 @@ func download(url string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("download failed: HTTP %s", resp.Status)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 128<<20))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("download exceeds the configured size limit")
 	}
 	if len(data) == 0 {
 		return nil, fmt.Errorf("downloaded empty executable")
 	}
 	return data, nil
+}
+
+func replaceExecutable(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".kry-install-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0o755); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 func pathContains(path, entry string) bool {
@@ -139,12 +197,6 @@ func registerFileAssociations(executable string) error {
 		}
 	}
 	return nil
-}
-
-func runSetx(value string) error {
-	cmd := exec.Command("setx", "PATH", value)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	return cmd.Run()
 }
 
 func fail(err error) {

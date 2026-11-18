@@ -3,6 +3,7 @@ package kry
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -52,5 +53,30 @@ func TestSandboxRejectsParentPaths(t *testing.T) {
 	sb := Sandbox{Root: t.TempDir(), Restricted: true}
 	if _, err := sb.ReadFile("../outside"); err == nil {
 		t.Fatal("expected parent path to be rejected")
+	}
+}
+
+func TestReadAllLimitHandlesMaximumInteger(t *testing.T) {
+	data, err := ReadAllLimit(strings.NewReader("not empty"), int(^uint(0)>>1))
+	if err != nil || string(data) != "not empty" {
+		t.Fatalf("maximum input limit returned %q, %v", data, err)
+	}
+}
+
+func TestRestrictedTempFileUsesSandboxRoot(t *testing.T) {
+	root := t.TempDir()
+	sandbox := Sandbox{Root: root, Restricted: true}
+	name, err := sandbox.restrictedTempFile("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(name, "tmp/test-") {
+		t.Fatalf("temporary path = %q", name)
+	}
+	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(name))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sandbox.restrictedTempFile("../outside"); err == nil {
+		t.Fatal("accepted a temporary prefix containing a path separator")
 	}
 }

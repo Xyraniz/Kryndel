@@ -500,6 +500,8 @@ fn kir_typed_table_len(arena: KIRTypedArena, table: KIRTypedTable) -> Result[Int
     let declarations: KIRTypedDeclarations = arena.declarations
     let executable: KIRTypedExecutable = arena.executable
     let references: KIRTypedReferences = arena.references
+    if table == KIRTypedTable::KIRTableExpressions { return ok(len(executable.expressions)) }
+    if table == KIRTypedTable::KIRTableStatements { return ok(len(executable.statements)) }
     if table == KIRTypedTable::KIRTableImports { return ok(len(declarations.imports)) }
     if table == KIRTypedTable::KIRTableImportRecords { return ok(len(declarations.import_records)) }
     if table == KIRTypedTable::KIRTableSources { return ok(len(declarations.sources)) }
@@ -515,8 +517,6 @@ fn kir_typed_table_len(arena: KIRTypedArena, table: KIRTypedTable) -> Result[Int
     if table == KIRTypedTable::KIRTableParameters { return ok(len(executable.parameters)) }
     if table == KIRTypedTable::KIRTableCaptures { return ok(len(executable.captures)) }
     if table == KIRTypedTable::KIRTableBindings { return ok(len(executable.bindings)) }
-    if table == KIRTypedTable::KIRTableExpressions { return ok(len(executable.expressions)) }
-    if table == KIRTypedTable::KIRTableStatements { return ok(len(executable.statements)) }
     if table == KIRTypedTable::KIRTableArms { return ok(len(executable.arms)) }
     if table == KIRTypedTable::KIRTablePatterns { return ok(len(executable.patterns)) }
     if table == KIRTypedTable::KIRTableValues { return ok(len(arena.values)) }
@@ -567,9 +567,8 @@ pub fn kir_typed_binding_at(arena: KIRTypedArena, index: Int) -> Result[KIRTyped
 
 pub fn kir_typed_range_valid(arena: KIRTypedArena, range: KIRIndexRange) -> Bool {
     if range.table != KIRTypedTable::KIRTableEdges { return false }
-    let count: Result[Int, String] = kir_typed_table_len(arena, range.table)
-    if is_err(count) { return false }
-    let edge_count: Int = result_unwrap(count)
+    let references: KIRTypedReferences = arena.references
+    let edge_count: Int = len(references.edges)
     if range.start < 0 || range.count < 0 || range.start > edge_count { return false }
     return range.count <= edge_count - range.start
 }
@@ -2801,6 +2800,8 @@ fn typed_view_value_field(arena: KIRTypedArena, row_index: Int, key: String) -> 
 
 fn typed_view_row_field(arena: KIRTypedArena, reference: KIRIndexRef, key: String) -> Result[KIRTypedNodeView, String] {
     if !kir_typed_reference_valid(arena, reference) { return err("typed KIR view reference is invalid") }
+    if reference.table == KIRTypedTable::KIRTableExpressions { return typed_view_expression_field(arena, reference.index, key) }
+    if reference.table == KIRTypedTable::KIRTableStatements { return typed_view_statement_field(arena, reference.index, key) }
     if reference.table == KIRTypedTable::KIRTableDocument { return typed_view_root_field(arena, key) }
     if reference.table == KIRTypedTable::KIRTableTarget { return typed_view_target_field(arena, key) }
     if reference.table == KIRTypedTable::KIRTableSpans { return typed_view_span_field(arena, reference.index, key) }
@@ -2817,8 +2818,6 @@ fn typed_view_row_field(arena: KIRTypedArena, reference: KIRIndexRef, key: Strin
     if reference.table == KIRTypedTable::KIRTableParameters { return typed_view_parameter_field(arena, reference.index, key) }
     if reference.table == KIRTypedTable::KIRTableCaptures { return typed_view_capture_field(arena, reference.index, key) }
     if reference.table == KIRTypedTable::KIRTableFunctions { return typed_view_function_field(arena, reference.index, key) }
-    if reference.table == KIRTypedTable::KIRTableExpressions { return typed_view_expression_field(arena, reference.index, key) }
-    if reference.table == KIRTypedTable::KIRTableStatements { return typed_view_statement_field(arena, reference.index, key) }
     if reference.table == KIRTypedTable::KIRTableArms { return typed_view_arm_field(arena, reference.index, key) }
     if reference.table == KIRTypedTable::KIRTablePatterns { return typed_view_pattern_field(arena, reference.index, key) }
     if reference.table == KIRTypedTable::KIRTableValues { return typed_view_value_field(arena, reference.index, key) }

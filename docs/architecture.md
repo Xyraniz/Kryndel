@@ -30,7 +30,7 @@ UTF-8 source
 
 ## Ownership and values
 
-All compiler and runtime allocations are tracked by a per-invocation arena. The arena is released after successful checking, runtime failure, parser failure, module failure, malformed artifact input, and every other ordinary command path. The launcher and CLI keep only file buffers that they explicitly free after the invocation.
+Compiler and runtime values use per-invocation Go state, and selected runtime allocations are charged to a shared execution budget. This accounting is not a hard cap on total process memory. Go releases unreachable state after an invocation; file and resource handles have explicit cleanup paths.
 
 Kryndel values are immutable after construction except for the explicit `Shared[T]` cell API. Bindings carry a mutability bit, and assignments are permitted only for bindings declared with `let mut`. Arrays, bytes, and strings are not mutated in place; concatenation and `array_push` create new storage, while function calls pass value representations that are safe to share because collection elements cannot be assigned. Struct fields, enum tags, option contents, and result contents are also immutable. A `const` binding additionally requires a recursively const-safe type graph, so mutable runtime handles cannot be hidden inside it.
 

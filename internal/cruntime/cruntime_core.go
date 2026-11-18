@@ -52,6 +52,7 @@ static jmp_buf k_jmp;
 static char k_errbuf[512];
 static long long k_mem = 0;
 static long long k_max_mem = 268435456LL;
+static long long k_max_file_read = 16777216LL;
 static uint64_t k_instruction_count = 0;
 static uint64_t k_max_instructions = 5000000ULL;
 #ifdef _WIN32

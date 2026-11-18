@@ -21,4 +21,4 @@ Only top-level declarations marked `pub` are exported. For standalone source mod
 
 Each module is parsed once per canonical path. A module stack detects cycles and reports the path involved rather than recursing indefinitely. Missing files, malformed source, malformed UTF-8, unsafe paths, artifact imports, duplicate exports, and type errors retain the source file and location that caused the failure.
 
-The current standard-library namespace is intentionally small and implemented by the Go builtin registry. Repository modules may be organized beside the root file, and their public APIs are ordinary checked Kryndel declarations. A future package manifest may extend the search root only after its format and safety rules are validated; the current implementation does not pretend to support an unvalidated package manager.
+The current standard-library namespace is intentionally small and implemented by the Go builtin registry. Repository modules may be organized beside the root file, and their public APIs are ordinary checked Kryndel declarations. Manifest-backed packages are installed under `vendor/`; see [packages](packages.md) for resolution and lock behavior.

@@ -3,6 +3,7 @@ package kry
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -173,7 +174,11 @@ func ReadSource(path string, lim Limits) (*Source, *Diagnostic) {
 		return nil, Diag(CatIO, nil, 1, 1, "cannot read %s: %v", path, err)
 	}
 	defer f.Close()
-	data, err := ReadAllLimit(f, lim.MaxSourceBytes)
+	return readSource(path, f, lim)
+}
+
+func readSource(path string, input io.Reader, lim Limits) (*Source, *Diagnostic) {
+	data, err := ReadAllLimit(input, lim.MaxSourceBytes)
 	if err != nil {
 		return nil, Diag(CatIO, nil, 1, 1, "cannot read %s: %v", path, err)
 	}

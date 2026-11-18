@@ -9,7 +9,7 @@ Version requirements accept exact three-part numeric versions, `^`, `~`, `>=`, a
 | `kry new app` | Creates a project with `kry.toml` and `main.kry`. | Does not introduce an external runtime. |
 | `kry add discord ^2.4.0` | Declares the current Discord bot API library release in `[dependencies]`. | The manifest is serialized deterministically; `kry install` still checks compiler compatibility. |
 | `kry add discord-self ^1.5.0` | Adds the separate user-account package and its `discord` transport dependency. | It is opt-in and automating ordinary user accounts is prohibited by Discord. |
-| `kry install` | Resolves, downloads, verifies, extracts, and writes `kry.lock`. | Hashes and URLs remain recorded. |
+| `kry install` | Installs the manifest and writes `kry.lock`. | Existing locked versions, URLs, and hashes are retained; incompatible or unavailable locks fail. |
 | `kry update` | Repeats resolution from the configured registry. | The installation can be audited from the lockfile. |
 | `kry uninstall name [name ...]` | Removes direct dependencies and prunes `vendor/`. | Reachable transitive dependencies are preserved and the global cache is not deleted. |
 | `kry package` | Creates a reproducible `tar.gz`. | Omits `kry.lock`, fixes entry times, and sorts paths. |
@@ -20,6 +20,10 @@ Version requirements accept exact three-part numeric versions, `^`, `~`, `>=`, a
 > `kry update` can change resolved package versions. Review the resulting
 > `kry.lock` before sharing or releasing a project; it records the exact archive
 > URLs and SHA-256 hashes.
+
+`kry install name` retains an existing requirement for `name`; it adds `*` only when the package is not already a direct dependency. The resolver checks all transitive requirements and may choose an older compatible version. It rejects conflicting requirements. A locked version must still appear in the configured registry index with its recorded URL and hash; use `kry update` to resolve again when the lock must change. Installation and uninstallation stage their changes before replacing files, and failures during replacement attempt to restore the previous project state. This rollback is not a guarantee against an operating-system crash or power loss.
+
+Package modifications and archive creation use a per-project operating-system lock. A simultaneous Kryndel package operation on the same project fails with an error and can be retried after the first finishes; different projects can use the same download cache. The persistent `.kry-project.lock` file holds no package data, is excluded from package archives, and may be added to the project's `.gitignore`. Removing it while a package operation is running defeats the lock.
 
 By default, the client uses Kryndel's static public registry at `https://raw.githubusercontent.com/Xyraniz/Kryndel/main/registry`. Its index and archives are versioned repository files. The current official releases `async` 1.2.1, `crypto` 1.3.1, `discord` 2.4.0, `discord-self` 1.5.0, `fs` 1.2.1, and `json` 1.1.1 all support compiler 1.3.0 and declare `kryndel = ">=1.3.0"`. `KRY_REGISTRY` selects a mirror, private registry, or local registry; `kry registry serve ROOT --addr 127.0.0.1:8765` serves the minimum layout `ROOT/index/<name>.json` and `ROOT/packages/<archive>.tar.gz`. Since publishing has no authentication, the server refuses non-loopback bind addresses. Package-manager requests block cross-origin redirects. `KRY_CACHE` changes the cache location, and `KRY_OFFLINE=1` restricts the client to already stored indexes and archives.
 

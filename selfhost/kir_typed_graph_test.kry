@@ -102,6 +102,18 @@ fn typed_source_chunked_builder_probe() -> Nil {
     assert(unwrap_or(array_get(counts, 19), -1) == 1100)
     assert(unwrap_or(array_get(counts, 20), -1) == 1100)
     assert(unwrap_or(array_get(counts, 21), -1) == 1100)
+    assert(kir_typed_range_valid(complete, KIRIndexRange{ table: KIRTypedTable::KIRTableEdges, start: 0, count: 1100 }))
+    assert(kir_typed_range_valid(complete, KIRIndexRange{ table: KIRTypedTable::KIRTableEdges, start: 1100, count: 0 }))
+    assert(kir_typed_range_valid(complete, KIRIndexRange{ table: KIRTypedTable::KIRTableEdges, start: 1099, count: 1 }))
+    assert(!kir_typed_range_valid(complete, KIRIndexRange{ table: KIRTypedTable::KIRTableEdges, start: 1099, count: 2 }))
+    assert(!kir_typed_range_valid(complete, KIRIndexRange{ table: KIRTypedTable::KIRTableEdges, start: 1101, count: 0 }))
+    assert(!kir_typed_range_valid(complete, KIRIndexRange{ table: KIRTypedTable::KIRTableEdges, start: -1, count: 0 }))
+    assert(!kir_typed_range_valid(complete, KIRIndexRange{ table: KIRTypedTable::KIRTableEdges, start: 0, count: -1 }))
+    assert(!kir_typed_range_valid(complete, KIRIndexRange{ table: KIRTypedTable::KIRTableExpressions, start: 0, count: 0 }))
+    assert(kir_typed_reference_valid(complete, kir_typed_ref(KIRTypedTable::KIRTableExpressions, 1099)))
+    assert(kir_typed_reference_valid(complete, kir_typed_ref(KIRTypedTable::KIRTableStatements, 1099)))
+    assert(!kir_typed_reference_valid(complete, kir_typed_ref(KIRTypedTable::KIRTableExpressions, 1100)))
+    assert(!kir_typed_reference_valid(complete, kir_typed_ref(KIRTypedTable::KIRTableStatements, -1)))
     let mut boundary: Int = 0
     while boundary < 7 {
         let index: Int = unwrap_or(array_get([31, 32, 511, 512, 1023, 1024, 1099], boundary), -1)

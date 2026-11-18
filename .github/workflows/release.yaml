@@ -106,7 +106,7 @@ jobs:
           syft-version: v1.52.0
           upload-artifact: false
           upload-release-assets: false
-      - name: Validate release SBOM and generate checksums and provenance
+      - name: Validate release SBOM and generate provenance
         shell: bash
         run: |
           sbom="$RUNNER_TEMP/kry-${{ matrix.goos }}-${{ matrix.goarch }}.spdx.json"
@@ -118,8 +118,6 @@ jobs:
           cp "$sbom" "dist/kry-${{ matrix.goos }}-${{ matrix.goarch }}.spdx.json"
           compiler="$(go version | awk '{print $3}')"
           printf 'repository=%s\nref=%s\ncommit=%s\ntarget=${{ matrix.goos }}/${{ matrix.goarch }}\ncompiler=%s\ncgo=disabled\n' "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$GITHUB_SHA" "$compiler" > "dist/kry-${{ matrix.goos }}-${{ matrix.goarch }}.provenance.txt"
-          cd dist
-          sha256sum kry-* > SHA256SUMS
       - name: Upload release assets
         uses: actions/upload-artifact@v4
         with:
@@ -136,6 +134,9 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Generate checksums for all release assets
+        working-directory: dist
+        run: sha256sum kry-* > SHA256SUMS
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
