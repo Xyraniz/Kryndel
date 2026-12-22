@@ -1,0 +1,9 @@
+fn main() -> Nil {
+    let mut index: Int = 0
+    let mut value: String = ""
+    while index < 2000 {
+        value = "item-" + str(index)
+        index = index + 1
+    }
+    println(value)
+}

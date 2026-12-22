@@ -14,12 +14,13 @@ type kirPEBindingID struct {
 }
 
 type kirPEFunction struct {
-	function kirPEFunctionView
-	index    MIRIndex
-	target   string
-	label    int
-	slots    map[kirPEBindingID]machineSlot
-	nextSlot int32
+	function     kirPEFunctionView
+	target       string
+	label        int
+	minArgs      int
+	defaultsFrom int
+	slots        map[kirPEBindingID]machineSlot
+	nextSlot     int32
 }
 
 type kirPEValidatedProgram struct {
@@ -427,7 +428,7 @@ func validateKIRDirectPE(arena *KIRArena) (*kirPEValidatedProgram, error) {
 		if _, duplicate := program.byTarget[target]; duplicate {
 			return nil, fmt.Errorf("function '%s' has duplicate KIR call target %q", function.Name, target)
 		}
-		entry := &kirPEFunction{function: *function, target: target, index: index}
+		entry := &kirPEFunction{function: *function, target: target, minArgs: len(function.Params), defaultsFrom: len(function.Params)}
 		program.byTarget[target] = entry
 		program.functions = append(program.functions, entry)
 	}
@@ -437,6 +438,24 @@ func validateKIRDirectPE(arena *KIRArena) (*kirPEValidatedProgram, error) {
 	for _, function := range program.functions {
 		if err := validateKIRDirectPEStatements(arena, function.function.Body, true, false, program.byTarget); err != nil {
 			return nil, fmt.Errorf("function '%s': %w", function.function.Name, err)
+		}
+	}
+	// Defaults can call other functions with omitted arguments. Validate only
+	// defaults that can run, including those discovered through such calls.
+	for changed := true; changed; {
+		changed = false
+		for _, function := range program.functions {
+			for function.defaultsFrom > function.minArgs {
+				function.defaultsFrom--
+				parameter, err := kirPEParameterAt(arena, function.function.Params[function.defaultsFrom])
+				if err != nil {
+					return nil, err
+				}
+				if err := validateKIRDirectPEExpr(arena, parameter.Default, false, program.byTarget); err != nil {
+					return nil, fmt.Errorf("function '%s' default for '%s': %w", function.function.Name, parameter.Name, err)
+				}
+				changed = true
+			}
 		}
 	}
 	return program, nil
@@ -590,10 +609,10 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		}
 		return validateKIRDirectPEExpr(arena, expression.Operand, false, functions)
 	case "binary":
-		if expression.Type == "String" || expression.Type == "Nil" {
-			return fmt.Errorf("String concatenation and non-scalar binary operations are not supported")
+		if expression.Type == "String" && expression.Operator != "+" || expression.Type == "Nil" {
+			return fmt.Errorf("non-scalar binary operation %s is not supported", expression.Operator)
 		}
-		if expression.Left.Present && arena.Expressions[expression.Left.Index].Value.Type == "String" {
+		if expression.Left.Present && arena.Expressions[expression.Left.Index].Value.Type == "String" && expression.Operator != "+" {
 			return fmt.Errorf("String comparison is not supported by the direct PE runtime")
 		}
 		switch expression.Operator {
@@ -615,8 +634,17 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			if !ok {
 				return fmt.Errorf("function call %q has no supported KIR target", target)
 			}
-			if len(expression.Args) != len(entry.function.Params) || len(expression.Args) > directPEWindowsMaxArgs {
-				return fmt.Errorf("function '%s' must be called with all arguments and at most %d parameters", entry.function.Name, directPEWindowsMaxArgs)
+			if len(expression.Args) > len(entry.function.Params) || len(expression.Args) > directPEWindowsMaxArgs {
+				return fmt.Errorf("function '%s' accepts at most %d arguments", entry.function.Name, len(entry.function.Params))
+			}
+			for _, parameterIndex := range entry.function.Params[len(expression.Args):] {
+				parameter, err := kirPEParameterAt(arena, parameterIndex)
+				if err != nil || !parameter.Default.Present {
+					return fmt.Errorf("function '%s' is missing a required argument", entry.function.Name)
+				}
+			}
+			if len(expression.Args) < entry.minArgs {
+				entry.minArgs = len(expression.Args)
 			}
 			for index, argument := range expression.Args {
 				parameter, err := kirPEParameterAt(arena, entry.function.Params[index])
@@ -833,7 +861,7 @@ func (lowerer *kirPEMachine) emitFunctions() error {
 			return err
 		}
 		begin := len(machine.code)
-		functionFrame := (int(function.nextSlot+1) + 63 + 15) &^ 15
+		functionFrame := (int(function.nextSlot) + 72 + 15) &^ 15
 		machine.code = append(machine.code, 0x55, 0x48, 0x89, 0xe5, 0x48, 0x81, 0xec)
 		var size [4]byte
 		binary.LittleEndian.PutUint32(size[:], uint32(functionFrame))
@@ -842,7 +870,13 @@ func (lowerer *kirPEMachine) emitFunctions() error {
 		lowerer.inFunction = true
 		lowerer.loops = nil
 		lowerer.scopes = []map[kirPEBindingID]machineSlot{{}}
-		machine.bufferOffset = function.nextSlot + 1
+		machine.bufferOffset = function.nextSlot + 9
+		// R10 carries the explicit argument count for functions with defaults.
+		countSlot := machineSlot{offset: function.nextSlot + 8}
+		if function.defaultsFrom < len(function.function.Params) {
+			machine.code = append(machine.code, 0x4c, 0x89, 0xd0) // mov rax, r10
+			machine.emitStoreSlot(countSlot)
+		}
 		for index, parameterIndex := range function.function.Params {
 			parameter, err := kirPEParameterAt(lowerer.arena, parameterIndex)
 			if err != nil {
@@ -857,10 +891,33 @@ func (lowerer *kirPEMachine) emitFunctions() error {
 			if !ok {
 				return fmt.Errorf("function '%s' has no slot for parameter '%s'", function.function.Name, parameter.Name)
 			}
-			lowerer.bindSlot(key, slot)
-			if err := machine.emitStoreArg(index, slot); err != nil {
+			if index >= function.defaultsFrom {
+				missing, done := machine.newLabel(), machine.newLabel()
+				machine.emitLoadSlot(countSlot)
+				machine.code = append(machine.code, 0x48, 0x83, 0xf8, byte(index)) // count <= index
+				if err := machine.emitConditionalJump(0x86, missing); err != nil {
+					return err
+				}
+				if err := machine.emitStoreArg(index, slot); err != nil {
+					return err
+				}
+				if err := machine.emitJump(done); err != nil {
+					return err
+				}
+				if err := machine.bind(missing); err != nil {
+					return err
+				}
+				if err := lowerer.emitExpr(parameter.Default); err != nil {
+					return fmt.Errorf("function '%s' default for '%s': %w", function.function.Name, parameter.Name, err)
+				}
+				machine.emitStoreSlot(slot)
+				if err := machine.bind(done); err != nil {
+					return err
+				}
+			} else if err := machine.emitStoreArg(index, slot); err != nil {
 				return fmt.Errorf("function '%s': %w", function.function.Name, err)
 			}
+			lowerer.bindSlot(key, slot)
 		}
 		if err := lowerer.emitStatements(function.function.Body, false); err != nil {
 			return fmt.Errorf("function '%s': %w", function.function.Name, err)
@@ -1323,6 +1380,9 @@ func (lowerer *kirPEMachine) emitBinary(expression *kirPEExpression) error {
 	}
 	lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x89, 0xc1, 0x58)
 	lowerer.machine.windowsStackDepth -= 8
+	if expression.Type == "String" && expression.Operator == "+" {
+		return lowerer.machine.emitPEStringConcat()
+	}
 	leftExpression, err := kirPEExpressionAt(lowerer.arena, expression.Left)
 	if err != nil {
 		return err
@@ -1457,9 +1517,6 @@ func (lowerer *kirPEMachine) emitFunctionCall(expression *kirPEExpression) error
 	if !ok {
 		return fmt.Errorf("direct PE has no function target %q", target)
 	}
-	if len(expression.Args) != len(function.function.Params) {
-		return fmt.Errorf("direct PE does not support omitted default arguments for function '%s'", function.function.Name)
-	}
 	spillBytes := (len(expression.Args)*8 + 15) &^ 15
 	if spillBytes > 0 {
 		lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x83, 0xec, byte(spillBytes))
@@ -1488,6 +1545,9 @@ func (lowerer *kirPEMachine) emitFunctionCall(expression *kirPEExpression) error
 	for index := 0; index < len(expression.Args) && index < 4; index++ {
 		lowerer.machine.code = append(lowerer.machine.code, registerLoads[index]...)
 		lowerer.machine.code = append(lowerer.machine.code, byte(outgoingBytes+index*8))
+	}
+	if function.defaultsFrom < len(function.function.Params) {
+		lowerer.machine.code = append(lowerer.machine.code, 0x41, 0xba, byte(len(expression.Args)), 0, 0, 0) // mov r10d, argc
 	}
 	lowerer.machine.code = append(lowerer.machine.code, 0xe8)
 	if err := lowerer.machine.emitLabelDisplacement(function.label); err != nil {

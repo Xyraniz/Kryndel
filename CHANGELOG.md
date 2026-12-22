@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Windows direct compilation
+
+The C-free Windows backend now supports dynamic String concatenation and trailing function defaults. Defaults evaluate in order with access to earlier parameters, and are skipped when an argument is supplied. Windows differential tests cover nested calls, Unicode, embedded NUL bytes, and retained String values.
+
 ## Unreleased — Runtime, package, and installer hardening
 
 Restricted filesystem access now uses an anchored OS root for reads, writes, renames, removals, metadata checks, and executable/source loading. File inputs are bounded while being read, and copies stream instead of allocating the whole file. Worker execution takes stable thread snapshots and shares the execution budgets for one run. Package resolution checks all transitive constraints, keeps `install` pinned to the lock, stages package changes before commit, and serializes mutations to one project with a cross-process lock; shared cache entries are published atomically. The Windows installer updates only the user's registry `PATH` value and preserves its type and references. Release checksums are assembled once after platform artifacts are merged. The Linux amd64 Stage 0 output, regenerated Stage 1 seed, and measured lock now pass the standalone Stage 1–3 bootstrap with byte-identical compiler ELFs. This remains a bounded compiler subset, not full language or target self-hosting.

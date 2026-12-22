@@ -187,6 +187,58 @@ while index < 2 {
     index = index + 1
 }
 println(alias)`},
+		{name: "dynamic string concatenation and aliases", source: `fn surround(value: String) -> String { return "[" + value + "]" }
+let mut name: String = "Kryndel"
+let saved: String = "Hola, " + name
+name = "mundo"
+println(saved)
+println(surround(name + "!"))
+println("" + "")
+println("á\x00" + "👩‍💻")
+println(str(42) + ":" + str(-7))`},
+		{name: "long and unaligned string concatenation", source: `fn join(a: String, b: String) -> String { return a + b }
+println(join("12345678901234567", "abcdefghijklmno"))
+println(join("", "0123456789abcdef"))
+println(join("0123456789abcdef", ""))`},
+		{name: "concatenation results survive later allocations", source: `fn join(a: String, b: String) -> String { return a + b }
+let mut previous: String = ""
+let mut i: Int = 0
+while i < 3 {
+    let current: String = join("value=", str(i))
+    if i == 0 { previous = current }
+    println(current)
+    i = i + 1
+}
+println(previous)`},
+		{name: "default arguments use earlier parameters", source: `fn twice(value: Int) -> Int { return value * 2 }
+fn choose(first: Int, second: Int = twice(first), third: Int = second + 1) -> Int {
+    return first + second + third
+}
+println(choose(4))
+println(choose(4, 10))
+println(choose(4, 10, 20))`},
+		{name: "string defaults and nested calls", source: `fn greet(name: String = "mundo", prefix: String = "Hola, ") -> String {
+    return prefix + name
+}
+println(greet())
+println(greet("Kryndel"))
+println(greet(greet("Ana"), "Mensaje: "))`},
+		{name: "defaults evaluate only when omitted and in order", source: `fn mark(value: Int) -> Int {
+    println(value)
+    return value
+}
+fn choose(a: Int = mark(1), b: Int = mark(a + 1), c: Int = mark(b + 1), d: Int = 4, e: Int = 5) -> Int {
+    return a + b + c + d + e
+}
+println(choose())
+println(choose(mark(10), mark(20), 30, 40, 50))
+println(choose(10, 20, 30, 40))`},
+		{name: "defaults calling other defaults", source: `fn inner(a: Int = 7) -> Int { return a }
+fn outer(a: Int = inner()) -> Int { return a + 1 }
+println(outer())
+println(outer(inner(10)))`},
+		{name: "unused unsupported default is not lowered", source: `fn value(flag: Bool = "a" == "b") -> Bool { return flag }
+println(value(true))`},
 	}
 	for _, test := range successCases {
 		t.Run("success/"+test.name, func(t *testing.T) {

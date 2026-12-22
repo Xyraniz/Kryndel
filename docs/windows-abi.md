@@ -6,10 +6,10 @@ that uses the Windows calling convention. KIR carries checked types and
 ordered arguments, but does not itself assign registers or stack slots. The
 existing Go interpreter runs on Windows; the C AOT `exe`/`pe` formats use a
 MinGW-capable compiler. `pe-direct` writes a PE32+ executable for static output
-and a bounded scalar subset without external tools. It calls three
-fixed-signature Win32 functions and supports Kryndel functions with up to four
-integer or pointer arguments. Floating-point ABI values, aggregate arguments,
-and stack-passed arguments remain unsupported. Each further direct backend
+and a bounded scalar and String subset without external tools. It supports
+Kryndel functions with up to eight integer or pointer arguments, including
+trailing defaults. Floating-point ABI values and aggregate arguments remain
+unsupported. Each further direct backend
 capability must implement and test the applicable requirements below.
 
 ## Arguments and results
@@ -84,12 +84,15 @@ table using the Windows x64 ABI. The [Microsoft PE format reference](https://lea
 defines these structures and their RVA rules. Importing a Win32 function
 does not require embedding a C runtime or invoking a C compiler.
 
-For the current minimal console runtime, the Win32 boundary is
+For the current minimal console runtime, the Win32 boundary includes
 `GetStdHandle(STD_OUTPUT_HANDLE)` (and `STD_ERROR_HANDLE` for diagnostics),
-`WriteFile` for bytes sent to those handles, and `ExitProcess` for the exit
-status. The backend checks null or invalid standard handles, retries short
+`WriteFile` for bytes sent to those handles, `ExitProcess` for the exit
+status, `GetTickCount64` for time checks, and `GetProcessHeap` / `HeapAlloc`
+for immutable String values. Concatenation creates an object with a 64-bit
+byte length followed by UTF-8 bytes. These objects remain valid until the
+process exits. The backend checks null or invalid standard handles, retries short
 writes, fails a write that makes no progress, and works with redirected stdout.
-Standard error and console code page conversion are not implemented. These
+Console code page conversion is not implemented. These
 functions are documented by
 [GetStdHandle](https://learn.microsoft.com/en-us/windows/console/getstdhandle),
 [WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile),
@@ -103,12 +106,12 @@ Additional imports require an explicit runtime capability and ownership rule.
 | KIR transport | Windows target metadata, checked argument types, and all positional arguments survive `EmitKIR`/`DecodeKIR` on Windows and Linux. |
 | PE structure | Parse the emitted image independently, including machine, optional header, sections, entry point, and import directory. |
 | Windows execution | Launch generated `.exe` files on Windows with captured and redirected stdout/stderr; check output and exit status. |
-| Calls | Current subset: zero through four integer/pointer register arguments, nested calls, stack alignment, and callee-saved registers. Future support must cover stack arguments, floats, and aggregates before accepting them. |
-| Unsupported ABI cases | Reject variadic calls and aggregate passing until each has lowering and a Windows execution regression; report nonleaf exception unwinding as unsupported until unwind tables are emitted and checked. |
+| Calls | Zero through eight integer/pointer arguments, nested calls, stack alignment, and callee-saved registers. Calls to functions with defaults also carry the explicit argument count in volatile R10. Defaults evaluate in parameter order using earlier bindings. |
+| Unsupported ABI cases | Reject variadic calls and aggregate passing until each has lowering and a Windows execution regression. Unwind tables are structurally checked; injected exception unwinding remains unverified. |
 
 The `windows-latest` CI job runs the Go package tests natively, so the KIR
 transport check and both static and dynamic PE launches are exercised on
 Windows. Structural tests parse the image, imports, and unwind ranges with
-Go's `debug/pe` reader on every host. Stack arguments, floats, aggregates,
-stderr, and injected exception unwinding remain acceptance work for later
+Go's `debug/pe` reader on every host. Floats, aggregates, and injected exception
+unwinding remain acceptance work for later
 backend capabilities.

@@ -516,6 +516,92 @@ func (m *directMachine) emitPEStringFromInteger(unsigned bool) error {
 	return nil
 }
 
+// emitPEStringConcat takes two String objects in RAX and RCX and returns a new
+// immutable {u64 length, bytes[]} object in RAX. Only volatile registers are
+// used across the Win32 calls.
+func (m *directMachine) emitPEStringConcat() error {
+	frame := 64 + (16-m.windowsStackDepth%16)%16
+	m.code = append(m.code, 0x48, 0x83, 0xec, byte(frame))
+	m.windowsStackDepth += frame
+	defer func() { m.windowsStackDepth -= frame }()
+	m.code = append(m.code,
+		0x48, 0x89, 0x44, 0x24, 0x20, // left at [rsp+32]
+		0x48, 0x89, 0x4c, 0x24, 0x28, // right at [rsp+40]
+		0x48, 0x8b, 0x10, // left length
+		0x4c, 0x8b, 0x01, // right length
+		0x4c, 0x01, 0xc2, // total length
+	)
+	if err := m.emitConditionalJump(0x82, m.trapLabel); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0x89, 0x54, 0x24, 0x30) // save total
+	m.emitPEImportedCall(peImportGetProcessHeap)
+	m.code = append(m.code, 0x48, 0x85, 0xc0)
+	if err := m.emitConditionalJump(0x84, m.trapLabel); err != nil {
+		return err
+	}
+	m.code = append(m.code,
+		0x48, 0x89, 0xc1, 0x31, 0xd2, // heap, flags = 0
+		0x4c, 0x8b, 0x44, 0x24, 0x30, 0x49, 0x83, 0xc0, 0x08, // size = length + header
+	)
+	if err := m.emitConditionalJump(0x82, m.trapLabel); err != nil {
+		return err
+	}
+	m.emitPEImportedCall(peImportHeapAlloc)
+	m.code = append(m.code, 0x48, 0x85, 0xc0)
+	if err := m.emitConditionalJump(0x84, m.trapLabel); err != nil {
+		return err
+	}
+	m.code = append(m.code,
+		0x48, 0x89, 0x44, 0x24, 0x38, // save result
+		0x48, 0x8b, 0x54, 0x24, 0x30, 0x48, 0x89, 0x10, // result length
+		0x4c, 0x8d, 0x50, 0x08, // destination in r10
+	)
+	for _, offset := range []byte{0x20, 0x28} {
+		words, tail, bytes, done := m.newLabel(), m.newLabel(), m.newLabel(), m.newLabel()
+		m.code = append(m.code,
+			0x4c, 0x8b, 0x5c, 0x24, offset, // source object in r11
+			0x49, 0x8b, 0x0b, 0x49, 0x83, 0xc3, 0x08, // length and source bytes
+		)
+		if err := m.bind(words); err != nil {
+			return err
+		}
+		m.code = append(m.code, 0x48, 0x83, 0xf9, 0x08) // remaining < 8
+		if err := m.emitConditionalJump(0x82, tail); err != nil {
+			return err
+		}
+		m.code = append(m.code,
+			0x4d, 0x8b, 0x0b, 0x4d, 0x89, 0x0a, // copy eight bytes through r9
+			0x49, 0x83, 0xc3, 0x08, 0x49, 0x83, 0xc2, 0x08, 0x48, 0x83, 0xe9, 0x08,
+		)
+		if err := m.emitJump(words); err != nil {
+			return err
+		}
+		if err := m.bind(tail); err != nil {
+			return err
+		}
+		m.code = append(m.code, 0x48, 0x85, 0xc9)
+		if err := m.emitConditionalJump(0x84, done); err != nil {
+			return err
+		}
+		if err := m.bind(bytes); err != nil {
+			return err
+		}
+		m.code = append(m.code,
+			0x45, 0x8a, 0x0b, 0x45, 0x88, 0x0a, // copy one byte through r9b
+			0x49, 0xff, 0xc3, 0x49, 0xff, 0xc2, 0x48, 0xff, 0xc9,
+		)
+		if err := m.emitConditionalJump(0x85, bytes); err != nil {
+			return err
+		}
+		if err := m.bind(done); err != nil {
+			return err
+		}
+	}
+	m.code = append(m.code, 0x48, 0x8b, 0x44, 0x24, 0x38, 0x48, 0x83, 0xc4, byte(frame))
+	return nil
+}
+
 // emitPEWriteRDXR8 writes the bytes addressed by RDX with a DWORD length in
 // R8D. It loops over partial WriteFile results and treats invalid handles,
 // failed writes, and successful zero-byte writes as process failure.

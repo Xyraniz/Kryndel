@@ -52,7 +52,7 @@ func packageFileContents(root string) (map[string][]byte, error) {
 		if err != nil {
 			return err
 		}
-		if rel == "kry.lock" || filepath.Base(path) == ".DS_Store" {
+		if rel == "kry.lock" || rel == projectLockName || filepath.Base(path) == ".DS_Store" {
 			return nil
 		}
 		data, err := os.ReadFile(path)
