@@ -1,0 +1,23 @@
+import "packages/qt6"
+
+fn on_signal(event: QtSignalEvent) -> Nil {
+    println(event.signal + ": " + json_stringify(event.args))
+    return nil
+}
+
+fn main() -> Result[Nil, String] {
+    let runtime: Qt6 = open("kry_qt6.dll")?
+    start(runtime)?
+    let input: QtObject = new_default(runtime, "QLineEdit", 0)?
+    set(runtime, input, "windowTitle", "\"Qt signals\"")?
+    connect(runtime, input, "textChanged(QString)")?
+    call(runtime, input, "show()", "[]")?
+    let mut visible: Bool = true
+    while visible {
+        let _: Int = dispatch_events(runtime, 50, 64, on_signal)?
+        visible = json_bool(get(runtime, input, "visible")?)?
+    }
+    delete(runtime, input)?
+    close(runtime)
+    return ok(nil)
+}

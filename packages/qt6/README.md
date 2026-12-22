@@ -33,6 +33,14 @@ The existing `connect` and `events` API remains available for polling signals in
 Kryndel. Native slot connections do not invoke Kryndel functions directly.
 After building the adapter, run `ctest --test-dir build/qt6 -C Release --output-on-failure`.
 
+`dispatch_events(runtime, wait_ms, maximum, handler)` polls the same signal
+subscriptions and calls a `fn(QtSignalEvent) -> Nil` handler on the calling
+Kryndel thread. It returns the number of events delivered as `Result[Int, String]`.
+Each event contains `object_id`, the normalized `signal`, and a JSON array of
+`args`. Handlers can use the Qt API after the poll returns. Events are grouped by
+subscription, so their order across different subscriptions can differ from
+emission order. See [`../../examples/qt6_events.kry`](../../examples/qt6_events.kry).
+
 Import `packages/qt6`, load the adapter with `open(path)`, and call `start` before creating objects. `constructors(runtime)`, `meta_classes(runtime)`, and `describe_class(runtime, name)` work before `start`: they list constructible classes, linked QObject meta-objects, and static Qt properties, invokable signatures, enums, and flags. `new` takes a Qt class name, constructor arguments encoded as a JSON array, and an optional parent handle (`0` means no parent); `new_default` uses an empty argument list. Unique class names accept their short form, such as `QPushButton`. When more than one module provides a constructible class with the same name, use the module-qualified name, such as `QtCharts.QChart` or `QtGraphs.QChart`. The generated factory covers constructible QObject, QWidget, QWindow, QLayout, and Qt 3D QNode classes with default or standard-parent constructors. For argument constructors, `new` tries generated native wrappers from public PyQt SIP declarations, then constructors registered in Qt's meta-object system with `Q_INVOKABLE`. Generated wrappers accept only signatures with supported JSON conversions. `get` and `set` access Qt properties. `call` invokes a public slot or `Q_INVOKABLE` method by its normalized C++ signature, with direct wrappers for selected C++ APIs described below. QObject arguments are JSON objects containing `object_id`. `connect` subscribes to a signal signature, and `events` processes GUI events and returns captured signals. `describe` returns the same meta-object data for a live QObject. Call `shutdown` before `close` to destroy managed objects on the application thread.
 
 `call_static(runtime, "QtCore.QRegularExpression", "escape(QString)", "[\"a.b\"]")` calls a generated static method and returns a JSON string whose decoded value is `a\.b`. Use a module-qualified class name when Qt exposes the same class name from more than one module.

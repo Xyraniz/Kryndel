@@ -15,6 +15,12 @@ pub struct QtValue {
     type_name: String,
 }
 
+pub struct QtSignalEvent {
+    object_id: Int,
+    signal: String,
+    args: Json,
+}
+
 pub fn open(library_path: String) -> Result[Qt6, String] {
     ffi_thread_pin()
     match ffi_library_open(library_path) {
@@ -262,6 +268,22 @@ pub fn disconnect_slot(runtime: Qt6, connection_id: Int) -> Result[Bool, String]
 pub fn events(runtime: Qt6, wait_ms: Int, maximum: Int) -> Result[Json, String] {
     let request: String = "{\"op\":\"events\",\"wait_ms\":" + str(wait_ms) + ",\"max\":" + str(maximum) + "}"
     return request_json(runtime, request, 1048576)
+}
+
+pub fn dispatch_events(runtime: Qt6, wait_ms: Int, maximum: Int, handler: fn(QtSignalEvent) -> Nil) -> Result[Int, String] {
+    let received: Json = events(runtime, wait_ms, maximum)?
+    let count: Int = json_array_len(received)?
+    let mut index: Int = 0
+    while index < count {
+        let raw: Json = json_array_get(received, index)?
+        let object_id: Int = json_int(json_object_get(raw, "object_id")?)?
+        let signal: String = json_string(json_object_get(raw, "signal")?)?
+        let args: Json = json_object_get(raw, "args")?
+        let _: Int = json_array_len(args)?
+        handler(QtSignalEvent{object_id: object_id, signal: signal, args: args})
+        index = index + 1
+    }
+    return ok(count)
 }
 
 pub fn delete(runtime: Qt6, object: QtObject) -> Result[Nil, String] {

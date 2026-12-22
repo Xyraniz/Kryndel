@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Kryndel Qt event handlers
+
+The Qt package dispatches polled signals to Kryndel functions using typed `QtSignalEvent` values. Handlers can call the Qt API after polling completes.
+
 ## Unreleased — native Qt signal connections
 
 The Qt 6 package can connect a Qt signal to another object's Qt slot or invokable method, select auto/direct/queued delivery, and disconnect by handle. Native tests cover Qt Core, Widgets, and cross-thread queued delivery.

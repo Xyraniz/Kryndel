@@ -49,6 +49,11 @@ The generated bindings guard Windows-only `QWinEventNotifier` and
 exercises the bridge through `kry run tests/qt6/slot_smoke.kry <adapter-path>`.
 Run that smoke test with the matching Qt libraries and platform plugins available.
 
+`dispatch_events` delivers polled signals to a Kryndel function as typed
+`QtSignalEvent` values. The callback runs after the native poll returns, so it
+can call the Qt API. The smoke fixture `tests/qt6/event_dispatch_smoke.kry`
+checks callback execution and a property update through the built adapter.
+
 ## Packaging
 
 Building the optional adapter requires a Qt 6 development installation containing the selected modules, a matching C++ toolchain, and CMake. The current all-module adapter links 45 modules, so distributing that build requires their Qt runtime libraries plus the needed platform plugins. A selectable module build and deployment manifest are still needed to produce smaller app-specific bundles.

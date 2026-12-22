@@ -1,0 +1,58 @@
+import "packages/qt6"
+
+fn verify_event(event: QtSignalEvent) -> Nil {
+    assert_eq(event.signal, "textChanged(QString)")
+    assert_eq(result_unwrap(json_string(result_unwrap(json_array_get(event.args, 0)))), "hola 🙂")
+    assert(event.object_id > 0)
+    return nil
+}
+
+fn main() -> Result[Nil, String] {
+    let args: Array[String] = process_args()
+    if len(args) != 1 { return err("pass the Qt adapter library path") }
+    let runtime: Qt6 = open(args[0])?
+    start(runtime)?
+    let input: QtObject = new_default(runtime, "QLineEdit", 0)?
+    let label: QtObject = new_default(runtime, "QLabel", 0)?
+    connect(runtime, input, "textChanged(QString)")?
+    set(runtime, input, "text", "\"hola 🙂\"")?
+    let handler: fn(QtSignalEvent) -> Nil = fn(event: QtSignalEvent) -> Nil {
+        verify_event(event)
+        result_unwrap(set(runtime, label, "text", "\"handled\""))
+        return nil
+    }
+    let delivered: Int = dispatch_events(runtime, 0, 64, handler)?
+    if delivered != 1 { return err("expected one signal event") }
+    if json_string(get(runtime, label, "text")?)? != "handled" { return err("callback did not run") }
+    if dispatch_events(runtime, 0, 64, verify_event)? != 0 { return err("event was delivered twice") }
+    let forward: fn(QtSignalEvent) -> Nil = fn(event: QtSignalEvent) -> Nil {
+        assert_eq(event.object_id, object_id(input))
+        let value: Json = result_unwrap(json_array_get(event.args, 0))
+        result_unwrap(set(runtime, label, "text", json_stringify(value)))
+        return nil
+    }
+    set(runtime, input, "text", "\"first\"")?
+    set(runtime, input, "text", "\"second\"")?
+    if dispatch_events(runtime, 0, 1, forward)? != 1 { return err("first batch was not limited") }
+    if json_string(get(runtime, label, "text")?)? != "first" { return err("first event was not forwarded") }
+    if dispatch_events(runtime, 0, 1, forward)? != 1 { return err("second event was lost") }
+    if json_string(get(runtime, label, "text")?)? != "second" { return err("second event was not forwarded") }
+    let reemit: fn(QtSignalEvent) -> Nil = fn(event: QtSignalEvent) -> Nil {
+        assert_eq(result_unwrap(json_string(result_unwrap(json_array_get(event.args, 0)))), "trigger")
+        result_unwrap(set(runtime, input, "text", "\"follow-up\""))
+        return nil
+    }
+    set(runtime, input, "text", "\"trigger\"")?
+    if dispatch_events(runtime, 0, 1, reemit)? != 1 { return err("trigger event was lost") }
+    if dispatch_events(runtime, 0, 1, forward)? != 1 { return err("callback event was lost") }
+    if json_string(get(runtime, label, "text")?)? != "follow-up" { return err("callback event was not forwarded") }
+    match dispatch_events(runtime, 0, 0, verify_event) {
+        ok(_) => { return err("invalid event limit was accepted") }
+        err(_) => {}
+    }
+    delete(runtime, input)?
+    delete(runtime, label)?
+    close(runtime)
+    println("Qt event dispatch passed")
+    return ok(nil)
+}
