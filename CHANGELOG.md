@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Linux direct String length
+
+The direct ELF backend now supports `len(String)` with the same Unicode code-point count as the interpreter and direct PE backend.
+
 ## Unreleased — Windows direct String operations
 
 The direct PE backend now compares Strings by UTF-8 contents and counts Unicode code points with `len(String)`. Differential tests cover empty strings, multibyte characters, embedded NULs, and unequal strings of the same length.

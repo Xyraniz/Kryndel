@@ -83,7 +83,7 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 			return unsupported()
 		}
 		_, arrayOK := container(args[0].Type, "Array", 1)
-		if (!arrayOK && args[0].Type != "Bytes") || expression.Type != "Int" {
+		if (!arrayOK && args[0].Type != "Bytes" && args[0].Type != "String") || expression.Type != "Int" {
 			return unsupported()
 		}
 	case "process_args":
@@ -774,6 +774,9 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		}
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
+		}
+		if args[0].Type == "String" {
+			return machine.emitStringLength()
 		}
 		machine.code = append(machine.code, 0x48, 0x8b, 0x00)
 		return nil

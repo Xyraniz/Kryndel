@@ -167,6 +167,11 @@ which preserves the observable result for the deterministic subset. Host-
 integrated builtins are added to the native support matrix only when the
 generated C runtime has an implementation for the selected target; until then
 they are rejected with a categorized diagnostic instead of silently degrading.
+
+Both direct backends support `len(String)` as a count of Unicode code points.
+The ELF backend also supports `len` for arrays and bytes. The PE backend
+currently accepts String arguments for `len`.
+
 Output is never mislabeled as native merely because a file has a native-looking
 suffix. ELF-direct samples its wall-clock deadline every 64 KIR steps while
 checking the instruction limit on each step.

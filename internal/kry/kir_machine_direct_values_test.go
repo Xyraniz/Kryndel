@@ -753,6 +753,20 @@ println(unwrap_or(array_get(chars, 2), ""))
 	assertDirectKIRMatchesInterpreter(t, source, "direct-string-chars")
 }
 
+func TestDirectELFKIRStringLengthMatchesInterpreter(t *testing.T) {
+	source := `fn size(value: String) -> Int { return len(value) }
+let mut text: String = "aá中👩‍💻é\x00"
+println(size(text))
+println(len(text + "é"))
+println(len(""))
+println(len("\x00"))
+text = "12345678"
+println(size(text))
+println(len([1, 2, 3]))
+`
+	assertDirectKIRMatchesInterpreter(t, source, "direct-string-length")
+}
+
 func TestDirectELFKIRSubstringMatchesInterpreter(t *testing.T) {
 	source := `let middle: String = result_unwrap(substring("aá🙂z", 1, 2))
 println(middle)

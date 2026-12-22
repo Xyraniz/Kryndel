@@ -602,8 +602,8 @@ func (m *directMachine) emitPEStringConcat() error {
 	return nil
 }
 
-// emitPEStringLength counts UTF-8 code points in the String at RAX.
-func (m *directMachine) emitPEStringLength() error {
+// emitStringLength counts UTF-8 code points in the String at RAX.
+func (m *directMachine) emitStringLength() error {
 	loop, continuation, done := m.newLabel(), m.newLabel(), m.newLabel()
 	m.code = append(m.code, 0x48, 0x8b, 0x08, 0x4c, 0x8d, 0x40, 0x08, 0x31, 0xc0) // length, bytes, count = 0
 	if err := m.bind(loop); err != nil {

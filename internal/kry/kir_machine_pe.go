@@ -1292,7 +1292,7 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err
 			}
-			return lowerer.machine.emitPEStringLength()
+			return lowerer.machine.emitStringLength()
 		case "builtin:str":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE str expects one argument")

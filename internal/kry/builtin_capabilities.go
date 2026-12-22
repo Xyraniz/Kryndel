@@ -67,7 +67,7 @@ func nativeBuiltinBackendStatus(name, format string, target NativeTarget) string
 			return "unsupported"
 		}
 		if _, ok := generatedDirectELFBuiltinCases[name]; ok {
-			if name == "print" || name == "println" || name == "str" {
+			if name == "len" || name == "print" || name == "println" || name == "str" {
 				return "partial"
 			}
 			return "supported"
