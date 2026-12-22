@@ -1,0 +1,11 @@
+fn main() -> Nil {
+    let values: Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    let mut index: Int = 0
+    let mut total: Int = 0
+    while index < 10000 {
+        let reversed: Array[Int] = array_reverse(values)
+        total = total + reversed[0]
+        index = index + 1
+    }
+    println(total)
+}

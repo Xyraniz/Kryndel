@@ -2,7 +2,7 @@
 
 ## Unreleased — Windows direct integer arrays
 
-The direct PE backend now supports `Array[Int]` literals, bindings, function arguments and returns, indexing, `len`, and checked `array_sum`.
+The direct PE backend now supports `Array[Int]` literals, bindings, function arguments and returns, indexing, `len`, checked `array_sum`, and `array_reverse`.
 
 ## Unreleased — Linux direct array extrema
 

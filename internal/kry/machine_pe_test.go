@@ -323,6 +323,16 @@ println(len(empty))`},
 		{"constant", `const values: Array[Int] = [1, 2, 3]
 println(array_sum(values))
 println(values[1])`},
+		{"reverse", `fn values() -> Array[Int] { println(9); return [4, -2, 7] }
+let original: Array[Int] = values()
+let reversed: Array[Int] = array_reverse(original)
+println(reversed[0])
+println(reversed[2])
+println(original[0])
+println(array_reverse(array_reverse(original))[1])
+let empty: Array[Int] = []
+println(len(array_reverse(empty)))
+println(array_reverse([5])[0])`},
 		{"overflow", `let values: Array[Int] = [9223372036854775807, 1, -1]
 println(array_sum(values))`},
 		{"negative index", `let values: Array[Int] = [1]
@@ -340,6 +350,27 @@ println(values[1])`},
 				t.Fatalf("PE output/stderr/status = %q/%q/%d, want %q/%q/%d", nativeOut, nativeErr, status, out, wantErr, wantStatus)
 			}
 		})
+	}
+}
+
+func TestDirectPEArrayReverseCorpusMatchesInterpreter(t *testing.T) {
+	var source strings.Builder
+	for size := 0; size <= 64; size += 4 {
+		fmt.Fprintf(&source, "let a%d: Array[Int] = [", size)
+		for i := 0; i < size; i++ {
+			if i != 0 {
+				source.WriteString(", ")
+			}
+			fmt.Fprintf(&source, "%d", (i*7919+size*101)%20001-10000)
+		}
+		fmt.Fprintf(&source, "]\nlet b%d: Array[Int] = array_reverse(a%d)\n", size, size)
+		for i := 0; i < size; i++ {
+			fmt.Fprintf(&source, "println(b%d[%d])\n", size, i)
+		}
+	}
+	out, diagnostic, nativeOut, nativeErr, status := runDirectPEBuiltinOutcome(t, source.String(), DefaultLimits())
+	if diagnostic != nil || nativeErr != "" || status != 0 || nativeOut != out {
+		t.Fatalf("reverse corpus differs: diagnostic=%v, stderr=%q, status=%d, output lengths=%d/%d", diagnostic, nativeErr, status, len(nativeOut), len(out))
 	}
 }
 

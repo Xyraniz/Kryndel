@@ -699,6 +699,11 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE array_sum requires Array[Int]")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:array_reverse":
+			if len(expression.Args) != 1 || !expression.Args[0].Present || expression.Type != "Array[Int]" || arena.Expressions[expression.Args[0].Index].Value.Type != "Array[Int]" {
+				return fmt.Errorf("direct PE array_reverse requires Array[Int]")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:u8", "builtin:u16", "builtin:u32", "builtin:u64":
 			bits := uint8(0)
 			switch expression.CallTarget {
@@ -1271,6 +1276,30 @@ func (lowerer *kirPEMachine) emitIntArrayStore(index int) {
 	machine.code = append(machine.code, 0x48, 0x01, 0xd1, 0x48, 0x89, 0x01)
 }
 
+// The source pointer is on the stack while the Windows heap calls run.
+func (lowerer *kirPEMachine) emitIntArrayAllocFromSource() error {
+	machine := lowerer.machine
+	frame := 32 + (16-machine.windowsStackDepth%16)%16
+	machine.code = append(machine.code, 0x48, 0x83, 0xec, byte(frame))
+	machine.windowsStackDepth += frame
+	defer func() { machine.windowsStackDepth -= frame }()
+	machine.emitPEImportedCall(peImportGetProcessHeap)
+	machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+	if err := machine.emitConditionalJump(0x84, machine.trapLabel); err != nil {
+		return err
+	}
+	// RCX = heap, RDX = flags, R8 = 8 + source length * 8.
+	machine.code = append(machine.code, 0x48, 0x89, 0xc1, 0x31, 0xd2, 0x4c, 0x8b, 0x44, 0x24, byte(frame), 0x4d, 0x8b, 0x00, 0x4e, 0x8d, 0x04, 0xc5, 0x08, 0, 0, 0)
+	machine.emitPEImportedCall(peImportHeapAlloc)
+	machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+	if err := machine.emitConditionalJump(0x84, machine.trapLabel); err != nil {
+		return err
+	}
+	// Copy the length into the new allocation and restore the stack.
+	machine.code = append(machine.code, 0x48, 0x8b, 0x54, 0x24, byte(frame), 0x48, 0x8b, 0x12, 0x48, 0x89, 0x10, 0x48, 0x83, 0xc4, byte(frame))
+	return nil
+}
+
 func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 	expression, err := kirPEExpressionAt(lowerer.arena, ref)
 	if err != nil {
@@ -1453,6 +1482,38 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				return err
 			}
 			return machine.bind(done)
+		case "builtin:array_reverse":
+			if len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE array_reverse expects one argument")
+			}
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x50)
+			machine.windowsStackDepth += 8
+			defer func() { machine.windowsStackDepth -= 8 }()
+			if err := lowerer.emitIntArrayAllocFromSource(); err != nil {
+				return err
+			}
+			// RAX holds the new array. Read the source backwards into it.
+			machine.code = append(machine.code, 0x48, 0x8b, 0x14, 0x24, 0x48, 0x8b, 0x0a, 0x48, 0x8d, 0x14, 0xca, 0x4c, 0x8d, 0x40, 0x08, 0x48, 0x85, 0xc9)
+			loop, done := machine.newLabel(), machine.newLabel()
+			if err := machine.emitConditionalJump(0x84, done); err != nil {
+				return err
+			}
+			if err := machine.bind(loop); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x4c, 0x8b, 0x0a, 0x4d, 0x89, 0x08, 0x48, 0x83, 0xea, 0x08, 0x49, 0x83, 0xc0, 0x08, 0x48, 0xff, 0xc9)
+			if err := machine.emitConditionalJump(0x85, loop); err != nil {
+				return err
+			}
+			if err := machine.bind(done); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x48, 0x83, 0xc4, 0x08)
+			return nil
 		case "builtin:str":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE str expects one argument")

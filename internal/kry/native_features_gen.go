@@ -238,15 +238,16 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"unwrap_or":        {},
 }
 var generatedDirectPEBuiltinCases = map[string]struct{}{
-	"array_sum": {},
-	"len":       {},
-	"print":     {},
-	"println":   {},
-	"str":       {},
-	"u16":       {},
-	"u32":       {},
-	"u64":       {},
-	"u8":        {},
+	"array_reverse": {},
+	"array_sum":     {},
+	"len":           {},
+	"print":         {},
+	"println":       {},
+	"str":           {},
+	"u16":           {},
+	"u32":           {},
+	"u64":           {},
+	"u8":            {},
 }
 var generatedDirectELFExprKinds = map[string]struct{}{
 	"ExArray":  {},
