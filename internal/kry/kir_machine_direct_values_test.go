@@ -767,6 +767,23 @@ println(len([1, 2, 3]))
 	assertDirectKIRMatchesInterpreter(t, source, "direct-string-length")
 }
 
+func TestDirectELFKIRArraySumMatchesInterpreter(t *testing.T) {
+	for _, test := range []struct{ name, source string }{
+		{"values", `let empty: Array[Int] = []
+println(array_sum(empty))
+println(array_sum([1, -2, 3, -4]))
+println(array_sum([9223372036854775807, -1, 1]))`},
+		{"positive overflow", `println(array_sum([9223372036854775807, 1, -1]))`},
+		{"negative overflow", `println(array_sum([-9223372036854775807 - 1, -1]))`},
+		{"evaluate once", `fn values() -> Array[Int] { println("called"); return [2, 3] }
+println(array_sum(values()))`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			assertDirectKIRMatchesInterpreter(t, test.source, "direct-array-sum")
+		})
+	}
+}
+
 func TestDirectELFKIRStringAllocationsRemainValid(t *testing.T) {
 	source := `let mut values: Array[String] = []
 let mut index: Int = 0

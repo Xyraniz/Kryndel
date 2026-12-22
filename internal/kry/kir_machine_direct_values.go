@@ -146,6 +146,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !ok || types[0] != args[1].Type || expression.Type != args[0].Type {
 			return unsupported()
 		}
+	case "array_sum":
+		if !singleArg() || args[0].Type != "Array[Int]" || expression.Type != "Int" {
+			return unsupported()
+		}
 	case "array_concat":
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != args[1].Type || expression.Type != args[0].Type {
 			return unsupported()
@@ -861,6 +865,30 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		machine.substringUsed = true
 		machine.boxRuntimeUsed = true
 		return machine.emitLabelCall(machine.substringLabel)
+	case "array_sum":
+		if len(args) != 1 {
+			return fmt.Errorf("direct KIR ELF array_sum expects one argument")
+		}
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x8b, 0x08, 0x48, 0x8d, 0x50, 0x08, 0x31, 0xc0, 0x48, 0x85, 0xc9)
+		loop, done := machine.newLabel(), machine.newLabel()
+		if err := machine.emitConditionalJump(0x84, done); err != nil {
+			return err
+		}
+		if err := machine.bind(loop); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x03, 0x02)
+		if err := machine.emitConditionalJump(0x80, builder.diag(expression, CatRuntime, "array_sum overflow")); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x83, 0xc2, 0x08, 0x48, 0xff, 0xc9)
+		if err := machine.emitConditionalJump(0x85, loop); err != nil {
+			return err
+		}
+		return machine.bind(done)
 	case "array_push":
 		if len(args) != 2 {
 			return fmt.Errorf("direct KIR ELF array_push expects two arguments")

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Linux direct array sum
+
+The direct ELF backend now lowers `array_sum(Array[Int])` with checked, left-to-right addition and the same overflow diagnostic as the interpreter.
+
 ## Unreleased — Linux direct String allocation
 
 The direct ELF runtime allocates immutable Strings from the process break, with an anonymous `mmap` fallback. This reduces per-String page mappings in concatenation-heavy programs.

@@ -194,6 +194,7 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"array_reverse":    {},
 	"array_set":        {},
 	"array_slice":      {},
+	"array_sum":        {},
 	"array_take":       {},
 	"assert":           {},
 	"assert_eq":        {},
