@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Windows direct String operations
+
+The direct PE backend now compares Strings by UTF-8 contents and counts Unicode code points with `len(String)`. Differential tests cover empty strings, multibyte characters, embedded NULs, and unequal strings of the same length.
+
 ## Unreleased — Windows direct compilation
 
 The C-free Windows backend now supports dynamic String concatenation and trailing function defaults. Defaults evaluate in order with access to earlier parameters, and are skipped when an argument is supplied. Windows differential tests cover nested calls, Unicode, embedded NUL bytes, and retained String values.

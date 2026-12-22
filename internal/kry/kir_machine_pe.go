@@ -612,7 +612,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		if expression.Type == "String" && expression.Operator != "+" || expression.Type == "Nil" {
 			return fmt.Errorf("non-scalar binary operation %s is not supported", expression.Operator)
 		}
-		if expression.Left.Present && arena.Expressions[expression.Left.Index].Value.Type == "String" && expression.Operator != "+" {
+		if expression.Left.Present && arena.Expressions[expression.Left.Index].Value.Type == "String" && expression.Operator != "+" && expression.Operator != "==" && expression.Operator != "!=" {
 			return fmt.Errorf("String comparison is not supported by the direct PE runtime")
 		}
 		switch expression.Operator {
@@ -661,6 +661,11 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:len":
+			if len(expression.Args) != 1 || !expression.Args[0].Present || expression.Type != "Int" || arena.Expressions[expression.Args[0].Index].Value.Type != "String" {
+				return fmt.Errorf("direct PE len supports String values only")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:u8", "builtin:u16", "builtin:u32", "builtin:u64":
 			bits := uint8(0)
 			switch expression.CallTarget {
@@ -1280,6 +1285,14 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:len":
+			if len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE len expects one argument")
+			}
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			return lowerer.machine.emitPEStringLength()
 		case "builtin:str":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE str expects one argument")
@@ -1386,6 +1399,9 @@ func (lowerer *kirPEMachine) emitBinary(expression *kirPEExpression) error {
 	leftExpression, err := kirPEExpressionAt(lowerer.arena, expression.Left)
 	if err != nil {
 		return err
+	}
+	if leftExpression.Type == "String" && (expression.Operator == "==" || expression.Operator == "!=") {
+		return lowerer.machine.emitPEStringEqual(expression.Operator == "!=")
 	}
 	leftType := kirPEType(leftExpression.Type)
 	unsigned := strings.HasPrefix(leftExpression.Type, "UInt")

@@ -11,7 +11,7 @@ import (
 )
 
 func BenchmarkNativeBackendCorpus(b *testing.B) {
-	for _, name := range []string{"scalar_loop", "array_sum", "string_concat"} {
+	for _, name := range []string{"scalar_loop", "array_sum", "string_concat", "string_compare"} {
 		b.Run(name, func(b *testing.B) {
 			benchmarkNativeProgram(b, name)
 		})

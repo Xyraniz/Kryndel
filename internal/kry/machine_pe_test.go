@@ -123,13 +123,6 @@ func TestDirectPERejectsUnsupportedProgramsAndTargets(t *testing.T) {
 	if _, err := BuildDirectPE(p, c, NativeTarget{OS: "linux", Arch: "amd64"}); err == nil || !strings.Contains(err.Error(), "windows-amd64") {
 		t.Fatalf("expected target rejection, got %v", err)
 	}
-	p, c = testProgram(t, `
-let mut value: String = "x"
-println(value == "x")
-`)
-	if _, err := BuildDirectPE(p, c, NativeTarget{OS: "windows", Arch: "amd64"}); err == nil || !strings.Contains(err.Error(), "String comparison") {
-		t.Fatalf("expected explicit String comparison rejection, got %v", err)
-	}
 }
 
 func TestDirectPEBuiltinDifferentialConformance(t *testing.T) {
@@ -200,6 +193,21 @@ println(str(42) + ":" + str(-7))`},
 println(join("12345678901234567", "abcdefghijklmno"))
 println(join("", "0123456789abcdef"))
 println(join("0123456789abcdef", ""))`},
+		{name: "string equality and Unicode length", source: `fn compare(a: String, b: String) -> Bool { return a == b }
+fn size(value: String) -> Int { return len(value) }
+let mut text: String = "á👩‍💻é\x00"
+println(size(text))
+println(len(text + "中"))
+println(len(""))
+println(compare("", ""))
+println(compare("a", "ab"))
+println(compare("12345678901234567", "12345678901234567"))
+println(compare("12345678901234567", "12345678901234568"))
+println(compare("12345678901234567", "12345678901234568") == false)
+println(text != "á👩‍💻é\x00")
+text = "12345678x"
+println(text != "12345678y")
+println(text != "12345679x")`},
 		{name: "concatenation results survive later allocations", source: `fn join(a: String, b: String) -> String { return a + b }
 let mut previous: String = ""
 let mut i: Int = 0
@@ -237,7 +245,7 @@ println(choose(10, 20, 30, 40))`},
 fn outer(a: Int = inner()) -> Int { return a + 1 }
 println(outer())
 println(outer(inner(10)))`},
-		{name: "unused unsupported default is not lowered", source: `fn value(flag: Bool = "a" == "b") -> Bool { return flag }
+		{name: "unused unsupported default is not lowered", source: `fn value(flag: Bool = 1.5 == 2.5) -> Bool { return flag }
 println(value(true))`},
 	}
 	for _, test := range successCases {

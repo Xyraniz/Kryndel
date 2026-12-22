@@ -1,0 +1,16 @@
+fn main() -> Nil {
+    let mut index: Int = 0
+    let mut matches: Int = 0
+    let mut characters: Int = 0
+    while index < 2000 {
+        let left: String = "á-" + str(index)
+        let right: String = "á-" + str(1998 - index)
+        if left == right {
+            matches = matches + 1
+        }
+        characters = characters + len(left)
+        index = index + 1
+    }
+    println(matches)
+    println(characters)
+}

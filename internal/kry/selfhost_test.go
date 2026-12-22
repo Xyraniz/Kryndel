@@ -3341,8 +3341,7 @@ func TestSourceCompilerJSONIsRejectedByELFDirect(t *testing.T) {
 		t.Fatal(d.Message)
 	}
 	_, err = BuildDirectELF(compilerProgram, compilerChecker, NativeTarget{OS: "linux", Arch: "amd64"})
-	want := `builtin "json_parse" is not listed as supported by the elf-direct backend`
-	if err == nil || !strings.Contains(err.Error(), want) {
+	if err == nil || !strings.Contains(err.Error(), `builtin "json_`) || !strings.Contains(err.Error(), `is not listed as supported by the elf-direct backend`) {
 		t.Fatalf("ELF-direct should reject the source compiler with an explicit JSON diagnostic, got %v", err)
 	}
 }

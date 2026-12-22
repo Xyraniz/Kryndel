@@ -602,6 +602,99 @@ func (m *directMachine) emitPEStringConcat() error {
 	return nil
 }
 
+// emitPEStringLength counts UTF-8 code points in the String at RAX.
+func (m *directMachine) emitPEStringLength() error {
+	loop, continuation, done := m.newLabel(), m.newLabel(), m.newLabel()
+	m.code = append(m.code, 0x48, 0x8b, 0x08, 0x4c, 0x8d, 0x40, 0x08, 0x31, 0xc0) // length, bytes, count = 0
+	if err := m.bind(loop); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0x85, 0xc9)
+	if err := m.emitConditionalJump(0x84, done); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x41, 0x8a, 0x10, 0x80, 0xe2, 0xc0, 0x80, 0xfa, 0x80) // continuation byte?
+	if err := m.emitConditionalJump(0x84, continuation); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0xff, 0xc0)
+	if err := m.bind(continuation); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x49, 0xff, 0xc0, 0x48, 0xff, 0xc9)
+	if err := m.emitJump(loop); err != nil {
+		return err
+	}
+	return m.bind(done)
+}
+
+// emitPEStringEqual compares the byte contents of the Strings in RAX and RCX.
+func (m *directMachine) emitPEStringEqual(negate bool) error {
+	words, tail, bytes := m.newLabel(), m.newLabel(), m.newLabel()
+	equal, different, done := m.newLabel(), m.newLabel(), m.newLabel()
+	m.code = append(m.code,
+		0x49, 0x89, 0xc0, 0x49, 0x89, 0xc9, // r8 = left, r9 = right
+		0x4d, 0x8b, 0x10, 0x4d, 0x3b, 0x11, // compare byte lengths in r10 and [r9]
+	)
+	if err := m.emitConditionalJump(0x85, different); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x49, 0x83, 0xc0, 0x08, 0x49, 0x83, 0xc1, 0x08)
+	if err := m.bind(words); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x49, 0x83, 0xfa, 0x08)
+	if err := m.emitConditionalJump(0x82, tail); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x4d, 0x8b, 0x18, 0x4d, 0x3b, 0x19) // compare eight bytes
+	if err := m.emitConditionalJump(0x85, different); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x49, 0x83, 0xc0, 0x08, 0x49, 0x83, 0xc1, 0x08, 0x49, 0x83, 0xea, 0x08)
+	if err := m.emitJump(words); err != nil {
+		return err
+	}
+	if err := m.bind(tail); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x4d, 0x85, 0xd2)
+	if err := m.emitConditionalJump(0x84, equal); err != nil {
+		return err
+	}
+	if err := m.bind(bytes); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x45, 0x8a, 0x18, 0x45, 0x3a, 0x19) // compare one byte
+	if err := m.emitConditionalJump(0x85, different); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x49, 0xff, 0xc0, 0x49, 0xff, 0xc1, 0x49, 0xff, 0xca)
+	if err := m.emitConditionalJump(0x85, bytes); err != nil {
+		return err
+	}
+	if err := m.bind(equal); err != nil {
+		return err
+	}
+	if negate {
+		m.emitMoveImmediate(0)
+	} else {
+		m.emitMoveImmediate(1)
+	}
+	if err := m.emitJump(done); err != nil {
+		return err
+	}
+	if err := m.bind(different); err != nil {
+		return err
+	}
+	if negate {
+		m.emitMoveImmediate(1)
+	} else {
+		m.emitMoveImmediate(0)
+	}
+	return m.bind(done)
+}
+
 // emitPEWriteRDXR8 writes the bytes addressed by RDX with a DWORD length in
 // R8D. It loops over partial WriteFile results and treats invalid handles,
 // failed writes, and successful zero-byte writes as process failure.
