@@ -20,7 +20,14 @@ import tarfile
 from collections import defaultdict
 from typing import Any
 
-from generate_inventory import NATIVE_FACTORY_MODULES
+from generate_inventory import NATIVE_FACTORY_MODULES, header_available
+
+
+def method_available(class_name: str, method_name: str, macro: str) -> str:
+    # These QProcess members are declared only on Windows in Qt's public header.
+    if class_name == "QProcess" and method_name in {"nativeArguments", "setNativeArguments"}:
+        return f"#if defined({macro}) && defined(_WIN32)"
+    return f"#ifdef {macro}"
 
 
 PRIMITIVES = {
@@ -637,7 +644,7 @@ def value_type_include_lines(types: dict[tuple[str, str], None]) -> list[str]:
         module_header = MODULE_HEADER_OVERRIDES.get(type_module, type_module)
         header_name = CLASS_HEADER_OVERRIDES.get((type_module, type_name), type_name)
         macro = f"KRY_QT6_NATIVE_VALUE_TYPE_{type_module}_{type_name}".upper()
-        lines += [f"#if __has_include(<{module_header}/{header_name}>)",
+        lines += [header_available(module_header, header_name),
                   f"#include <{module_header}/{header_name}>", f"#define {macro} 1", "#endif"]
     return lines
 
@@ -877,7 +884,7 @@ def generate_module(module_name: str, module_classes: dict[str, list[dict[str, A
     for name, wrappers in sorted(module_classes.items()):
         header_name = CLASS_HEADER_OVERRIDES.get((module_name, name), name)
         macro = f"KRY_QT6_NATIVE_METHODS_{slug.upper()}_{name}"
-        source += [f"#if __has_include(<{module_header}/{header_name}>)",
+        source += [header_available(module_header, header_name),
                    f"#include <{module_header}/{header_name}>", f"#define {macro} 1", "#endif"]
         class_records.append((name, cpp_class(module_name, name), macro, wrappers))
         for wrapper in wrappers:
@@ -896,7 +903,7 @@ def generate_module(module_name: str, module_classes: dict[str, list[dict[str, A
         type_module_header = MODULE_HEADER_OVERRIDES.get(type_module, type_module)
         type_header_name = CLASS_HEADER_OVERRIDES.get((type_module, type_name), type_name)
         type_macro = f"KRY_QT6_NATIVE_TYPE_{type_module}_{type_name}".upper()
-        source += [f"#if __has_include(<{type_module_header}/{type_header_name}>)",
+        source += [header_available(type_module_header, type_header_name),
                    f"#include <{type_module_header}/{type_header_name}>", f"#define {type_macro} 1", "#endif"]
     for enum_scope, enum_type in sorted(enum_types):
         if enum_scope == "Qt":
@@ -905,7 +912,7 @@ def generate_module(module_name: str, module_classes: dict[str, list[dict[str, A
             enum_module_header = MODULE_HEADER_OVERRIDES.get(enum_scope, enum_scope)
             enum_header_name = CLASS_HEADER_OVERRIDES.get((enum_scope, enum_type), enum_type)
             enum_macro = f"KRY_QT6_NATIVE_TYPE_{enum_scope}_{enum_type}".upper()
-            source += [f"#if __has_include(<{enum_module_header}/{enum_header_name}>)",
+            source += [header_available(enum_module_header, enum_header_name),
                        f"#include <{enum_module_header}/{enum_header_name}>", f"#define {enum_macro} 1", "#endif"]
     source += value_type_include_lines(value_types)
     entrypoint = f"invoke_value_{function_slug}" if value_mode else f"invoke_{function_slug}"
@@ -960,17 +967,17 @@ def generate_module(module_name: str, module_classes: dict[str, list[dict[str, A
             args = ", ".join(f"arg{i}" for i in range(len(params)))
             if candidate_static:
                 qualified_name = f"{module_name}.{name}"
-                source += [f"#ifdef {macro}", f'        if (className == QLatin1String("{qualified_name}")) {{']
+                source += [method_available(name, call_name, macro), f'        if (className == QLatin1String("{qualified_name}")) {{']
                 source.extend(emit_result(f"{cpp}::{call_name}({args})", result))
                 source += ["            return true;", "        }", "#endif"]
             elif value_mode:
-                source += [f"#ifdef {macro}",
+                source += [method_available(name, call_name, macro),
                            f'        if (className == QLatin1String("{name}") && value != nullptr && value->metaType() == QMetaType::fromType<{cpp}>()) {{',
                            f"            auto *target = static_cast<{cpp} *>(value->data());"]
                 source.extend(emit_result(f"target->{call_name}({args})", result))
                 source += ["            return true;", "        }", "#endif"]
             else:
-                source += [f"#ifdef {macro}", f"        if (auto *target = dynamic_cast<{cpp} *>(object); target != nullptr) {{"]
+                source += [method_available(name, call_name, macro), f"        if (auto *target = dynamic_cast<{cpp} *>(object); target != nullptr) {{"]
                 source.extend(emit_result(f"target->{call_name}({args})", result))
                 source += ["            return true;", "        }", "#endif"]
             wrapper_count += 1
@@ -1016,7 +1023,7 @@ def generate_constructor_module(module_name: str,
     for name, constructors in sorted(module_classes.items()):
         header_name = CLASS_HEADER_OVERRIDES.get((module_name, name), name)
         macro = f"KRY_QT6_NATIVE_CONSTRUCTORS_{slug.upper()}_{name}"
-        source += [f"#if __has_include(<{module_header}/{header_name}>)",
+        source += [header_available(module_header, header_name),
                    f"#include <{module_header}/{header_name}>", f"#define {macro} 1", "#endif"]
         class_records.append((name, cpp_class(module_name, name), macro, constructors))
         for constructor in constructors:
@@ -1035,7 +1042,7 @@ def generate_constructor_module(module_name: str,
         type_module_header = MODULE_HEADER_OVERRIDES.get(type_module, type_module)
         type_header_name = CLASS_HEADER_OVERRIDES.get((type_module, type_name), type_name)
         type_macro = f"KRY_QT6_NATIVE_TYPE_{type_module}_{type_name}".upper()
-        source += [f"#if __has_include(<{type_module_header}/{type_header_name}>)",
+        source += [header_available(type_module_header, type_header_name),
                    f"#include <{type_module_header}/{type_header_name}>", f"#define {type_macro} 1", "#endif"]
     for enum_scope, enum_type in sorted(enum_types):
         if enum_scope == "Qt":
@@ -1044,7 +1051,7 @@ def generate_constructor_module(module_name: str,
             enum_module_header = MODULE_HEADER_OVERRIDES.get(enum_scope, enum_scope)
             enum_header_name = CLASS_HEADER_OVERRIDES.get((enum_scope, enum_type), enum_type)
             enum_macro = f"KRY_QT6_NATIVE_TYPE_{enum_scope}_{enum_type}".upper()
-            source += [f"#if __has_include(<{enum_module_header}/{enum_header_name}>)",
+            source += [header_available(enum_module_header, enum_header_name),
                        f"#include <{enum_module_header}/{enum_header_name}>", f"#define {enum_macro} 1", "#endif"]
     source += value_type_include_lines(value_types)
 
@@ -1211,7 +1218,7 @@ def generate_value_constructor_module(module_name: str,
     for name, constructors in sorted(module_classes.items()):
         header_name = CLASS_HEADER_OVERRIDES.get((module_name, name), name)
         macro = f"KRY_QT6_NATIVE_VALUE_CONSTRUCTORS_{slug.upper()}_{name}"
-        source += [f"#if __has_include(<{module_header}/{header_name}>)",
+        source += [header_available(module_header, header_name),
                    f"#include <{module_header}/{header_name}>", f"#define {macro} 1", "#endif"]
         class_records.append((name, cpp_class(module_name, name), macro, constructors))
         for constructor in constructors:
@@ -1230,7 +1237,7 @@ def generate_value_constructor_module(module_name: str,
         type_module_header = MODULE_HEADER_OVERRIDES.get(type_module, type_module)
         type_header_name = CLASS_HEADER_OVERRIDES.get((type_module, type_name), type_name)
         type_macro = f"KRY_QT6_NATIVE_TYPE_{type_module}_{type_name}".upper()
-        source += [f"#if __has_include(<{type_module_header}/{type_header_name}>)",
+        source += [header_available(type_module_header, type_header_name),
                    f"#include <{type_module_header}/{type_header_name}>", f"#define {type_macro} 1", "#endif"]
     for enum_scope, enum_type in sorted(enum_types):
         if enum_scope == "Qt":
@@ -1239,7 +1246,7 @@ def generate_value_constructor_module(module_name: str,
             enum_module_header = MODULE_HEADER_OVERRIDES.get(enum_scope, enum_scope)
             enum_header_name = CLASS_HEADER_OVERRIDES.get((enum_scope, enum_type), enum_type)
             enum_macro = f"KRY_QT6_NATIVE_TYPE_{enum_scope}_{enum_type}".upper()
-            source += [f"#if __has_include(<{enum_module_header}/{enum_header_name}>)",
+            source += [header_available(enum_module_header, enum_header_name),
                        f"#include <{enum_module_header}/{enum_header_name}>", f"#define {enum_macro} 1", "#endif"]
     source += value_type_include_lines(value_types)
 

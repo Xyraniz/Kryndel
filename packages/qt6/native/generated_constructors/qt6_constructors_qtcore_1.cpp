@@ -74,7 +74,7 @@
 #include <QtCore/QVariantAnimation>
 #define KRY_QT6_NATIVE_CONSTRUCTORS_QTCORE_QVariantAnimation 1
 #endif
-#if __has_include(<QtCore/QWinEventNotifier>)
+#if defined(_WIN32) && __has_include(<QtCore/QWinEventNotifier>)
 #include <QtCore/QWinEventNotifier>
 #define KRY_QT6_NATIVE_CONSTRUCTORS_QTCORE_QWinEventNotifier 1
 #endif

@@ -1,0 +1,39 @@
+import "packages/qt6"
+
+fn main() -> Result[Nil, String] {
+    let args: Array[String] = process_args()
+    if len(args) != 1 { return err("pass the Qt adapter library path") }
+    let runtime: Qt6 = open(args[0])?
+    start(runtime)?
+    let input: QtObject = new_default(runtime, "QLineEdit", 0)?
+    let label: QtObject = new_default(runtime, "QLabel", 0)?
+
+    match connect_slot(runtime, input, "textChanged(QString)", label, "setNum(int)", "auto") {
+        ok(_) => { return err("incompatible signatures were accepted") }
+        err(_) => {}
+    }
+    match connect_slot(runtime, input, "textChanged(QString)", label, "setText(QString)", "invalid") {
+        ok(_) => { return err("invalid connection mode was accepted") }
+        err(_) => {}
+    }
+
+    let direct: Int = connect_slot(runtime, input, "textChanged(QString)", label, "setText(QString)", "direct")?
+    set(runtime, input, "text", "\"hello\"")?
+    if json_string(get(runtime, label, "text")?)? != "hello" { return err("direct slot did not run") }
+    if !disconnect_slot(runtime, direct)? { return err("direct disconnect failed") }
+
+    let queued: Int = connect_slot(runtime, input, "textChanged(QString)", label, "setText(QString)", "queued")?
+    set(runtime, input, "text", "\"queued\"")?
+    if json_string(get(runtime, label, "text")?)? != "hello" { return err("queued slot ran synchronously") }
+    let _: Json = events(runtime, 0, 64)?
+    if json_string(get(runtime, label, "text")?)? != "queued" { return err("queued slot was not delivered") }
+    delete(runtime, input)?
+    match disconnect_slot(runtime, queued) {
+        ok(_) => { return err("deleted sender retained a connection handle") }
+        err(_) => {}
+    }
+    delete(runtime, label)?
+    close(runtime)
+    println("Qt slot connections passed")
+    return ok(nil)
+}

@@ -2505,7 +2505,7 @@ bool invoke_qtcore_2(QObject *object, const QString &className, const QString &s
         if constexpr (Enable::value) {
     if (signature == QLatin1String("nativeArguments()")) {
         if (args.size() != 0) { *error = QStringLiteral("nativeArguments() expects 0 argument(s)"); return true; }
-#ifdef KRY_QT6_NATIVE_METHODS_QTCORE_QProcess
+#if defined(KRY_QT6_NATIVE_METHODS_QTCORE_QProcess) && defined(_WIN32)
         if (auto *target = dynamic_cast<QProcess *>(object); target != nullptr) {
                 *output = QJsonValue(QString(target->nativeArguments()));
             return true;
@@ -3883,7 +3883,7 @@ bool invoke_qtcore_2(QObject *object, const QString &className, const QString &s
         if (args.size() != 1) { *error = QStringLiteral("setNativeArguments(QString) expects 1 argument(s)"); return true; }
             if (!(args.at(0).isString() || args.at(0).isNull())) { *error = QStringLiteral("argument 0 must be a string or null"); return true; }
             const QString arg0 = args.at(0).isNull() ? QString() : args.at(0).toString();
-#ifdef KRY_QT6_NATIVE_METHODS_QTCORE_QProcess
+#if defined(KRY_QT6_NATIVE_METHODS_QTCORE_QProcess) && defined(_WIN32)
         if (auto *target = dynamic_cast<QProcess *>(object); target != nullptr) {
                 target->setNativeArguments(arg0);
                 *output = QJsonValue(QJsonValue::Null);

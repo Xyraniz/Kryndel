@@ -1,0 +1,23 @@
+import "packages/qt6"
+
+fn main() -> Result[Nil, String] {
+    let runtime: Qt6 = open("kry_qt6.dll")?
+    start(runtime)?
+    let window: QtObject = new(runtime, "QWidget", "[]", 0)?
+    let layout: QtObject = new(runtime, "QVBoxLayout", "[]", object_id(window))?
+    let input: QtObject = new(runtime, "QLineEdit", "[]", object_id(window))?
+    let label: QtObject = new(runtime, "QLabel", "[\"Type something\"]", object_id(window))?
+    call(runtime, layout, "addWidget(QWidget*)", "[{\"object_id\":" + str(object_id(input)) + "}]")?
+    call(runtime, layout, "addWidget(QWidget*)", "[{\"object_id\":" + str(object_id(label)) + "}]")?
+    let connection: Int = connect_slot(runtime, input, "textChanged(QString)", label, "setText(QString)", "auto")?
+    call(runtime, window, "show()", "[]")?
+    let mut open_window: Bool = true
+    while open_window {
+        let _: Json = events(runtime, 50, 64)?
+        open_window = json_bool(get(runtime, window, "visible")?)?
+    }
+    let _: Bool = disconnect_slot(runtime, connection)?
+    delete(runtime, window)?
+    close(runtime)
+    return ok(nil)
+}

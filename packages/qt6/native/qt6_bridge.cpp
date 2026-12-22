@@ -167,6 +167,7 @@
 #include "generated_value_methods/qt6_value_methods.h"
 #include "generated_value_constructors/qt6_value_constructors.h"
 #include "qt6_direct.h"
+#include "qt6_connections.h"
 
 namespace {
 
@@ -182,6 +183,12 @@ struct Subscription {
     std::unique_ptr<QSignalSpy> spy;
 };
 
+struct SlotConnection {
+    qint64 senderId;
+    qint64 receiverId;
+    QMetaObject::Connection connection;
+};
+
 std::mutex stateMutex;
 std::unique_ptr<QApplication> application;
 QThread *applicationThread = nullptr;
@@ -191,6 +198,7 @@ char *applicationArgv[] = {applicationName, nullptr};
 std::map<qint64, QPointer<QObject>> objects;
 std::map<qint64, QVariant> values;
 std::map<qint64, std::vector<std::unique_ptr<Subscription>>> subscriptions;
+std::map<qint64, SlotConnection> slotConnections;
 qint64 nextObjectId = 1;
 
 QJsonObject success(const QJsonValue &value = QJsonValue(QJsonValue::Null)) {
@@ -1612,6 +1620,8 @@ QJsonObject handleRequest(const QJsonObject &request) {
             return failure(QStringLiteral("Qt shutdown must run on the application thread"));
         }
         subscriptions.clear();
+        for (const auto &entry : slotConnections) QObject::disconnect(entry.second.connection);
+        slotConnections.clear();
         std::vector<QPointer<QObject>> roots;
         for (const auto &entry : objects) {
             QObject *object = entry.second.data();
@@ -1931,6 +1941,19 @@ QJsonObject handleRequest(const QJsonObject &request) {
         }
         if (!directError.isEmpty()) return failure(directError);
         return success(directResult);
+    }
+
+    if (operation == QStringLiteral("disconnect_slot")) {
+        qint64 connectionId = 0;
+        QString error;
+        if (!parseObjectId(request.value(QStringLiteral("connection_id")), &connectionId, &error)) {
+            return failure(QStringLiteral("invalid connection_id"));
+        }
+        const auto it = slotConnections.find(connectionId);
+        if (it == slotConnections.end()) return failure(QStringLiteral("Qt connection handle is closed or unknown"));
+        const bool disconnected = QObject::disconnect(it->second.connection);
+        slotConnections.erase(it);
+        return success(disconnected);
     }
 
     qint64 id = 0;
@@ -2636,6 +2659,35 @@ QJsonObject handleRequest(const QJsonObject &request) {
         return success(result);
     }
 
+    if (operation == QStringLiteral("connect_slot")) {
+        qint64 receiverId = 0;
+        if (!parseObjectId(request.value(QStringLiteral("receiver_id")), &receiverId, &error)) {
+            return failure(QStringLiteral("invalid receiver_id"));
+        }
+        QObject *receiver = objectForId(receiverId);
+        if (receiver == nullptr) return failure(QStringLiteral("Qt receiver handle is closed or unknown"));
+        const QJsonValue modeValue = request.value(QStringLiteral("mode"));
+        if (!modeValue.isUndefined() && !modeValue.isString()) return failure(QStringLiteral("connect_slot mode must be a string"));
+        const QString mode = modeValue.toString(QStringLiteral("auto"));
+        Qt::ConnectionType type;
+        if (mode == QStringLiteral("auto")) type = Qt::AutoConnection;
+        else if (mode == QStringLiteral("direct")) type = Qt::DirectConnection;
+        else if (mode == QStringLiteral("queued")) type = Qt::QueuedConnection;
+        else return failure(QStringLiteral("connect_slot mode must be auto, direct, or queued"));
+        const auto connection = kry_qt6::connectMethods(object, request.value(QStringLiteral("signal")).toString(),
+            receiver, request.value(QStringLiteral("slot")).toString(), type, &error);
+        if (!connection) return failure(error);
+        for (auto it = slotConnections.begin(); it != slotConnections.end();) {
+            if (objectForId(it->second.senderId) == nullptr || objectForId(it->second.receiverId) == nullptr) {
+                QObject::disconnect(it->second.connection);
+                it = slotConnections.erase(it);
+            } else ++it;
+        }
+        const qint64 connectionId = nextObjectId++;
+        slotConnections.emplace(connectionId, SlotConnection{id, receiverId, connection});
+        return success(static_cast<double>(connectionId));
+    }
+
     if (operation == QStringLiteral("connect")) {
         QString rawSignature = request.value(QStringLiteral("signal")).toString();
         if (rawSignature.isEmpty() || hasNul(rawSignature)) return failure(QStringLiteral("connect requires a signal signature without NUL characters"));
@@ -2660,6 +2712,12 @@ QJsonObject handleRequest(const QJsonObject &request) {
             }
         }
         for (qint64 invalidatedId : invalidated) {
+            for (auto it = slotConnections.begin(); it != slotConnections.end();) {
+                if (it->second.senderId == invalidatedId || it->second.receiverId == invalidatedId) {
+                    QObject::disconnect(it->second.connection);
+                    it = slotConnections.erase(it);
+                } else ++it;
+            }
             subscriptions.erase(invalidatedId);
             objects.erase(invalidatedId);
         }

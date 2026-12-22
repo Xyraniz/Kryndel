@@ -246,6 +246,19 @@ pub fn connect(runtime: Qt6, object: QtObject, signature: String) -> Result[Nil,
     }
 }
 
+pub fn connect_slot(runtime: Qt6, sender: QtObject, signal: String, receiver: QtObject, slot: String, mode: String) -> Result[Int, String] {
+    let quoted_signal: String = quote_string(signal)?
+    let quoted_slot: String = quote_string(slot)?
+    let quoted_mode: String = quote_string(mode)?
+    let request: String = "{\"op\":\"connect_slot\",\"object_id\":" + str(sender.object_id) + ",\"receiver_id\":" + str(receiver.object_id) + ",\"signal\":" + quoted_signal + ",\"slot\":" + quoted_slot + ",\"mode\":" + quoted_mode + "}"
+    return json_int(request_json(runtime, request, 65536)?)
+}
+
+pub fn disconnect_slot(runtime: Qt6, connection_id: Int) -> Result[Bool, String] {
+    let request: String = "{\"op\":\"disconnect_slot\",\"connection_id\":" + str(connection_id) + "}"
+    return json_bool(request_json(runtime, request, 65536)?)
+}
+
 pub fn events(runtime: Qt6, wait_ms: Int, maximum: Int) -> Result[Json, String] {
     let request: String = "{\"op\":\"events\",\"wait_ms\":" + str(wait_ms) + ",\"max\":" + str(maximum) + "}"
     return request_json(runtime, request, 1048576)

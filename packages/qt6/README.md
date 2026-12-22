@@ -18,6 +18,21 @@ Use the compiler that matches the selected Qt kit. For MSVC, select the matching
 
 ## Kryndel API
 
+### Connect Qt signals to Qt slots
+
+`connect_slot(runtime, sender, signal, receiver, slot, mode)` returns a connection
+handle as `Result[Int, String]`. Use normalized signatures such as
+`textChanged(QString)` and `setText(QString)`. The mode is `auto`, `direct`, or
+`queued`. Direct delivery runs on the emitting thread and requires matching
+object thread affinity. Queued delivery requires registered Qt argument types.
+`disconnect_slot(runtime, handle)` returns `Result[Bool, String]`. Deleting either
+object also releases the bridge's handle. Qt may still deliver calls already
+queued before a disconnect. See [`../../examples/qt6_slots.kry`](../../examples/qt6_slots.kry).
+
+The existing `connect` and `events` API remains available for polling signals in
+Kryndel. Native slot connections do not invoke Kryndel functions directly.
+After building the adapter, run `ctest --test-dir build/qt6 -C Release --output-on-failure`.
+
 Import `packages/qt6`, load the adapter with `open(path)`, and call `start` before creating objects. `constructors(runtime)`, `meta_classes(runtime)`, and `describe_class(runtime, name)` work before `start`: they list constructible classes, linked QObject meta-objects, and static Qt properties, invokable signatures, enums, and flags. `new` takes a Qt class name, constructor arguments encoded as a JSON array, and an optional parent handle (`0` means no parent); `new_default` uses an empty argument list. Unique class names accept their short form, such as `QPushButton`. When more than one module provides a constructible class with the same name, use the module-qualified name, such as `QtCharts.QChart` or `QtGraphs.QChart`. The generated factory covers constructible QObject, QWidget, QWindow, QLayout, and Qt 3D QNode classes with default or standard-parent constructors. For argument constructors, `new` tries generated native wrappers from public PyQt SIP declarations, then constructors registered in Qt's meta-object system with `Q_INVOKABLE`. Generated wrappers accept only signatures with supported JSON conversions. `get` and `set` access Qt properties. `call` invokes a public slot or `Q_INVOKABLE` method by its normalized C++ signature, with direct wrappers for selected C++ APIs described below. QObject arguments are JSON objects containing `object_id`. `connect` subscribes to a signal signature, and `events` processes GUI events and returns captured signals. `describe` returns the same meta-object data for a live QObject. Call `shutdown` before `close` to destroy managed objects on the application thread.
 
 `call_static(runtime, "QtCore.QRegularExpression", "escape(QString)", "[\"a.b\"]")` calls a generated static method and returns a JSON string whose decoded value is `a\.b`. Use a module-qualified class name when Qt exposes the same class name from more than one module.

@@ -34,6 +34,21 @@ The SIP-based direct-method generator now emits 10,048 native C++ QObject method
 
 The adapter links the 45 required modules selected in `native/CMakeLists.txt`, including Qt Test because it uses `QSignalSpy` for signal capture, plus optional components available in the selected kit. The 45 matching Qt module DLLs in the inspected MinGW Qt 6.11 kit total about 80 MiB on disk, before transitive runtime DLLs, the adapter, and platform or multimedia plugins. This build therefore needs the matching Qt shared libraries at runtime, even when an application uses only a subset of the modules. The native example demonstrates the prototype API only.
 
+## Signal connections
+
+Native Qt-to-Qt connections can now be created with `connect_slot` and released
+with `disconnect_slot`. The adapter supports auto, direct, and queued delivery,
+validates signatures, and releases connection handles when either object is
+deleted. Kryndel code can still receive signals through `connect` and `events`.
+Direct callbacks into Kryndel functions and general object thread migration
+remain open work. The native Core and Widgets tests exercise actual Qt signals
+and slots, including cross-thread queued delivery.
+
+The generated bindings guard Windows-only `QWinEventNotifier` and
+`QProcess` native argument methods on Windows. The Qt 6.11 Linux build also
+exercises the bridge through `kry run tests/qt6/slot_smoke.kry <adapter-path>`.
+Run that smoke test with the matching Qt libraries and platform plugins available.
+
 ## Packaging
 
 Building the optional adapter requires a Qt 6 development installation containing the selected modules, a matching C++ toolchain, and CMake. The current all-module adapter links 45 modules, so distributing that build requires their Qt runtime libraries plus the needed platform plugins. A selectable module build and deployment manifest are still needed to produce smaller app-specific bundles.

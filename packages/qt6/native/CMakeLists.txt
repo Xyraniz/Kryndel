@@ -105,3 +105,16 @@ install(TARGETS kry_qt6
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES qt6_bridge.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/kryndel/qt6)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(qt6_connections_test tests/qt6_connections_test.cpp)
+    target_compile_features(qt6_connections_test PRIVATE cxx_std_17)
+    target_link_libraries(qt6_connections_test PRIVATE Qt6::Core)
+    add_test(NAME qt6_connections COMMAND qt6_connections_test)
+    add_executable(qt6_widget_connections_test tests/qt6_widget_connections_test.cpp)
+    target_compile_features(qt6_widget_connections_test PRIVATE cxx_std_17)
+    target_link_libraries(qt6_widget_connections_test PRIVATE Qt6::Widgets)
+    add_test(NAME qt6_widget_connections COMMAND qt6_widget_connections_test)
+    set_tests_properties(qt6_widget_connections PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()

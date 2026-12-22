@@ -56,7 +56,7 @@
 #include <QtCore/QVersionNumber>
 #define KRY_QT6_NATIVE_METHODS_QTCORE_QVersionNumber 1
 #endif
-#if __has_include(<QtCore/QWinEventNotifier>)
+#if defined(_WIN32) && __has_include(<QtCore/QWinEventNotifier>)
 #include <QtCore/QWinEventNotifier>
 #define KRY_QT6_NATIVE_METHODS_QTCORE_QWinEventNotifier 1
 #endif

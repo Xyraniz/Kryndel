@@ -35,6 +35,12 @@ NON_FACTORY_CLASSES = {
 }
 
 
+def header_available(module: str, name: str) -> str:
+    # Qt ships this header on every platform, but defines the class only on Windows.
+    platform = "defined(_WIN32) && " if (module, name) == ("QtCore", "QWinEventNotifier") else ""
+    return f"#if {platform}__has_include(<{module}/{name}>)"
+
+
 class ModuleIndexParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
@@ -471,7 +477,7 @@ def write_native_factory(output: Path, modules: list[dict[str, object]]) -> None
         for name in class_names:
             include_name = ax_header_names.get(name, name) if slug == "qaxcontainer" else name
             source.extend([
-                f"#if __has_include(<{include_module_name}/{include_name}>)",
+                header_available(include_module_name, include_name),
                 f"#include <{include_module_name}/{include_name}>",
                 f"#define KRY_QT6_HAS_{slug.upper()}_{name} 1",
                 "#endif",

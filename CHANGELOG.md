@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — native Qt signal connections
+
+The Qt 6 package can connect a Qt signal to another object's Qt slot or invokable method, select auto/direct/queued delivery, and disconnect by handle. Native tests cover Qt Core, Widgets, and cross-thread queued delivery.
+
 ## Unreleased — Linux direct array allocation
 
 The direct ELF runtime allocates immutable arrays from the shared process-break heap, with the existing `mmap` fallback when `brk` is unavailable.
