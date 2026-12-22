@@ -173,7 +173,7 @@ The ELF backend also supports `len` for arrays and bytes. The PE backend
 currently accepts String arguments for `len`.
 
 The Linux String allocator and its corpus measurements are documented in
-[Linux direct String allocation](linux-string-allocation.md).
+[Linux direct String and array allocation](linux-string-allocation.md).
 
 Output is never mislabeled as native merely because a file has a native-looking
 suffix. ELF-direct samples its wall-clock deadline every 64 KIR steps while

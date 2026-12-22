@@ -823,10 +823,9 @@ func (m *directMachine) emitArrayAllocRuntime() error {
 	if err := m.bind(m.arrayAllocLabel); err != nil {
 		return err
 	}
-	// mmap((count + 1) * 8, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANON,
-	//      -1, 0), with the count written into the first word.
+	// Allocate the length and elements from the shared immutable heap.
 	m.code = append(m.code,
-		0x53, 0x55,
+		0x55,
 		0x48, 0x89, 0xfd, // mov rbp, rdi (preserve count)
 		0x48, 0x89, 0xf8, 0x48, 0xff, 0xc0,
 	)
@@ -835,20 +834,10 @@ func (m *directMachine) emitArrayAllocRuntime() error {
 		0x48, 0xc1, 0xe0, 0x03,
 	)
 	m.emitTrapOnOverflow()
-	m.code = append(m.code,
-		0x48, 0x89, 0xc7,
-		0x48, 0x89, 0xfe, 0x48, 0x31, 0xff,
-		0xba, 0x03, 0x00, 0x00, 0x00,
-		0x41, 0xba, 0x22, 0x00, 0x00, 0x00,
-		0x41, 0xb8, 0xff, 0xff, 0xff, 0xff,
-		0x45, 0x31, 0xc9,
-		0xb8, 0x09, 0x00, 0x00, 0x00, 0x0f, 0x05,
-		0x48, 0x85, 0xc0,
-	)
-	if err := m.emitConditionalJump(0x88, m.trapLabel); err != nil { // js: mmap error
+	if err := m.emitELFHeapAllocCall(); err != nil {
 		return err
 	}
-	m.code = append(m.code, 0x48, 0x89, 0x28, 0x5d, 0x5b, 0xc3) // [rax]=count; restore; return
+	m.code = append(m.code, 0x48, 0x89, 0x28, 0x5d, 0xc3) // [rax]=count; restore; return
 	return nil
 }
 
@@ -1015,7 +1004,7 @@ func (m *directMachine) emitELFHeapAllocRuntime() error {
 	if err := m.bind(m.heapAllocLabel); err != nil {
 		return err
 	}
-	// Grow the process break for small immutable strings. Each allocation stays
+	// Grow the process break for immutable objects. Each allocation stays
 	// alive for the process lifetime, as with the previous mmap implementation.
 	// Fall back to mmap when the break cannot be extended.
 	fallback := m.newLabel()

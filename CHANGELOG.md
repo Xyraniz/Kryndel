@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Linux direct array allocation
+
+The direct ELF runtime allocates immutable arrays from the shared process-break heap, with the existing `mmap` fallback when `brk` is unavailable.
+
 ## Unreleased — Windows direct integer arrays
 
 The direct PE backend now supports `Array[Int]` literals, bindings, function arguments and returns, indexing, `len`, checked `array_sum`, and `array_reverse`.
