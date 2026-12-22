@@ -150,6 +150,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "Array[Int]" || expression.Type != "Int" {
 			return unsupported()
 		}
+	case "array_min", "array_max":
+		if !singleArg() || args[0].Type != "Array[Int]" || expression.Type != "Option[Int]" {
+			return unsupported()
+		}
 	case "array_concat":
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != args[1].Type || expression.Type != args[0].Type {
 			return unsupported()
@@ -865,6 +869,47 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		machine.substringUsed = true
 		machine.boxRuntimeUsed = true
 		return machine.emitLabelCall(machine.substringLabel)
+	case "array_min", "array_max":
+		if len(args) != 1 {
+			return fmt.Errorf("direct KIR ELF %s expects one argument", expression.Name)
+		}
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x8b, 0x08, 0x48, 0x85, 0xc9)
+		empty, loop, found, done := machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel()
+		if err := machine.emitConditionalJump(0x84, empty); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x8d, 0x50, 0x10, 0x48, 0x8b, 0x40, 0x08, 0x48, 0xff, 0xc9)
+		if err := machine.emitConditionalJump(0x84, found); err != nil {
+			return err
+		}
+		if err := machine.bind(loop); err != nil {
+			return err
+		}
+		condition := byte(0x4f) // cmovg selects the smaller value
+		if expression.Name == "array_max" {
+			condition = 0x4c // cmovl selects the larger value
+		}
+		machine.code = append(machine.code, 0x48, 0x3b, 0x02, 0x48, 0x0f, condition, 0x02, 0x48, 0x83, 0xc2, 0x08, 0x48, 0xff, 0xc9)
+		if err := machine.emitConditionalJump(0x85, loop); err != nil {
+			return err
+		}
+		if err := machine.bind(found); err != nil {
+			return err
+		}
+		if err := machine.emitBoxCall(1); err != nil {
+			return err
+		}
+		if err := machine.emitJump(done); err != nil {
+			return err
+		}
+		if err := machine.bind(empty); err != nil {
+			return err
+		}
+		machine.emitMoveImmediate(0)
+		return machine.bind(done)
 	case "array_sum":
 		if len(args) != 1 {
 			return fmt.Errorf("direct KIR ELF array_sum expects one argument")

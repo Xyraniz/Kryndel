@@ -784,6 +784,22 @@ println(array_sum(values()))`},
 	}
 }
 
+func TestDirectELFKIRArrayExtremaMatchInterpreter(t *testing.T) {
+	source := `fn values() -> Array[Int] { println("called"); return [4, -8, 4, 12, -1] }
+let empty: Array[Int] = []
+println(is_none(array_min(empty)))
+println(is_none(array_max(empty)))
+println(unwrap_or(array_min([7]), 0))
+println(unwrap_or(array_max([7]), 0))
+let numbers: Array[Int] = values()
+println(unwrap_or(array_min(numbers), 0))
+println(unwrap_or(array_max(numbers), 0))
+println(unwrap_or(array_min([-9223372036854775807 - 1, 9223372036854775807]), 0))
+println(unwrap_or(array_max([-9223372036854775807 - 1, 9223372036854775807]), 0))
+`
+	assertDirectKIRMatchesInterpreter(t, source, "direct-array-extrema")
+}
+
 func TestDirectELFKIRStringAllocationsRemainValid(t *testing.T) {
 	source := `let mut values: Array[String] = []
 let mut index: Int = 0

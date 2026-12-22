@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Linux direct array extrema
+
+The direct ELF backend now supports `array_min` and `array_max` for `Array[Int]`, returning `None` for empty arrays and `Some` for nonempty arrays.
+
 ## Unreleased — Linux direct array sum
 
 The direct ELF backend now lowers `array_sum(Array[Int])` with checked, left-to-right addition and the same overflow diagnostic as the interpreter.

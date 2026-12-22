@@ -190,6 +190,8 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"array_drop":       {},
 	"array_get":        {},
 	"array_indices":    {},
+	"array_max":        {},
+	"array_min":        {},
 	"array_push":       {},
 	"array_reverse":    {},
 	"array_set":        {},
