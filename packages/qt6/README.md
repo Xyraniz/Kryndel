@@ -14,7 +14,7 @@ cmake --build build/qt6 --config Release
 cmake --install build/qt6 --prefix dist/qt6
 ```
 
-Use the compiler that matches the selected Qt kit. For MSVC, select the matching Visual Studio generator and Qt `msvc2022_64` prefix instead. Installation places the shared adapter and its C header in the chosen prefix. At runtime, make the adapter, its Qt shared libraries, and the platform plugins available to the application. The adapter currently depends on Qt Test for `QSignalSpy` signal capture.
+Use the compiler that matches the selected Qt kit. For MSVC, select the matching Visual Studio generator and Qt `msvc2022_64` prefix instead. Installation places the shared adapter and its C header in the chosen prefix. At runtime, make the adapter, its Qt shared libraries, and the platform plugins available to the application. Qt Test is included in the generated module bindings.
 
 ## Kryndel API
 
@@ -37,9 +37,9 @@ After building the adapter, run `ctest --test-dir build/qt6 -C Release --output-
 subscriptions and calls a `fn(QtSignalEvent) -> Nil` handler on the calling
 Kryndel thread. It returns the number of events delivered as `Result[Int, String]`.
 Each event contains `object_id`, the normalized `signal`, and a JSON array of
-`args`. Handlers can use the Qt API after the poll returns. Events are grouped by
-subscription, so their order across different subscriptions can differ from
-emission order. See [`../../examples/qt6_events.kry`](../../examples/qt6_events.kry).
+`args`. Handlers can use the Qt API after the poll returns. Events are delivered
+in capture order across subscriptions. Concurrent emissions are ordered when
+they enter the shared queue. See [`../../examples/qt6_events.kry`](../../examples/qt6_events.kry).
 
 Import `packages/qt6`, load the adapter with `open(path)`, and call `start` before creating objects. `constructors(runtime)`, `meta_classes(runtime)`, and `describe_class(runtime, name)` work before `start`: they list constructible classes, linked QObject meta-objects, and static Qt properties, invokable signatures, enums, and flags. `new` takes a Qt class name, constructor arguments encoded as a JSON array, and an optional parent handle (`0` means no parent); `new_default` uses an empty argument list. Unique class names accept their short form, such as `QPushButton`. When more than one module provides a constructible class with the same name, use the module-qualified name, such as `QtCharts.QChart` or `QtGraphs.QChart`. The generated factory covers constructible QObject, QWidget, QWindow, QLayout, and Qt 3D QNode classes with default or standard-parent constructors. For argument constructors, `new` tries generated native wrappers from public PyQt SIP declarations, then constructors registered in Qt's meta-object system with `Q_INVOKABLE`. Generated wrappers accept only signatures with supported JSON conversions. `get` and `set` access Qt properties. `call` invokes a public slot or `Q_INVOKABLE` method by its normalized C++ signature, with direct wrappers for selected C++ APIs described below. QObject arguments are JSON objects containing `object_id`. `connect` subscribes to a signal signature, and `events` processes GUI events and returns captured signals. `describe` returns the same meta-object data for a live QObject. Call `shutdown` before `close` to destroy managed objects on the application thread.
 

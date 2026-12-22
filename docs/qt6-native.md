@@ -32,7 +32,7 @@ The current API does not bind every public Qt module, class, constructor, C++ me
 
 The SIP-based direct-method generator now emits 10,048 native C++ QObject method wrappers across 48 modules and 5,963 ordinary value method wrappers in 75 generated shards. It also emits 944 QObject argument-constructor variants in 61 generated shards and 1,168 ordinary Qt value constructor variants in 73 generated shards. Value methods were generated for 455 non-QObject classes; the runtime advertises only values that are copyable and registered with `QMetaType`. Passing a Qt value as a method argument additionally requires default construction for `QVariant` extraction. The Kryndel API exposes generated value constructors through `value_new_args`, with direct value calls through `value_call`; for example, a Kryndel program can create a `QDate` from year, month, and day integers, then call `year()`. Constructor wrappers cover public declarations with supported native JSON conversions; Qt parent handles use QWidget, QWindow, QLayout, Qt 3D QNode, or QObject ownership rules. The generated method surface includes static methods through `call_static(runtime, class_name, signature, args_json)` as well as QObject instance methods and methods on ordinary Qt values. It covers selected primitives, converted Qt values such as `QGeoCoordinate`, `QHostAddress`, and `QNetworkRequest`, signed and unsigned 64-bit integers, `QVariant` and JSON values, variant maps and hashes, string maps, enum and flag types, QObject handles, and supported Qt lists. PyQt documentation's `Any` type is treated as a `QVariant` at this boundary. Map values cross the API as JSON objects; QVariant maps preserve JSON-compatible values and string maps require string values. Values without a JSON conversion can cross the API as typed `value_id` handles and use generated `value_call` methods. 64-bit values use JSON numbers up to 9,007,199,254,740,991 and decimal strings above that range to avoid precision loss. These counts are not complete PyQt coverage: overloads whose types lack a native converter are excluded, property reflection still applies only to Qt gadgets, and generated WebEngine wrappers are guarded but not compiled or runtime-validated with this kit.
 
-The adapter links the 45 required modules selected in `native/CMakeLists.txt`, including Qt Test because it uses `QSignalSpy` for signal capture, plus optional components available in the selected kit. The 45 matching Qt module DLLs in the inspected MinGW Qt 6.11 kit total about 80 MiB on disk, before transitive runtime DLLs, the adapter, and platform or multimedia plugins. This build therefore needs the matching Qt shared libraries at runtime, even when an application uses only a subset of the modules. The native example demonstrates the prototype API only.
+The adapter links the 45 required modules selected in `native/CMakeLists.txt`, including Qt Test for its generated API bindings, plus optional components available in the selected kit. The 45 matching Qt module DLLs in the inspected MinGW Qt 6.11 kit total about 80 MiB on disk, before transitive runtime DLLs, the adapter, and platform or multimedia plugins. This build therefore needs the matching Qt shared libraries at runtime, even when an application uses only a subset of the modules. The native example demonstrates the prototype API only.
 
 ## Signal connections
 
@@ -53,6 +53,11 @@ Run that smoke test with the matching Qt libraries and platform plugins availabl
 `QtSignalEvent` values. The callback runs after the native poll returns, so it
 can call the Qt API. The smoke fixture `tests/qt6/event_dispatch_smoke.kry`
 checks callback execution and a property update through the built adapter.
+The shared queue preserves capture order across subscriptions and retains
+events beyond the requested batch size. Concurrent emissions are ordered by
+queue entry. `tests/qt6/signal_order_smoke.kry` covers ordering and deletion.
+QObject signal arguments are tracked weakly and become null if destroyed before
+the next poll.
 
 ## Packaging
 

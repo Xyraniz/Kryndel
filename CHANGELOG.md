@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Qt signal ordering
+
+Qt signal polling now delivers events in capture order across subscriptions and preserves pending events when a batch is limited.
+
 ## Unreleased — Kryndel Qt event handlers
 
 The Qt package dispatches polled signals to Kryndel functions using typed `QtSignalEvent` values. Handlers can call the Qt API after polling completes.

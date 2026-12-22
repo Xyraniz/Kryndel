@@ -1,0 +1,38 @@
+import "packages/qt6"
+
+fn expect_event(runtime: Qt6, expected_id: Int, expected_text: String) -> Result[Nil, String] {
+    let batch: Json = events(runtime, 0, 1)?
+    if json_array_len(batch)? != 1 { return err("expected one queued event") }
+    let event: Json = json_array_get(batch, 0)?
+    if json_int(json_object_get(event, "object_id")?)? != expected_id { return err("wrong object order") }
+    if json_string(json_object_get(event, "signal")?)? != "objectNameChanged(QString)" { return err("wrong signal") }
+    let args: Json = json_object_get(event, "args")?
+    if json_string(json_array_get(args, 0)?)? != expected_text { return err("wrong argument") }
+    return ok(nil)
+}
+
+fn main() -> Result[Nil, String] {
+    let args: Array[String] = process_args()
+    if len(args) != 1 { return err("pass the Qt adapter library path") }
+    let runtime: Qt6 = open(args[0])?
+    start(runtime)?
+    let first: QtObject = new_default(runtime, "QObject", 0)?
+    let second: QtObject = new_default(runtime, "QObject", 0)?
+    connect(runtime, first, "objectNameChanged(QString)")?
+    connect(runtime, second, "objectNameChanged(QString)")?
+    set(runtime, second, "objectName", "\"one\"")?
+    set(runtime, first, "objectName", "\"two\"")?
+    set(runtime, second, "objectName", "\"tres 🙂\"")?
+    expect_event(runtime, object_id(second), "one")?
+    expect_event(runtime, object_id(first), "two")?
+    expect_event(runtime, object_id(second), "tres 🙂")?
+    set(runtime, first, "objectName", "\"discard\"")?
+    set(runtime, second, "objectName", "\"keep\"")?
+    delete(runtime, first)?
+    expect_event(runtime, object_id(second), "keep")?
+    if json_array_len(events(runtime, 0, 10)?)? != 0 { return err("unexpected remaining event") }
+    delete(runtime, second)?
+    close(runtime)
+    println("Qt signal order passed")
+    return ok(nil)
+}

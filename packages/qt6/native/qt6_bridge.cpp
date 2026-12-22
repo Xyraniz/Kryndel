@@ -92,7 +92,7 @@
 #include <QtCore/QSet>
 #include <QtCore/QSettings>
 #include <QtGui/QShortcut>
-#include <QtTest/QSignalSpy>
+#include "qt6_signal_queue.h"
 #include <QtCore/QSignalMapper>
 #include <QtCore/QSize>
 #include <QtCore/QSizeF>
@@ -177,12 +177,6 @@ constexpr int kMaxInvocationArguments = 10;
 constexpr int kMaxEventsPerPoll = 1000;
 constexpr int kMaxWaitMilliseconds = 30000;
 
-struct Subscription {
-    qint64 objectId;
-    QByteArray signature;
-    std::unique_ptr<QSignalSpy> spy;
-};
-
 struct SlotConnection {
     qint64 senderId;
     qint64 receiverId;
@@ -197,7 +191,8 @@ char applicationName[] = "kryndel";
 char *applicationArgv[] = {applicationName, nullptr};
 std::map<qint64, QPointer<QObject>> objects;
 std::map<qint64, QVariant> values;
-std::map<qint64, std::vector<std::unique_ptr<Subscription>>> subscriptions;
+kry_qt6::SignalQueue signalQueue;
+std::map<qint64, std::vector<std::unique_ptr<kry_qt6::SignalCapture>>> subscriptions;
 std::map<qint64, SlotConnection> slotConnections;
 qint64 nextObjectId = 1;
 
@@ -1620,6 +1615,7 @@ QJsonObject handleRequest(const QJsonObject &request) {
             return failure(QStringLiteral("Qt shutdown must run on the application thread"));
         }
         subscriptions.clear();
+        signalQueue.clear();
         for (const auto &entry : slotConnections) QObject::disconnect(entry.second.connection);
         slotConnections.clear();
         std::vector<QPointer<QObject>> roots;
@@ -1741,26 +1737,21 @@ QJsonObject handleRequest(const QJsonObject &request) {
         } else {
             QCoreApplication::processEvents(QEventLoop::AllEvents);
         }
-        QJsonArray events;
         for (auto group = subscriptions.begin(); group != subscriptions.end();) {
             if (objectForId(group->first) == nullptr) {
+                const qint64 id = group->first;
                 group = subscriptions.erase(group);
-                continue;
-            }
-            for (auto &subscription : group->second) {
-                if (!subscription->spy || !subscription->spy->isValid()) continue;
-                while (!subscription->spy->isEmpty() && events.size() < maximum) {
-                    const QList<QVariant> arguments = subscription->spy->takeFirst();
-                    QJsonArray jsonArguments;
-                    for (const QVariant &argument : arguments) jsonArguments.append(toJson(argument));
-                    events.append(QJsonObject{{QStringLiteral("object_id"), static_cast<double>(subscription->objectId)},
-                                              {QStringLiteral("signal"), QString::fromLatin1(subscription->signature)},
-                                              {QStringLiteral("args"), jsonArguments}});
-                }
-                if (events.size() >= maximum) break;
-            }
-            if (events.size() >= maximum) break;
-            ++group;
+                signalQueue.remove(id);
+            } else ++group;
+        }
+        QJsonArray events;
+        for (const auto &event : signalQueue.take(maximum)) {
+            if (objectForId(event.objectId) == nullptr) continue;
+            QJsonArray arguments;
+            for (const QVariant &argument : event.arguments) arguments.append(toJson(argument));
+            events.append(QJsonObject{{QStringLiteral("object_id"), static_cast<double>(event.objectId)},
+                                      {QStringLiteral("signal"), QString::fromLatin1(event.signature)},
+                                      {QStringLiteral("args"), arguments}});
         }
         return success(events);
     }
@@ -2694,11 +2685,8 @@ QJsonObject handleRequest(const QJsonObject &request) {
         QByteArray signature = QMetaObject::normalizedSignature(rawSignature.toUtf8().constData());
         const int signalIndex = object->metaObject()->indexOfSignal(signature.constData());
         if (signalIndex < 0) return failure(QStringLiteral("signal %1 does not exist on %2").arg(rawSignature, QString::fromLatin1(object->metaObject()->className())));
-        auto subscription = std::make_unique<Subscription>();
-        subscription->objectId = id;
-        subscription->signature = signature;
-        subscription->spy = std::make_unique<QSignalSpy>(object, object->metaObject()->method(signalIndex));
-        if (!subscription->spy->isValid()) return failure(QStringLiteral("Qt cannot capture signal %1 because one or more argument types are not registered").arg(rawSignature));
+        auto subscription = std::make_unique<kry_qt6::SignalCapture>(object, object->metaObject()->method(signalIndex), id, signalQueue);
+        if (!subscription->valid()) return failure(QStringLiteral("Qt cannot capture signal %1").arg(rawSignature));
         subscriptions[id].push_back(std::move(subscription));
         return success();
     }
@@ -2719,6 +2707,7 @@ QJsonObject handleRequest(const QJsonObject &request) {
                 } else ++it;
             }
             subscriptions.erase(invalidatedId);
+            signalQueue.remove(invalidatedId);
             objects.erase(invalidatedId);
         }
         delete object;
