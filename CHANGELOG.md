@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Linux direct String allocation
+
+The direct ELF runtime allocates immutable Strings from the process break, with an anonymous `mmap` fallback. This reduces per-String page mappings in concatenation-heavy programs.
+
 ## Unreleased — Linux direct String length
 
 The direct ELF backend now supports `len(String)` with the same Unicode code-point count as the interpreter and direct PE backend.

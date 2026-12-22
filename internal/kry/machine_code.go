@@ -32,6 +32,8 @@ type directMachine struct {
 	boxAllocLabel       int
 	boxRuntimeUsed      bool
 	stringAllocLabel    int
+	heapAllocLabel      int
+	heapAllocUsed       bool
 	stringCharsLabel    int
 	stringEqualLabel    int
 	mapFindLabel        int
@@ -116,6 +118,7 @@ func newDirectMachine() *directMachine {
 	m.arrayConcatLabel = m.newLabel()
 	m.boxAllocLabel = m.newLabel()
 	m.stringAllocLabel = m.newLabel()
+	m.heapAllocLabel = m.newLabel()
 	m.stringCharsLabel = m.newLabel()
 	m.stringEqualLabel = m.newLabel()
 	m.mapFindLabel = m.newLabel()
@@ -776,8 +779,7 @@ func (m *directMachine) emitStringConcatRuntime() error {
 		return err
 	}
 	// Preserve the callee-saved registers used as the two source pointers and
-	// lengths. The allocator uses the Linux mmap syscall directly; no libc or
-	// C runtime is involved.
+	// lengths. The allocator uses Linux syscalls directly without libc.
 	m.code = append(m.code,
 		0x53, 0x55, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57,
 		0x49, 0x89, 0xfc, 0x49, 0x89, 0xf5,
@@ -787,18 +789,11 @@ func (m *directMachine) emitStringConcatRuntime() error {
 	)
 	m.emitTrapOnOverflow()
 	m.code = append(m.code,
-		0x4c, 0x89, 0xf7, // mov rdi, r14
-		0x48, 0x83, 0xc7, 0x08,
-		0x48, 0x89, 0xfe, 0x48, 0x31, 0xff,
-		0xb8, 0x09, 0x00, 0x00, 0x00,
-		0xba, 0x03, 0x00, 0x00, 0x00,
-		0x41, 0xba, 0x22, 0x00, 0x00, 0x00,
-		0x41, 0xb8, 0xff, 0xff, 0xff, 0xff,
-		0x45, 0x31, 0xc9,
-		0x0f, 0x05,
-		0x48, 0x85, 0xc0,
+		0x4c, 0x89, 0xf0, // mov rax, r14
+		0x48, 0x83, 0xc0, 0x08,
 	)
-	if err := m.emitConditionalJump(0x88, m.trapLabel); err != nil { // js on mmap error
+	m.emitTrapOnOverflow()
+	if err := m.emitELFHeapAllocCall(); err != nil {
 		return err
 	}
 	m.code = append(m.code,
@@ -1010,6 +1005,60 @@ func (m *directMachine) emitStructAllocCall(fieldCount int) error {
 	return m.emitArrayAllocCall()
 }
 
+func (m *directMachine) emitELFHeapAllocCall() error {
+	// RAX contains the allocation size. The helper preserves callee-saved registers.
+	m.heapAllocUsed = true
+	return m.emitLabelCall(m.heapAllocLabel)
+}
+
+func (m *directMachine) emitELFHeapAllocRuntime() error {
+	if err := m.bind(m.heapAllocLabel); err != nil {
+		return err
+	}
+	// Grow the process break for small immutable strings. Each allocation stays
+	// alive for the process lifetime, as with the previous mmap implementation.
+	// Fall back to mmap when the break cannot be extended.
+	fallback := m.newLabel()
+	m.code = append(m.code,
+		0x48, 0x89, 0xc6, // rsi = size
+		0x48, 0x83, 0xc6, 0x07, // align size to eight bytes
+	)
+	if err := m.emitConditionalJump(0x82, m.trapLabel); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0x83, 0xe6, 0xf8, 0x31, 0xff, 0xb8, 0x0c, 0, 0, 0, 0x0f, 0x05) // brk(0)
+	m.code = append(m.code, 0x48, 0x85, 0xc0)
+	if err := m.emitConditionalJump(0x8e, fallback); err != nil { // jle
+		return err
+	}
+	m.code = append(m.code, 0x49, 0x89, 0xc0, 0x49, 0x83, 0xc0, 0x07) // align base
+	if err := m.emitConditionalJump(0x82, m.trapLabel); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x49, 0x83, 0xe0, 0xf8, 0x4c, 0x89, 0xc7, 0x48, 0x01, 0xf7) // rdi = new break
+	if err := m.emitConditionalJump(0x82, m.trapLabel); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0xb8, 0x0c, 0, 0, 0, 0x0f, 0x05, 0x48, 0x39, 0xf8) // brk(new); compare result
+	if err := m.emitConditionalJump(0x85, fallback); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x4c, 0x89, 0xc0, 0xc3) // return aligned base
+	if err := m.bind(fallback); err != nil {
+		return err
+	}
+	m.code = append(m.code,
+		0x31, 0xff, 0xba, 0x03, 0, 0, 0, // mmap(NULL, size, RW, PRIVATE|ANONYMOUS, -1, 0)
+		0x41, 0xba, 0x22, 0, 0, 0, 0x41, 0xb8, 0xff, 0xff, 0xff, 0xff,
+		0x45, 0x31, 0xc9, 0xb8, 0x09, 0, 0, 0, 0x0f, 0x05, 0x48, 0x85, 0xc0,
+	)
+	if err := m.emitConditionalJump(0x88, m.trapLabel); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0xc3)
+	return nil
+}
+
 func (m *directMachine) emitBoxAllocRuntime() error {
 	if err := m.bind(m.boxAllocLabel); err != nil {
 		return err
@@ -1044,18 +1093,7 @@ func (m *directMachine) emitStringAllocRuntime() error {
 		0x48, 0x83, 0xc0, 0x08, // add rax, 8
 	)
 	m.emitTrapOnOverflow()
-	m.code = append(m.code,
-		0x48, 0x89, 0xc6,
-		0x48, 0x31, 0xff,
-		0xba, 0x03, 0x00, 0x00, 0x00,
-		0x41, 0xba, 0x22, 0x00, 0x00, 0x00,
-		0x41, 0xb8, 0xff, 0xff, 0xff, 0xff,
-		0x45, 0x31, 0xc9,
-		0xb8, 0x09, 0x00, 0x00, 0x00,
-		0x0f, 0x05,
-		0x48, 0x85, 0xc0,
-	)
-	if err := m.emitConditionalJump(0x88, m.trapLabel); err != nil {
+	if err := m.emitELFHeapAllocCall(); err != nil {
 		return err
 	}
 	m.code = append(m.code,

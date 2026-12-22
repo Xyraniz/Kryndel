@@ -380,6 +380,11 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.heapAllocUsed {
+		if err := machine.emitELFHeapAllocRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if err := machine.bind(machine.endLabel); err != nil {
 		return nil, err
 	}

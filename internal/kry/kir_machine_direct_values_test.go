@@ -767,6 +767,22 @@ println(len([1, 2, 3]))
 	assertDirectKIRMatchesInterpreter(t, source, "direct-string-length")
 }
 
+func TestDirectELFKIRStringAllocationsRemainValid(t *testing.T) {
+	source := `let mut values: Array[String] = []
+let mut index: Int = 0
+while index < 300 {
+    values = array_push(values, "á-" + str(index))
+    index = index + 1
+}
+println(len(values))
+println(unwrap_or(array_get(values, 0), "missing"))
+println(unwrap_or(array_get(values, 127), "missing"))
+println(unwrap_or(array_get(values, 299), "missing"))
+println(len(result_unwrap(substring(unwrap_or(array_get(values, 127), ""), 0, 3))))
+`
+	assertDirectKIRMatchesInterpreter(t, source, "direct-string-allocation")
+}
+
 func TestDirectELFKIRSubstringMatchesInterpreter(t *testing.T) {
 	source := `let middle: String = result_unwrap(substring("aá🙂z", 1, 2))
 println(middle)
