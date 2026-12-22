@@ -40,7 +40,7 @@ func directPETypeName(name string, allowNil bool) bool {
 		return true
 	}
 	switch name {
-	case "Int", "Bool", "String", "UInt8", "UInt16", "UInt32", "UInt64":
+	case "Int", "Bool", "String", "UInt8", "UInt16", "UInt32", "UInt64", "Array[Int]":
 		return true
 	default:
 		return false

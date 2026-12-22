@@ -9,8 +9,9 @@ MinGW-capable compiler. `pe-direct` writes a PE32+ executable for static output
 and a bounded scalar and String subset without external tools. String equality
 compares UTF-8 bytes, and `len(String)` counts Unicode code points. It supports
 Kryndel functions with up to eight integer or pointer arguments, including
-trailing defaults. Floating-point ABI values and aggregate arguments remain
-unsupported. Each further direct backend
+trailing defaults. `Array[Int]` uses a pointer to a length followed by signed
+64-bit elements. Literals, indexing, `len`, and checked `array_sum` are supported.
+Floating-point ABI values and other aggregate arguments remain unsupported. Each further direct backend
 capability must implement and test the applicable requirements below.
 
 ## Arguments and results

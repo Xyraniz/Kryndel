@@ -238,14 +238,15 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"unwrap_or":        {},
 }
 var generatedDirectPEBuiltinCases = map[string]struct{}{
-	"len":     {},
-	"print":   {},
-	"println": {},
-	"str":     {},
-	"u16":     {},
-	"u32":     {},
-	"u64":     {},
-	"u8":      {},
+	"array_sum": {},
+	"len":       {},
+	"print":     {},
+	"println":   {},
+	"str":       {},
+	"u16":       {},
+	"u32":       {},
+	"u64":       {},
+	"u8":        {},
 }
 var generatedDirectELFExprKinds = map[string]struct{}{
 	"ExArray":  {},
@@ -315,10 +316,12 @@ var generatedDirectELFTypes = map[string]struct{}{
 	"TyUInt":   {},
 }
 var generatedDirectPEExprKinds = map[string]struct{}{
+	"ExArray":  {},
 	"ExBinary": {},
 	"ExBool":   {},
 	"ExCall":   {},
 	"ExFloat":  {},
+	"ExIndex":  {},
 	"ExInt":    {},
 	"ExNil":    {},
 	"ExString": {},
@@ -364,6 +367,7 @@ var generatedDirectPEBinaryOperators = map[string]struct{}{
 	"STAR":    {},
 }
 var generatedDirectPETypes = map[string]struct{}{
+	"TyArray":  {},
 	"TyBool":   {},
 	"TyFloat":  {},
 	"TyInt":    {},

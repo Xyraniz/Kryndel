@@ -117,8 +117,8 @@ func TestDirectPEGUITargetUsesWindowsSubsystem(t *testing.T) {
 
 func TestDirectPERejectsUnsupportedProgramsAndTargets(t *testing.T) {
 	p, c := testProgram(t, "println([1, 2, 3])\n")
-	if _, err := BuildDirectPE(p, c, NativeTarget{OS: "windows", Arch: "amd64"}); err == nil || !strings.Contains(err.Error(), `expression "ExArray" is not listed as supported by the pe-direct backend`) {
-		t.Fatalf("expected typed capability rejection before lowering, got %v", err)
+	if _, err := BuildDirectPE(p, c, NativeTarget{OS: "windows", Arch: "amd64"}); err == nil || !strings.Contains(err.Error(), "direct PE print supports scalar and String values only") {
+		t.Fatalf("expected direct PE to reject printing an array, got %v", err)
 	}
 	if _, err := BuildDirectPE(p, c, NativeTarget{OS: "linux", Arch: "amd64"}); err == nil || !strings.Contains(err.Error(), "windows-amd64") {
 		t.Fatalf("expected target rejection, got %v", err)
@@ -300,6 +300,44 @@ println(value(true))`},
 			wantStderr := "kryndel: " + diagnostic.Message + "\n"
 			if status != 1 || nativeOut != out || nativeErr != wantStderr {
 				t.Fatalf("PE output error differs: interpreter output=%q diagnostic=%#v; PE output=%q stderr=%q want stderr=%q status=%d", out, diagnostic, nativeOut, nativeErr, wantStderr, status)
+			}
+		})
+	}
+}
+
+func TestDirectPEIntArraysMatchInterpreter(t *testing.T) {
+	for _, test := range []struct{ name, source string }{
+		{"values and calls", `fn mark(value: Int) -> Int { println(value); return value }
+fn sum(values: Array[Int]) -> Int { return array_sum(values) }
+fn values() -> Array[Int] { return [mark(4), mark(-2), mark(7)] }
+let mut items: Array[Int] = values()
+println(len(items))
+println(items[0])
+println(items[2])
+println(sum(items))
+items = [10, 20]
+println(sum(items))
+let empty: Array[Int] = []
+println(array_sum(empty))
+println(len(empty))`},
+		{"constant", `const values: Array[Int] = [1, 2, 3]
+println(array_sum(values))
+println(values[1])`},
+		{"overflow", `let values: Array[Int] = [9223372036854775807, 1, -1]
+println(array_sum(values))`},
+		{"negative index", `let values: Array[Int] = [1]
+println(values[-1])`},
+		{"out of bounds", `let values: Array[Int] = [1]
+println(values[1])`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			out, diagnostic, nativeOut, nativeErr, status := runDirectPEBuiltinOutcome(t, test.source, DefaultLimits())
+			wantStatus, wantErr := 0, ""
+			if diagnostic != nil {
+				wantStatus, wantErr = 1, "kryndel: "+diagnostic.Message+"\n"
+			}
+			if nativeOut != out || nativeErr != wantErr || status != wantStatus {
+				t.Fatalf("PE output/stderr/status = %q/%q/%d, want %q/%q/%d", nativeOut, nativeErr, status, out, wantErr, wantStatus)
 			}
 		})
 	}

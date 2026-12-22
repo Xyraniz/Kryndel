@@ -75,7 +75,7 @@ func main() {
 	}
 	directPEExprKinds, err := kirLanguageKinds("kir_machine_pe.go", "validateKIRDirectPEExpr", "Kind", map[string]string{
 		"int": "ExInt", "float": "ExFloat", "bool": "ExBool", "string": "ExString", "var": "ExVar",
-		"nil": "ExNil", "unary": "ExUnary", "binary": "ExBinary", "call": "ExCall",
+		"nil": "ExNil", "unary": "ExUnary", "binary": "ExBinary", "call": "ExCall", "array": "ExArray", "index": "ExIndex",
 	})
 	if err != nil {
 		fail(err)
@@ -580,7 +580,7 @@ func languageTypeForSourceName(name string) string {
 	}
 	return map[string]string{
 		"Int": "TyInt", "UInt": "TyUInt", "Bool": "TyBool", "String": "TyString", "Bytes": "TyBytes",
-		"Array": "TyArray", "Option": "TyOption", "Result": "TyResult", "Map": "TyMap", "Json": "TyJSON", "Nil": "TyNil",
+		"Array": "TyArray", "Array[Int]": "TyArray", "Option": "TyOption", "Result": "TyResult", "Map": "TyMap", "Json": "TyJSON", "Nil": "TyNil",
 	}[name]
 }
 

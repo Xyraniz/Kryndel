@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Windows direct integer arrays
+
+The direct PE backend now supports `Array[Int]` literals, bindings, function arguments and returns, indexing, `len`, and checked `array_sum`.
+
 ## Unreleased — Linux direct array extrema
 
 The direct ELF backend now supports `array_min` and `array_max` for `Array[Int]`, returning `None` for empty arrays and `Some` for nonempty arrays.

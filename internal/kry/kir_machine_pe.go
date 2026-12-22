@@ -590,6 +590,27 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 	switch expression.Kind {
 	case "int", "bool", "string":
 		return nil
+	case "array":
+		if expression.Type != "Array[Int]" {
+			return fmt.Errorf("direct PE arrays support Int elements only")
+		}
+		for _, item := range expression.Items {
+			if !item.Present || arena.Expressions[item.Index].Value.Type != "Int" {
+				return fmt.Errorf("direct PE arrays require Int elements")
+			}
+			if err := validateKIRDirectPEExpr(arena, item, false, functions); err != nil {
+				return err
+			}
+		}
+		return nil
+	case "index":
+		if !expression.Base.Present || !expression.Left.Present || expression.Type != "Int" || arena.Expressions[expression.Base.Index].Value.Type != "Array[Int]" || arena.Expressions[expression.Left.Index].Value.Type != "Int" {
+			return fmt.Errorf("direct PE indexing supports Array[Int] and Int indices only")
+		}
+		if err := validateKIRDirectPEExpr(arena, expression.Base, false, functions); err != nil {
+			return err
+		}
+		return validateKIRDirectPEExpr(arena, expression.Left, false, functions)
 	case "var":
 		binding, err := kirPEBindingAt(arena, expression.Binding)
 		if err != nil {
@@ -609,6 +630,9 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		}
 		return validateKIRDirectPEExpr(arena, expression.Operand, false, functions)
 	case "binary":
+		if expression.Type == "Array[Int]" || expression.Left.Present && arena.Expressions[expression.Left.Index].Value.Type == "Array[Int]" {
+			return fmt.Errorf("direct PE array binary operations are not supported")
+		}
 		if expression.Type == "String" && expression.Operator != "+" || expression.Type == "Nil" {
 			return fmt.Errorf("non-scalar binary operation %s is not supported", expression.Operator)
 		}
@@ -662,8 +686,17 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		}
 		switch expression.CallTarget {
 		case "builtin:len":
-			if len(expression.Args) != 1 || !expression.Args[0].Present || expression.Type != "Int" || arena.Expressions[expression.Args[0].Index].Value.Type != "String" {
-				return fmt.Errorf("direct PE len supports String values only")
+			if len(expression.Args) != 1 || !expression.Args[0].Present || expression.Type != "Int" {
+				return fmt.Errorf("direct PE len requires one String or Array[Int]")
+			}
+			argumentType := arena.Expressions[expression.Args[0].Index].Value.Type
+			if argumentType != "String" && argumentType != "Array[Int]" {
+				return fmt.Errorf("direct PE len supports String and Array[Int] only")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:array_sum":
+			if len(expression.Args) != 1 || !expression.Args[0].Present || expression.Type != "Int" || arena.Expressions[expression.Args[0].Index].Value.Type != "Array[Int]" {
+				return fmt.Errorf("direct PE array_sum requires Array[Int]")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:u8", "builtin:u16", "builtin:u32", "builtin:u64":
@@ -702,6 +735,9 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		case "builtin:print", "builtin:println":
 			if !allowOutput || len(expression.Args) != 1 {
 				return fmt.Errorf("only statement-form print(value) and println(value) are supported")
+			}
+			if !expression.Args[0].Present || arena.Expressions[expression.Args[0].Index].Value.Type == "Array[Int]" {
+				return fmt.Errorf("direct PE print supports scalar and String values only")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		default:
@@ -1199,6 +1235,42 @@ func (lowerer *kirPEMachine) emitStringConversion(ref MIRRef) error {
 	}
 }
 
+func (lowerer *kirPEMachine) emitIntArrayAlloc(count int) error {
+	machine := lowerer.machine
+	frame := 32 + (16-machine.windowsStackDepth%16)%16
+	machine.code = append(machine.code, 0x48, 0x83, 0xec, byte(frame))
+	machine.windowsStackDepth += frame
+	defer func() { machine.windowsStackDepth -= frame }()
+	machine.emitPEImportedCall(peImportGetProcessHeap)
+	machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+	if err := machine.emitConditionalJump(0x84, machine.trapLabel); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x89, 0xc1, 0x31, 0xd2, 0x49, 0xb8)
+	var size [8]byte
+	binary.LittleEndian.PutUint64(size[:], 8+uint64(count)*8)
+	machine.code = append(machine.code, size[:]...)
+	machine.emitPEImportedCall(peImportHeapAlloc)
+	machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+	if err := machine.emitConditionalJump(0x84, machine.trapLabel); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0xb9)
+	binary.LittleEndian.PutUint64(size[:], uint64(count))
+	machine.code = append(machine.code, size[:]...)
+	machine.code = append(machine.code, 0x48, 0x89, 0x08, 0x48, 0x83, 0xc4, byte(frame))
+	return nil
+}
+
+func (lowerer *kirPEMachine) emitIntArrayStore(index int) {
+	machine := lowerer.machine
+	machine.code = append(machine.code, 0x48, 0x8b, 0x0c, 0x24, 0x48, 0xba)
+	var offset [8]byte
+	binary.LittleEndian.PutUint64(offset[:], 8+uint64(index)*8)
+	machine.code = append(machine.code, offset[:]...)
+	machine.code = append(machine.code, 0x48, 0x01, 0xd1, 0x48, 0x89, 0x01)
+}
+
 func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 	expression, err := kirPEExpressionAt(lowerer.arena, ref)
 	if err != nil {
@@ -1230,6 +1302,25 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 		case "string":
 			lowerer.machine.emitStringAddress(constant.String)
 			return nil
+		case "array":
+			items, err := lowerer.arena.indexList(lowerer.arena.ValueRefs, lowerer.arena.Values[expression.Const.Index].Array)
+			if err != nil {
+				return err
+			}
+			if err := lowerer.emitIntArrayAlloc(len(items)); err != nil {
+				return err
+			}
+			lowerer.machine.code = append(lowerer.machine.code, 0x50)
+			for index, item := range items {
+				value := lowerer.arena.Values[item].Value
+				if value.Kind != "int" {
+					return fmt.Errorf("direct PE constant arrays require Int elements")
+				}
+				lowerer.machine.emitMoveImmediate(uint64(value.Int))
+				lowerer.emitIntArrayStore(index)
+			}
+			lowerer.machine.code = append(lowerer.machine.code, 0x58)
+			return nil
 		}
 	}
 	switch expression.Kind {
@@ -1245,6 +1336,42 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 		return nil
 	case "string":
 		lowerer.machine.emitStringAddress(expression.String)
+		return nil
+	case "array":
+		if err := lowerer.emitIntArrayAlloc(len(expression.Items)); err != nil {
+			return err
+		}
+		lowerer.machine.code = append(lowerer.machine.code, 0x50)
+		lowerer.machine.windowsStackDepth += 8
+		defer func() { lowerer.machine.windowsStackDepth -= 8 }()
+		for index, item := range expression.Items {
+			if err := lowerer.emitExpr(item); err != nil {
+				return err
+			}
+			lowerer.emitIntArrayStore(index)
+		}
+		lowerer.machine.code = append(lowerer.machine.code, 0x58)
+		return nil
+	case "index":
+		if err := lowerer.emitExpr(expression.Base); err != nil {
+			return err
+		}
+		lowerer.machine.code = append(lowerer.machine.code, 0x50)
+		lowerer.machine.windowsStackDepth += 8
+		err := lowerer.emitExpr(expression.Left)
+		lowerer.machine.windowsStackDepth -= 8
+		if err != nil {
+			return err
+		}
+		lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x89, 0xc1, 0x58, 0x48, 0x85, 0xc9)
+		if err := lowerer.machine.emitConditionalJump(0x88, lowerer.runtimeFailureLabel("index must be a non-negative Int")); err != nil {
+			return err
+		}
+		lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x3b, 0x08)
+		if err := lowerer.machine.emitConditionalJump(0x83, lowerer.runtimeFailureLabel("array index out of range")); err != nil {
+			return err
+		}
+		lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x8b, 0x44, 0xc8, 0x08)
 		return nil
 	case "var":
 		slot, ok := lowerer.lookupSlot(expression.Binding)
@@ -1292,7 +1419,40 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err
 			}
+			argument, err := kirPEExpressionAt(lowerer.arena, expression.Args[0])
+			if err != nil {
+				return err
+			}
+			if argument.Type == "Array[Int]" {
+				lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x8b, 0x00)
+				return nil
+			}
 			return lowerer.machine.emitStringLength()
+		case "builtin:array_sum":
+			if len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE array_sum expects one argument")
+			}
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x48, 0x8b, 0x08, 0x48, 0x8d, 0x50, 0x08, 0x31, 0xc0, 0x48, 0x85, 0xc9)
+			loop, done := machine.newLabel(), machine.newLabel()
+			if err := machine.emitConditionalJump(0x84, done); err != nil {
+				return err
+			}
+			if err := machine.bind(loop); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x48, 0x03, 0x02)
+			if err := machine.emitConditionalJump(0x80, lowerer.runtimeFailureLabel("array_sum overflow")); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x48, 0x83, 0xc2, 0x08, 0x48, 0xff, 0xc9)
+			if err := machine.emitConditionalJump(0x85, loop); err != nil {
+				return err
+			}
+			return machine.bind(done)
 		case "builtin:str":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE str expects one argument")
