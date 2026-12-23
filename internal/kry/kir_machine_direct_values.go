@@ -277,6 +277,11 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "Int" || !ok || result[0] != "Bytes" || result[1] != "String" {
 			return unsupported()
 		}
+	case "env_get":
+		result, ok := container(expression.Type, "Option", 1)
+		if !singleArg() || args[0].Type != "String" || !ok || result[0] != "String" {
+			return unsupported()
+		}
 	case "crypto_hkdf_sha256":
 		result, ok := container(expression.Type, "Result", 2)
 		if len(args) != 4 || args[0] == nil || args[1] == nil || args[2] == nil || args[3] == nil ||
@@ -1160,6 +1165,23 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		machine.randomBytesUsed = true
 		machine.boxRuntimeUsed = true
 		return machine.emitLabelCall(machine.randomBytesLabel)
+	case "env_get":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+		machine.hostRuntimeUsed = true
+		machine.envGetUsed = true
+		machine.boxRuntimeUsed = true
+		if err := machine.emitLabelCall(machine.envGetLabel); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x83, 0xf8, 0xff)
+		if err := machine.emitConditionalJump(0x84, builder.diag(expression, CatRuntime, "environment name cannot contain NUL")); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x83, 0xf8, 0xfe)
+		return machine.emitConditionalJump(0x84, builder.diag(expression, CatRuntime, "environment value is not valid UTF-8"))
 	case "crypto_hkdf_sha256":
 		for _, argument := range args {
 			if err := builder.emitExpr(argument); err != nil {

@@ -267,6 +267,12 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 	binary.LittleEndian.PutUint32(frameBytes[:], uint32(frame))
 	machine.code = append(machine.code, frameBytes[:]...)
 	machine.emitOutputCounterInit(machine.nextSlot + 32)
+	// Keep the initial envp address in the entry frame for calls from any
+	// generated function. R15 points at the shared execution state.
+	machine.code = append(machine.code,
+		0x48, 0x8b, 0x45, 0x08, 0x48, 0x8d, 0x44, 0xc5, 0x18,
+		0x49, 0x89, 0x47, 0xa8, // [r15-88] = &argv[argc+1]
+	)
 	builder.emitZeroDynamicCallState()
 	builder.emitZeroSlot(builder.instructionSlot)
 	if builder.limits.MaxWallTimeMS > 0 {
@@ -353,6 +359,11 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 		}
 		if machine.randomBytesUsed {
 			if err := machine.emitRandomBytesRuntime(); err != nil {
+				return nil, err
+			}
+		}
+		if machine.envGetUsed {
+			if err := machine.emitEnvGetRuntime(); err != nil {
 				return nil, err
 			}
 		}
