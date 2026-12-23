@@ -170,6 +170,20 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !ok || resultTypes[0] != valueType || resultTypes[1] != "String" {
 			return unsupported()
 		}
+	case "fs_is_file", "fs_is_dir", "fs_file_size", "fs_file_modified_time", "fs_exists":
+		if !singleArg() || args[0].Type != "String" {
+			return unsupported()
+		}
+		if expression.Name == "fs_is_file" || expression.Name == "fs_is_dir" || expression.Name == "fs_exists" {
+			if expression.Type != "Bool" {
+				return unsupported()
+			}
+		} else {
+			result, ok := container(expression.Type, "Result", 2)
+			if !ok || result[0] != "Int" || result[1] != "String" {
+				return unsupported()
+			}
+		}
 	case "bytes", "bytes_from_u8":
 		if !singleArg() {
 			return unsupported()
@@ -1116,6 +1130,41 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		machine.fsReadTextUsed = true
 		machine.boxRuntimeUsed = true
 		return machine.emitLabelCall(machine.fsReadTextLabel)
+	case "fs_is_file", "fs_is_dir", "fs_file_size", "fs_file_modified_time", "fs_exists":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		operation := map[string]uint32{
+			"fs_is_file": fsStatIsFile, "fs_is_dir": fsStatIsDir,
+			"fs_file_size": fsStatSize, "fs_file_modified_time": fsStatModified,
+			"fs_exists": fsStatExists,
+		}[expression.Name]
+		machine.code = append(machine.code, 0x48, 0x89, 0xc7, 0xbe, byte(operation), 0, 0, 0)
+		machine.hostRuntimeUsed = true
+		machine.fsStatUsed = true
+		machine.boxRuntimeUsed = true
+		if err := machine.emitLabelCall(machine.fsStatLabel); err != nil {
+			return err
+		}
+		if expression.Name == "fs_exists" {
+			otherError := machine.newLabel()
+			machine.code = append(machine.code, 0x48, 0x83, 0xf8, 0xff)
+			if err := machine.emitConditionalJump(0x85, otherError); err != nil {
+				return err
+			}
+			if err := machine.emitJump(builder.diag(expression, CatRuntime, "path contains NUL")); err != nil {
+				return err
+			}
+			if err := machine.bind(otherError); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+			if err := machine.emitConditionalJump(0x88, builder.diag(expression, CatRuntime, "filesystem access failed")); err != nil {
+				return err
+			}
+			return nil
+		}
+		return nil
 	case "fs_write_bytes":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

@@ -371,6 +371,11 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 				return nil, err
 			}
 		}
+		if machine.fsStatUsed {
+			if err := machine.emitFSStatRuntime(); err != nil {
+				return nil, err
+			}
+		}
 		if machine.fsWriteBytesUsed {
 			if err := machine.emitFSWriteBytesRuntime(); err != nil {
 				return nil, err
