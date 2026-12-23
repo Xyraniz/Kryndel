@@ -2,6 +2,30 @@ package kry
 
 import "fmt"
 
+func (machine *directMachine) emitFloatExp(failure int) error {
+	if !machine.floatExpUsed {
+		machine.floatExpUsed = true
+		machine.floatExpLabel = machine.newLabel()
+		after := machine.newLabel()
+		if err := machine.emitJump(after); err != nil {
+			return err
+		}
+		if err := machine.bind(machine.floatExpLabel); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, floatExpMachineCode[:]...)
+		if err := machine.bind(after); err != nil {
+			return err
+		}
+	}
+	if err := machine.emitLabelCall(machine.floatExpLabel); err != nil {
+		return err
+	}
+	// Reject infinity after scaling, including the upper boundary.
+	machine.code = append(machine.code, 0x48, 0x89, 0xc1, 0x48, 0xc1, 0xe9, 0x34, 0x81, 0xe1, 0xff, 0x07, 0, 0, 0x81, 0xf9, 0xff, 0x07, 0, 0)
+	return machine.emitConditionalJump(0x84, failure)
+}
+
 // atan2 receives y in RAX and x in RCX. Both operations share one worker.
 func (machine *directMachine) emitFloatAtan(twoArguments bool) error {
 	if !machine.floatAtanUsed {

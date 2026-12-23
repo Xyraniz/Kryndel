@@ -4227,7 +4227,7 @@ func (r *Runtime) evalBuiltin(e *Expr, b Builtin, a []Value) (Value, *Diagnostic
 	case "atan2":
 		return floatVal(math.Atan2(numericFloat(a[0]), numericFloat(a[1]))), nil
 	case "exp":
-		q := math.Exp(numericFloat(a[0]))
+		q := expFinite(numericFloat(a[0]))
 		if !isFinite(q) {
 			return bad("exp result must be finite")
 		}
