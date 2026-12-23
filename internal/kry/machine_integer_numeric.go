@@ -46,3 +46,29 @@ func (machine *directMachine) emitIntegerMinMax(operation, typ string) error {
 	machine.code = append(machine.code, 0x48, 0x89, 0xc8) // mov rax, rcx
 	return machine.bind(done)
 }
+
+// The Int array pointer is in RAX. Jump to empty for an empty array, or
+// leave the selected value in RAX.
+func (machine *directMachine) emitIntegerArrayExtremum(maximum bool, empty int) error {
+	machine.code = append(machine.code, 0x48, 0x8b, 0x08, 0x48, 0x85, 0xc9)
+	loop, found := machine.newLabel(), machine.newLabel()
+	if err := machine.emitConditionalJump(0x84, empty); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x8d, 0x50, 0x10, 0x48, 0x8b, 0x40, 0x08, 0x48, 0xff, 0xc9)
+	if err := machine.emitConditionalJump(0x84, found); err != nil {
+		return err
+	}
+	if err := machine.bind(loop); err != nil {
+		return err
+	}
+	condition := byte(0x4f) // cmovg selects the smaller value
+	if maximum {
+		condition = 0x4c // cmovl selects the larger value
+	}
+	machine.code = append(machine.code, 0x48, 0x3b, 0x02, 0x48, 0x0f, condition, 0x02, 0x48, 0x83, 0xc2, 0x08, 0x48, 0xff, 0xc9)
+	if err := machine.emitConditionalJump(0x85, loop); err != nil {
+		return err
+	}
+	return machine.bind(found)
+}

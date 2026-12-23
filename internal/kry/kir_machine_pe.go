@@ -696,6 +696,80 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:some", "builtin:none":
+			element, ok := directPEOptionElementType(expression.Type)
+			want := 1
+			if expression.CallTarget == "builtin:none" {
+				want = 0
+			}
+			if !ok || len(expression.Args) != want {
+				return fmt.Errorf("direct PE Option construction requires a scalar payload")
+			}
+			if want == 1 {
+				argument, err := kirPEExpressionAt(arena, expression.Args[0])
+				if err != nil || argument == nil || argument.Type != element {
+					return fmt.Errorf("direct PE some requires a matching scalar payload")
+				}
+				return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+			}
+			return nil
+		case "builtin:is_some", "builtin:is_none", "builtin:unwrap_or":
+			want := 1
+			if expression.CallTarget == "builtin:unwrap_or" {
+				want = 2
+			}
+			if len(expression.Args) != want {
+				return fmt.Errorf("direct PE Option inspection has invalid argument count")
+			}
+			option, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || option == nil {
+				return fmt.Errorf("direct PE Option inspection requires an Option")
+			}
+			element, ok := directPEOptionElementType(option.Type)
+			if !ok || want == 1 && expression.Type != "Bool" || want == 2 && expression.Type != element {
+				return fmt.Errorf("direct PE Option inspection has mismatched types")
+			}
+			if want == 2 {
+				fallback, err := kirPEExpressionAt(arena, expression.Args[1])
+				if err != nil || fallback == nil || fallback.Type != element {
+					return fmt.Errorf("direct PE unwrap_or requires a matching fallback")
+				}
+			}
+			for _, argument := range expression.Args {
+				if err := validateKIRDirectPEExpr(arena, argument, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
+		case "builtin:array_get", "builtin:array_min", "builtin:array_max":
+			want := 1
+			if expression.CallTarget == "builtin:array_get" {
+				want = 2
+			}
+			if len(expression.Args) != want {
+				return fmt.Errorf("direct PE array lookup or extremum has invalid argument count")
+			}
+			array, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || array == nil {
+				return fmt.Errorf("direct PE array lookup or extremum requires an array")
+			}
+			element, ok := directPEArrayElementType(array.Type)
+			result, resultOK := directPEOptionElementType(expression.Type)
+			if !ok || !resultOK || result != element || want == 1 && element != "Int" {
+				return fmt.Errorf("direct PE array lookup or extremum requires matching scalar types")
+			}
+			if want == 2 {
+				index, err := kirPEExpressionAt(arena, expression.Args[1])
+				if err != nil || index == nil || index.Type != "Int" {
+					return fmt.Errorf("direct PE array_get requires an Int index")
+				}
+			}
+			for _, argument := range expression.Args {
+				if err := validateKIRDirectPEExpr(arena, argument, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:int":
 			if len(expression.Args) != 1 || expression.Type != "Int" {
 				return fmt.Errorf("direct PE int requires one argument")
@@ -1784,6 +1858,9 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:some", "builtin:none", "builtin:is_some", "builtin:is_none", "builtin:unwrap_or",
+			"builtin:array_get", "builtin:array_min", "builtin:array_max":
+			return lowerer.emitOptionBuiltin(expression)
 		case "builtin:int":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE int expects one argument")

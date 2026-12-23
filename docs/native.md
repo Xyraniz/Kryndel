@@ -196,6 +196,11 @@ decimal Strings. It supports `assert` and `assert_eq` for Bool, integer,
 and String values as appropriate. Decimal overflow, out-of-range unsigned
 conversion, and failed assertions report runtime errors.
 
+Direct PE supports `Option` with integer, Bool, and String payloads through
+`some`, `none`, `is_some`, `is_none`, and `unwrap_or`. It also supports
+`array_get` for scalar arrays and `array_min` and `array_max` for Int arrays.
+Out-of-range lookups and empty extrema return `none`.
+
 The Linux String allocator and its corpus measurements are documented in
 [Linux direct String and array allocation](linux-string-allocation.md).
 

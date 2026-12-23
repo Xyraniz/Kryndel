@@ -832,27 +832,8 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
 		}
-		machine.code = append(machine.code, 0x48, 0x8b, 0x08, 0x48, 0x85, 0xc9)
-		empty, loop, found, done := machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel()
-		if err := machine.emitConditionalJump(0x84, empty); err != nil {
-			return err
-		}
-		machine.code = append(machine.code, 0x48, 0x8d, 0x50, 0x10, 0x48, 0x8b, 0x40, 0x08, 0x48, 0xff, 0xc9)
-		if err := machine.emitConditionalJump(0x84, found); err != nil {
-			return err
-		}
-		if err := machine.bind(loop); err != nil {
-			return err
-		}
-		condition := byte(0x4f) // cmovg selects the smaller value
-		if expression.Name == "array_max" {
-			condition = 0x4c // cmovl selects the larger value
-		}
-		machine.code = append(machine.code, 0x48, 0x3b, 0x02, 0x48, 0x0f, condition, 0x02, 0x48, 0x83, 0xc2, 0x08, 0x48, 0xff, 0xc9)
-		if err := machine.emitConditionalJump(0x85, loop); err != nil {
-			return err
-		}
-		if err := machine.bind(found); err != nil {
+			empty, done := machine.newLabel(), machine.newLabel()
+		if err := machine.emitIntegerArrayExtremum(expression.Name == "array_max", empty); err != nil {
 			return err
 		}
 		if err := machine.emitBoxCall(1); err != nil {
