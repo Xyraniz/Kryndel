@@ -241,6 +241,7 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"fs_file_size":               {},
 	"fs_is_dir":                  {},
 	"fs_is_file":                 {},
+	"fs_join_path":               {},
 	"fs_read_bytes":              {},
 	"fs_read_text":               {},
 	"fs_write_bytes":             {},

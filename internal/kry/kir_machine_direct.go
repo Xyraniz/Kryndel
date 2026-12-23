@@ -414,6 +414,11 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 				return nil, err
 			}
 		}
+		if machine.fsJoinPathUsed {
+			if err := machine.emitFSJoinPathRuntime(); err != nil {
+				return nil, err
+			}
+		}
 		if machine.fsReadTextUsed {
 			if err := machine.emitFSReadTextRuntime(); err != nil {
 				return nil, err

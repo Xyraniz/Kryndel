@@ -268,6 +268,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "String" || expression.Type != "Array[Int]" {
 			return unsupported()
 		}
+	case "fs_join_path":
+		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "String" || args[1].Type != "Array[String]" || expression.Type != "String" {
+			return unsupported()
+		}
 	case "crypto_sha384", "crypto_sha512", "crypto_md5", "crypto_sha1", "crypto_sha256":
 		if !singleArg() || args[0].Type != "Bytes" || expression.Type != "Bytes" {
 			return unsupported()
@@ -1144,6 +1148,17 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitStringLines(args[0])
 	case "codepoints":
 		return builder.emitStringCodepoints(args[0])
+	case "fs_join_path":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x50)
+		if err := builder.emitExpr(args[1]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x89, 0xc6, 0x5f)
+		machine.hostRuntimeUsed, machine.fsJoinPathUsed = true, true
+		return machine.emitLabelCall(machine.fsJoinPathLabel)
 	case "crypto_sha384", "crypto_sha512":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

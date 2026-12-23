@@ -54,6 +54,7 @@ type directMachine struct {
 	intFromStringUsed   bool
 	bytesFromArrayLabel int
 	processArgsLabel    int
+	fsJoinPathLabel     int
 	fsReadTextLabel     int
 	fsReadLimit         int64
 	fsStatLabel         int
@@ -70,6 +71,7 @@ type directMachine struct {
 	fsWriteBytesLabel   int
 	bytesFromArrayUsed  bool
 	u8ArrayUsed         bool
+	fsJoinPathUsed      bool
 	fsReadTextUsed      bool
 	fsStatUsed          bool
 	sha512Used          bool
@@ -154,6 +156,7 @@ func newDirectMachine() *directMachine {
 	m.mapRemoveLabel = m.newLabel()
 	m.bytesFromArrayLabel = m.newLabel()
 	m.processArgsLabel = m.newLabel()
+	m.fsJoinPathLabel = m.newLabel()
 	m.fsReadTextLabel = m.newLabel()
 	m.fsStatLabel = m.newLabel()
 	m.sha384Label = m.newLabel()
