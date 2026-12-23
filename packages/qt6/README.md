@@ -4,7 +4,7 @@ This is an early native integration prototype. It calls Qt's C++ libraries throu
 
 ## Build the adapter
 
-Required build tools are CMake 3.21 or later, a C++17 compiler, and Qt 6.11 development packages for the 45 base modules listed in `native/CMakeLists.txt`. On Windows, install the matching Qt ActiveQt add-on to include QAxContainer; install the WebEngine add-on on any supported platform to include its available Core, Quick, and Widgets components. The bridge builds each module's constructor factory in a separate C++ translation unit so Qt modules with colliding global class names do not share headers in one translation unit. Qt Charts and Qt Graphs still produce duplicate `QAbstractSeries` RTTI sections when linked into the same MinGW adapter; simultaneous runtime type behavior for these two modules is not validated. The adapter links its matching Qt runtime libraries, plus the platform plugins used by the application.
+Required build tools are CMake 3.21 or later, a C++17 compiler, and Qt 6.11 development packages for the 45 base modules listed in `native/CMakeLists.txt`. On Windows, install the matching Qt ActiveQt add-on to include QAxContainer; install the WebEngine add-on on any supported platform to include its available Core, Quick, and Widgets components. The bridge builds each module's constructor factory in a separate C++ translation unit so Qt modules with colliding global class names do not share headers in one translation unit. Qt Charts and Qt Graphs still produce duplicate `QAbstractSeries` RTTI sections when linked into the same MinGW adapter. The Windows MinGW and Linux builds pass a coexistence smoke test for QLineSeries construction, append, count, and distinct properties. Broader type behavior remains unverified. The adapter links its matching Qt runtime libraries, plus the platform plugins used by the application.
 
 ```powershell
 cmake -S packages/qt6/native -B build/qt6 -G Ninja `
@@ -15,6 +15,16 @@ cmake --install build/qt6 --prefix dist/qt6
 ```
 
 Use the compiler that matches the selected Qt kit. For MSVC, select the matching Visual Studio generator and Qt `msvc2022_64` prefix instead. Installation places the shared adapter and its C header in the chosen prefix. At runtime, make the adapter, its Qt shared libraries, and the platform plugins available to the application. Qt Test is included in the generated module bindings.
+
+For a Windows MinGW kit, the verification script builds the adapter, runs the native CTest suite, builds the Kryndel CLI, and executes the slot, event dispatch, signal ordering, disconnect, and Charts/Graphs coexistence smoke tests against the resulting DLL. It uses the kit's compiler and Qt binaries only for the duration of the run. Supply paths to the installed Qt prefix and matching compiler. Ninja, CMake, and Go must also be on `PATH`.
+
+```powershell
+.\scripts\verify-qt6-windows.ps1 `
+  -QtPrefix 'C:/Qt/6.11.0/mingw_64' `
+  -Compiler 'C:/Qt/Tools/mingw1310_64/bin/g++.exe'
+```
+
+Use `-BuildDirectory` to reuse a build directory, `-Ninja` to select a Ninja executable, and `-Jobs` to adjust build parallelism. The verification build uses unoptimized C++ to reduce compilation time. The script requires the same Qt modules as the CMake build.
 
 ## Kryndel API
 

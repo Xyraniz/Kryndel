@@ -1,0 +1,29 @@
+import "packages/qt6"
+
+fn main() -> Result[Nil, String] {
+    let args: Array[String] = process_args()
+    if len(args) != 1 { return err("pass the Qt adapter library path") }
+    let runtime: Qt6 = open(args[0])?
+    start(runtime)?
+    let chart: QtObject = new_default(runtime, "QtCharts.QLineSeries", 0)?
+    let graph: QtObject = new_default(runtime, "QtGraphs.QLineSeries", 0)?
+    match call(runtime, chart, "append(qreal,qreal)", "[1, 2]") {
+        ok(_) => {}
+        err(message) => { return err("chart append: " + message) }
+    }
+    match call(runtime, graph, "append(qreal,qreal)", "[3, 4]") {
+        ok(_) => {}
+        err(message) => { return err("graph append: " + message) }
+    }
+    if json_int(call(runtime, chart, "count()", "[]")?)? != 1 { return err("chart append failed") }
+    if json_int(call(runtime, graph, "count()", "[]")?)? != 1 { return err("graph append failed") }
+    set(runtime, chart, "pointsVisible", "true")?
+    set(runtime, graph, "width", "3.5")?
+    if !json_bool(get(runtime, chart, "pointsVisible")?)? { return err("chart property was not retained") }
+    if json_float(get(runtime, graph, "width")?)? != 3.5 { return err("graph property was not retained") }
+    delete(runtime, graph)?
+    delete(runtime, chart)?
+    close(runtime)
+    println("Qt Charts and Graphs coexistence passed")
+    return ok(nil)
+}
