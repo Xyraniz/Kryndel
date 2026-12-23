@@ -507,6 +507,8 @@ const (
 	peImportCloseHandle
 	peImportGetFullPathNameW
 	peImportGetCommandLineW
+	peImportReadFile
+	peImportHeapReAlloc
 	peImportCount
 )
 

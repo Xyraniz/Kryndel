@@ -373,6 +373,8 @@ var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"fs_is_dir":                  {},
 	"fs_is_file":                 {},
 	"fs_join_path":               {},
+	"fs_read_bytes":              {},
+	"fs_read_text":               {},
 	"hex_decode":                 {},
 	"hex_encode":                 {},
 	"int":                        {},

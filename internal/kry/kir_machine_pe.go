@@ -97,6 +97,7 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 	}
 	machine := newDirectMachine()
 	machine.windowsABI = true
+	machine.fsReadLimit = max(0, min(int64(limits.MaxSourceBytes), int64(limits.MaxStringBytes), limits.MaxMemoryBytes))
 	machine.outputLimit = limits.MaxOutputBytes
 	machine.outputLimitSet = true
 	for _, function := range validated.functions {
@@ -129,6 +130,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 	}
 	if machine.sha256Used || machine.sha1Used || machine.md5Used || machine.sha512Used {
 		if err := machine.emitStringAllocRuntime(); err != nil {
+			return nil, err
+		}
+	}
+	if machine.fsReadTextUsed {
+		if err := machine.emitWindowsFSReadRuntime(); err != nil {
 			return nil, err
 		}
 	}
@@ -890,6 +896,20 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_read_text", "builtin:fs_read_bytes":
+			valueType := "String"
+			if expression.CallTarget == "builtin:fs_read_bytes" {
+				valueType = "Bytes"
+			}
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 1 || !ok || success != valueType || failure != "String" {
+				return fmt.Errorf("direct PE file read requires a path and returns Result[%s,String]", valueType)
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "String" {
+				return fmt.Errorf("direct PE file read requires String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:process_args":
 			if len(expression.Args) != 0 || expression.Type != "Array[String]" {
 				return fmt.Errorf("direct PE process_args returns Array[String] and takes no arguments")
@@ -2783,6 +2803,18 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_read_text", "builtin:fs_read_bytes":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			mode := byte(0)
+			if expression.CallTarget == "builtin:fs_read_bytes" {
+				mode = 1
+			}
+			machine.code = append(machine.code, 0x48, 0x89, 0xc7, 0xbe, mode, 0, 0, 0)
+			machine.fsReadTextUsed, machine.boxRuntimeUsed = true, true
+			return machine.emitLabelCall(machine.fsReadTextLabel)
 		case "builtin:process_args":
 			machine := lowerer.machine
 			machine.processArgsUsed = true
