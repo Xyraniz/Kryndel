@@ -118,7 +118,8 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		}
 		_, arrayOK := container(args[0].Type, "Array", 1)
 		_, mapOK := container(args[0].Type, "Map", 2)
-		if (!arrayOK && !mapOK && args[0].Type != "Bytes" && args[0].Type != "String") || expression.Type != "Int" {
+		_, setOK := container(args[0].Type, "Set", 1)
+		if (!arrayOK && !mapOK && !setOK && args[0].Type != "Bytes" && args[0].Type != "String") || expression.Type != "Int" {
 			return unsupported()
 		}
 	case "process_args":
@@ -360,6 +361,29 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		arrayTypes, arrayOK := container(args[0].Type, "Array", 1)
 		resultTypes, resultOK := container(expression.Type, "Result", 2)
 		if !arrayOK || args[2].Type != arrayTypes[0] || !resultOK || resultTypes[0] != args[0].Type || resultTypes[1] != "String" {
+			return unsupported()
+		}
+	case "set_contains", "set_insert", "set_remove", "set_len", "set_to_array":
+		if len(args) == 0 {
+			return unsupported()
+		}
+		elements, ok := container(args[0].Type, "Set", 1)
+		if !ok {
+			return unsupported()
+		}
+		if _, ok := directKIRMapKeyKind(elements[0]); !ok {
+			return unsupported()
+		}
+		wantArgs, result := 2, args[0].Type
+		switch expression.Name {
+		case "set_contains":
+			result = "Bool"
+		case "set_len":
+			wantArgs, result = 1, "Int"
+		case "set_to_array":
+			wantArgs, result = 1, "Array["+elements[0]+"]"
+		}
+		if len(args) != wantArgs || expression.Type != result || wantArgs == 2 && args[1].Type != elements[0] {
 			return unsupported()
 		}
 	case "map_keys", "map_values":
@@ -1367,6 +1391,8 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		machine.code = append(machine.code, 0x48, 0x89, 0xc2, 0x5e, 0x5f)
 		machine.arrayRuntimeUsed = true
 		return machine.emitLabelCall(machine.arraySetLabel)
+	case "set_contains", "set_insert", "set_remove", "set_len", "set_to_array":
+		return builder.emitSetBuiltin(expression.Name, args)
 	case "map_keys", "map_values":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

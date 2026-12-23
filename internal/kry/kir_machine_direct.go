@@ -1103,6 +1103,8 @@ func (builder *kirDirectBuilder) emitExpr(expression *KIRExpr) error {
 		return builder.emitArrayLiteral(expression)
 	case "map":
 		return builder.emitMapLiteral(expression)
+	case "set":
+		return builder.emitSetLiteral(expression)
 	case "index":
 		return builder.emitArrayIndex(expression)
 	case "var":

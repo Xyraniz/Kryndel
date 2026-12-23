@@ -5,6 +5,11 @@ import "fmt"
 // Find a key in the map at R8. R10 holds the key. Return the word index
 // in RAX, or -1 when absent. R8 and R10 are preserved.
 func (machine *directMachine) emitPEMapFind(stringKey bool) error {
+	return machine.emitWordFind(stringKey, 2)
+}
+
+// Find a word in an array-like object. Stride is the number of words per item.
+func (machine *directMachine) emitWordFind(stringKey bool, stride byte) error {
 	loop, next, found, missing, done := machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel()
 	machine.code = append(machine.code, 0x4d, 0x8b, 0x08, 0x31, 0xc9)
 	if err := machine.bind(loop); err != nil {
@@ -45,7 +50,7 @@ func (machine *directMachine) emitPEMapFind(stringKey bool) error {
 	if err := machine.bind(next); err != nil {
 		return err
 	}
-	machine.code = append(machine.code, 0x48, 0x83, 0xc1, 0x02)
+	machine.code = append(machine.code, 0x48, 0x83, 0xc1, stride)
 	if err := machine.emitJump(loop); err != nil {
 		return err
 	}

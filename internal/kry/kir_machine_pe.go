@@ -592,6 +592,21 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 	switch expression.Kind {
 	case "int", "bool", "string":
 		return nil
+	case "set":
+		element, ok := directPESetElementType(expression.Type)
+		if !ok {
+			return fmt.Errorf("direct PE set literal requires scalar elements")
+		}
+		for _, item := range expression.Items {
+			value, err := kirPEExpressionAt(arena, item)
+			if err != nil || value == nil || value.Type != element {
+				return fmt.Errorf("direct PE set literal has an incompatible element")
+			}
+			if err := validateKIRDirectPEExpr(arena, item, false, functions); err != nil {
+				return err
+			}
+		}
+		return nil
 	case "map":
 		keyType, valueType, ok := directPEMapTypes(expression.Type)
 		if !ok || len(expression.MapKeys) != len(expression.Values) {
@@ -1182,6 +1197,37 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
+		case "builtin:set_contains", "builtin:set_insert", "builtin:set_remove", "builtin:set_len", "builtin:set_to_array":
+			if len(expression.Args) == 0 {
+				return fmt.Errorf("direct PE set operation is missing its set")
+			}
+			set, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || set == nil {
+				return fmt.Errorf("direct PE set operation is missing its set")
+			}
+			element, ok := directPESetElementType(set.Type)
+			wantArgs, result := 2, set.Type
+			switch expression.CallTarget {
+			case "builtin:set_contains":
+				result = "Bool"
+			case "builtin:set_len":
+				wantArgs, result = 1, "Int"
+			case "builtin:set_to_array":
+				wantArgs, result = 1, "Array["+element+"]"
+			}
+			if !ok || len(expression.Args) != wantArgs || expression.Type != result {
+				return fmt.Errorf("direct PE set operation has incompatible types")
+			}
+			for index, ref := range expression.Args {
+				arg, err := kirPEExpressionAt(arena, ref)
+				if err != nil || arg == nil || index == 1 && arg.Type != element {
+					return fmt.Errorf("direct PE set operation has an incompatible argument")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:map_get", "builtin:map_contains_key", "builtin:map_insert", "builtin:map_remove":
 			want := 2
 			if expression.CallTarget == "builtin:map_insert" {
@@ -1342,8 +1388,9 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			argumentType := arena.Expressions[expression.Args[0].Index].Value.Type
 			_, array := directPEArrayElementType(argumentType)
 			_, _, isMap := directPEMapTypes(argumentType)
-			if argumentType != "String" && argumentType != "Bytes" && !array && !isMap {
-				return fmt.Errorf("direct PE len supports String, Bytes, scalar arrays and maps")
+			_, isSet := directPESetElementType(argumentType)
+			if argumentType != "String" && argumentType != "Bytes" && !array && !isMap && !isSet {
+				return fmt.Errorf("direct PE len supports String, Bytes, scalar arrays, maps and sets")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:array_sum":
@@ -2300,6 +2347,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 		return nil
 	case "map":
 		return lowerer.emitMapLiteral(expression)
+	case "set":
+		return lowerer.emitSetLiteral(expression)
 	case "index":
 		if err := lowerer.emitExpr(expression.Base); err != nil {
 			return err
@@ -2364,6 +2413,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitArrayPop(expression.Args[0])
 		case "builtin:array_slice_range":
 			return lowerer.emitArraySliceRange(expression.Args)
+		case "builtin:set_contains", "builtin:set_insert", "builtin:set_remove", "builtin:set_len", "builtin:set_to_array":
+			return lowerer.emitSetBuiltin(expression)
 		case "builtin:map_get", "builtin:map_contains_key", "builtin:map_insert", "builtin:map_remove":
 			return lowerer.emitMapBuiltin(expression)
 		case "builtin:map_keys", "builtin:map_values":
@@ -2632,6 +2683,10 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			}
 			if _, _, isMap := directPEMapTypes(argument.Type); isMap {
 				lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x8b, 0x00, 0x48, 0xd1, 0xe8)
+				return nil
+			}
+			if _, isSet := directPESetElementType(argument.Type); isSet {
+				lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x8b, 0x00)
 				return nil
 			}
 			if _, array := directPEArrayElementType(argument.Type); array || argument.Type == "Bytes" {

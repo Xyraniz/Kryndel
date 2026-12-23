@@ -26,7 +26,7 @@ func main() {
 
 	directELFExprKinds, err := kirLanguageKinds("kir_machine_direct.go", "emitExpr", "Kind", map[string]string{
 		"int": "ExInt", "bool": "ExBool", "string": "ExString", "nil": "ExNil", "struct": "ExStruct",
-		"field": "ExField", "array": "ExArray", "map": "ExMap", "index": "ExIndex", "var": "ExVar",
+		"field": "ExField", "array": "ExArray", "map": "ExMap", "set": "ExSet", "index": "ExIndex", "var": "ExVar",
 		"unary": "ExUnary", "binary": "ExBinary", "call": "ExCall",
 	})
 	if err != nil {
@@ -75,7 +75,7 @@ func main() {
 	}
 	directPEExprKinds, err := kirLanguageKinds("kir_machine_pe.go", "validateKIRDirectPEExpr", "Kind", map[string]string{
 		"int": "ExInt", "float": "ExFloat", "bool": "ExBool", "string": "ExString", "var": "ExVar",
-		"nil": "ExNil", "unary": "ExUnary", "binary": "ExBinary", "call": "ExCall", "array": "ExArray", "map": "ExMap", "index": "ExIndex",
+		"nil": "ExNil", "unary": "ExUnary", "binary": "ExBinary", "call": "ExCall", "array": "ExArray", "map": "ExMap", "set": "ExSet", "index": "ExIndex",
 	})
 	if err != nil {
 		fail(err)
@@ -128,6 +128,11 @@ func main() {
 		fail(err)
 	}
 	directPETypeNames = append(directPETypeNames, directPEMapTypes...)
+	directPESetTypes, err := stringSwitchCases("machine_pe.go", "directPESetElementType", "kind")
+	if err != nil {
+		fail(err)
+	}
+	directPETypeNames = append(directPETypeNames, directPESetTypes...)
 	directPETypes := []string{"TyFloat", "TyNil"}
 	for _, name := range directPETypeNames {
 		if kind := languageTypeForSourceName(name); kind != "" {
@@ -600,7 +605,7 @@ func languageTypeForSourceName(name string) string {
 	}
 	return map[string]string{
 		"Int": "TyInt", "UInt": "TyUInt", "Bool": "TyBool", "String": "TyString", "Bytes": "TyBytes",
-		"Array": "TyArray", "Array[Int]": "TyArray", "Option": "TyOption", "Result": "TyResult", "Map": "TyMap", "Json": "TyJSON", "Nil": "TyNil",
+		"Array": "TyArray", "Array[Int]": "TyArray", "Option": "TyOption", "Result": "TyResult", "Map": "TyMap", "Set": "TySet", "Json": "TyJSON", "Nil": "TyNil",
 	}[name]
 }
 

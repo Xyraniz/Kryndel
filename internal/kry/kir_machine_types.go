@@ -76,6 +76,10 @@ func directKIRType(encoded string, structs map[string]*KIRStruct, enums map[stri
 			if len(parsed) == 2 {
 				return MapOf(parsed[0], parsed[1]), nil
 			}
+		case "Set":
+			if len(parsed) == 1 {
+				return SetOf(parsed[0]), nil
+			}
 		case "Struct":
 			// Struct is not a source type name; this case makes malformed
 			// spellings fail explicitly instead of falling through as a name.
@@ -155,7 +159,7 @@ func directKIRTypeSupported(encoded string, source kirExecMetadataProvider) bool
 		return directKIRStruct(source, name) != nil
 	}
 	switch name {
-	case "Array", "Option":
+	case "Array", "Option", "Set":
 		return len(arguments) == 1 && directKIRTypeSupported(arguments[0], source)
 	case "Result":
 		return len(arguments) == 2 && directKIRTypeSupported(arguments[0], source) && directKIRTypeSupported(arguments[1], source)

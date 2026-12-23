@@ -2941,6 +2941,9 @@ func machineScalarType(name string) (*Type, bool) {
 		if strings.HasPrefix(name, "Map[") && strings.HasSuffix(name, "]") {
 			return MapOf(TUnknown, TUnknown), true
 		}
+		if strings.HasPrefix(name, "Set[") && strings.HasSuffix(name, "]") {
+			return SetOf(TUnknown), true
+		}
 		return nil, false
 	}
 }
