@@ -1,0 +1,40 @@
+import "packages/qt6"
+
+fn main() -> Result[Nil, String] {
+    let args: Array[String] = process_args()
+    if len(args) != 1 { return err("pass the Qt adapter library path") }
+    let runtime: Qt6 = open(args[0])?
+    match start_with_args(runtime, []) {
+        ok(_) => { return err("empty application args accepted") }
+        err(_) => {}
+    }
+    match start_with_args(runtime, [""]) {
+        ok(_) => { return err("empty program name accepted") }
+        err(_) => {}
+    }
+    match request_json(runtime, "{\"op\":\"application\",\"args\":[\"app\",\"\\u0000\"]}", 65536) {
+        ok(_) => { return err("NUL in application args accepted") }
+        err(_) => {}
+    }
+    match request_json(runtime, "{\"op\":\"application\",\"args\":[\"app\",123]}", 65536) {
+        ok(_) => { return err("non-string application arg accepted") }
+        err(_) => {}
+    }
+    start_with_args(runtime, ["kryndel-app", "-platform", "offscreen", "hello", "two \"quoted\" words", ""])?
+    start(runtime)?
+    match start_with_args(runtime, ["another-app"]) {
+        ok(_) => { return err("running application accepted new args") }
+        err(_) => {}
+    }
+    let actual: Json = call_static(runtime, "QtCore.QCoreApplication", "arguments()", "[]")?
+    if json_array_len(actual)? != 4 { return err("Qt argument count was not preserved") }
+    if json_string(json_array_get(actual, 1)?)? != "hello" { return err("first argument changed") }
+    if json_string(json_array_get(actual, 2)?)? != "two \"quoted\" words" { return err("second argument changed") }
+    if json_string(json_array_get(actual, 3)?)? != "" { return err("empty argument changed") }
+    if json_string(call_static(runtime, "QtGui.QGuiApplication", "platformName()", "[]")?)? != "offscreen" {
+        return err("Qt did not apply the platform argument")
+    }
+    close(runtime)
+    println("Qt application arguments passed")
+    return ok(nil)
+}

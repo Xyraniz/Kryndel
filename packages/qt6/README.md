@@ -16,7 +16,7 @@ cmake --install build/qt6 --prefix dist/qt6
 
 Use the compiler that matches the selected Qt kit. For MSVC, select the matching Visual Studio generator and Qt `msvc2022_64` prefix instead. Installation places the shared adapter and its C header in the chosen prefix. At runtime, make the adapter, its Qt shared libraries, and the platform plugins available to the application. Qt Test is included in the generated module bindings.
 
-For a Windows MinGW kit, the verification script builds the adapter, runs the native CTest suite, builds the Kryndel CLI, and executes the slot, event dispatch, signal ordering, disconnect, and Charts/Graphs coexistence smoke tests against the resulting DLL. It uses the kit's compiler and Qt binaries only for the duration of the run. Supply paths to the installed Qt prefix and matching compiler. Ninja, CMake, and Go must also be on `PATH`.
+For a Windows MinGW kit, the verification script builds the adapter, runs the native CTest suite, builds the Kryndel CLI, and exercises slots, event dispatch, signal ordering, disconnect, Charts/Graphs coexistence, the application event loop, and application arguments against the resulting DLL. It uses the kit's compiler and Qt binaries only for the duration of the run. Supply paths to the installed Qt prefix and matching compiler. Ninja, CMake, and Go must also be on `PATH`.
 
 ```powershell
 .\scripts\verify-qt6-windows.ps1 `
@@ -52,6 +52,12 @@ exit code as `Result[Int, String]`. Closing the last window normally quits the
 loop. `application_object(runtime)` returns a borrowed handle that can be used
 as a receiver for native slots such as `quit()`. The runtime owns this object
 and rejects attempts to delete or move it.
+
+Use `start_with_args(runtime, ["my-app", "--example"])` to pass an explicit
+argument list to Qt when starting the application. The first entry must be a
+nonempty program name. Qt may consume its own options during initialization.
+Arguments must be representable in the system's local encoding and cannot contain
+NUL characters. Starting again with a new argument list returns an error.
 
 `exec` blocks the calling Kryndel thread until Qt exits. Signal events captured
 during the loop remain available through `events` or `dispatch_events` afterward.

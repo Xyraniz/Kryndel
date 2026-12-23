@@ -88,6 +88,23 @@ pub fn start(runtime: Qt6) -> Result[Nil, String] {
     }
 }
 
+pub fn start_with_args(runtime: Qt6, args: Array[String]) -> Result[Nil, String] {
+    if len(args) < 1 || len(args) > 1024 { return err("Qt application args must contain 1..1024 strings") }
+    let mut arguments: String = "["
+    let mut index: Int = 0
+    for argument in args {
+        if index > 0 { arguments = arguments + "," }
+        arguments = arguments + quote_string(argument)?
+        index = index + 1
+    }
+    arguments = arguments + "]"
+    let request: String = "{\"op\":\"application\",\"args\":" + arguments + "}"
+    match request_json(runtime, request, 65536) {
+        err(problem) => { return err(problem) }
+        ok(_) => { return ok(nil) }
+    }
+}
+
 pub fn application_object(runtime: Qt6) -> Result[QtObject, String] {
     let response: Json = request_json(runtime, "{\"op\":\"application_object\"}", 65536)?
     let id: Int = json_int(json_object_get(response, "object_id")?)?

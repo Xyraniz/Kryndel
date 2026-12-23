@@ -184,11 +184,11 @@ struct SlotConnection {
 };
 
 std::mutex stateMutex;
+int applicationArgc = 1;
+std::vector<QByteArray> applicationArguments;
+std::vector<char *> applicationArgv;
 std::unique_ptr<QApplication> application;
 QThread *applicationThread = nullptr;
-int applicationArgc = 1;
-char applicationName[] = "kryndel";
-char *applicationArgv[] = {applicationName, nullptr};
 std::map<qint64, QPointer<QObject>> objects;
 std::map<qint64, QVariant> values;
 kry_qt6::SignalQueue signalQueue;
@@ -1609,9 +1609,28 @@ QJsonObject handleRequest(const QJsonObject &request) {
 
     if (operation == QStringLiteral("application")) {
         if (application) {
+            if (request.contains(QStringLiteral("args"))) return failure(QStringLiteral("Qt application is already started"));
             return success(QJsonObject{{QStringLiteral("running"), true}});
         }
-        application = std::make_unique<QApplication>(applicationArgc, applicationArgv);
+        const QJsonValue argsValue = request.value(QStringLiteral("args"));
+        if (!argsValue.isUndefined() && !argsValue.isArray()) return failure(QStringLiteral("application args must be an array"));
+        const QJsonArray args = argsValue.isUndefined() ? QJsonArray{QStringLiteral("kryndel")} : argsValue.toArray();
+        if (args.isEmpty() || args.size() > 1024) return failure(QStringLiteral("application args must contain 1..1024 strings"));
+        std::vector<QByteArray> encoded;
+        encoded.reserve(args.size());
+        for (const QJsonValue &arg : args) {
+            if (!arg.isString() || hasNul(arg.toString())) return failure(QStringLiteral("application args must be strings without NUL characters"));
+            const QByteArray bytes = arg.toString().toLocal8Bit();
+            if (QString::fromLocal8Bit(bytes) != arg.toString()) return failure(QStringLiteral("application argument cannot be represented in the local encoding"));
+            encoded.push_back(bytes);
+        }
+        if (encoded.front().isEmpty()) return failure(QStringLiteral("application program name cannot be empty"));
+        applicationArguments = std::move(encoded);
+        applicationArgv.clear();
+        for (QByteArray &arg : applicationArguments) applicationArgv.push_back(arg.data());
+        applicationArgv.push_back(nullptr);
+        applicationArgc = static_cast<int>(applicationArguments.size());
+        application = std::make_unique<QApplication>(applicationArgc, applicationArgv.data());
         applicationThread = QThread::currentThread();
         return success(QJsonObject{{QStringLiteral("running"), true}});
     }
@@ -1641,6 +1660,8 @@ QJsonObject handleRequest(const QJsonObject &request) {
         objects.clear();
         values.clear();
         application.reset();
+        applicationArgv.clear();
+        applicationArguments.clear();
         applicationThread = nullptr;
         return success();
     }
