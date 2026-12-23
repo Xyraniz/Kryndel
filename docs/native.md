@@ -341,3 +341,22 @@ diagnostic.
 ## Portability
 
 The implementation uses Go fixed-width arithmetic helpers, explicit bounds checks, standard-library filesystem and process APIs, and deterministic locale-independent output. The release workflow cross-builds Linux amd64/arm64, macOS amd64/arm64, and Windows amd64 binaries with `CGO_ENABLED=0`; each artifact receives a SHA-256 manifest.
+
+## Linux recursive removal
+
+The direct ELF backend supports fs_remove_dir_all using descriptor-relative
+Linux operations. It unlinks symbolic links without traversing them and
+continues removing siblings after a failure. The first failure is reported
+with its path. An attempt to remove the filesystem root returns an error.
+
+The worker is embedded in the compiler. Its assembly source and generated
+Go bytes are kept together for review. To verify or regenerate them on Linux
+with GNU binutils and Go installed, run
+
+```sh
+python3 scripts/generate-fs-remove-all.py --check
+python3 scripts/generate-fs-remove-all.py
+```
+
+Building and running Kryndel programs requires no assembler. The generation
+tools are needed only when changing the worker.

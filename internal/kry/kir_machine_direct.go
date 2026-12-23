@@ -431,6 +431,11 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 				return nil, err
 			}
 		}
+		if machine.fsRemoveAllUsed {
+			if err := machine.emitFSRemoveAllRuntime(); err != nil {
+				return nil, err
+			}
+		}
 		if machine.fsCopyFileUsed {
 			if err := machine.emitFSCopyFileRuntime(); err != nil {
 				return nil, err
@@ -466,7 +471,7 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 				return nil, err
 			}
 		}
-		if machine.fsCreateDirUsed || machine.fsCreateDirAllUsed || machine.fsRemoveFileUsed || machine.fsMoveFileUsed || machine.fsTempFileUsed || machine.fsReadDirUsed || machine.fsCopyFileUsed {
+		if machine.fsCreateDirUsed || machine.fsCreateDirAllUsed || machine.fsRemoveFileUsed || machine.fsMoveFileUsed || machine.fsTempFileUsed || machine.fsReadDirUsed || machine.fsCopyFileUsed || machine.fsRemoveAllUsed {
 			if err := machine.emitFSPathErrorRuntime(); err != nil {
 				return nil, err
 			}

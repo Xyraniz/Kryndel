@@ -3,3 +3,4 @@
 *.kry text eol=lf
 *.go text eol=lf
 packages/** text eol=lf
+scripts/native/*.S text eol=lf

@@ -1,0 +1,154 @@
+package kry
+
+// Remove directory trees with descriptor-relative operations. The worker is
+// position independent and has no relocations or external runtime calls.
+func (m *directMachine) emitFSRemoveAllRuntime() error {
+	if err := m.bind(m.fsRemoveAllLabel); err != nil {
+		return err
+	}
+	var emitErr error
+	bind := func(l int) {
+		if emitErr == nil {
+			emitErr = m.bind(l)
+		}
+	}
+	jump := func(l int) {
+		if emitErr == nil {
+			emitErr = m.emitJump(l)
+		}
+	}
+	cond := func(op byte, l int) {
+		if emitErr == nil {
+			emitErr = m.emitConditionalJump(op, l)
+		}
+	}
+	call := func(l int) {
+		if emitErr == nil {
+			emitErr = m.emitLabelCall(l)
+		}
+	}
+	resolved, rootDenied, tooLong := m.newLabel(), m.newLabel(), m.newLabel()
+	mapFailed, mapped, success := m.newLabel(), m.newLabel(), m.newLabel()
+	errorReady, openError, readError, finish := m.newLabel(), m.newLabel(), m.newLabel(), m.newLabel()
+	call(m.fsAbsolutePathLabel)
+	m.code = append(m.code, 0x48, 0x83, 0x38, 0)
+	cond(0x84, resolved)
+	m.code = append(m.code, 0xc3)
+	bind(resolved)
+	m.code = append(m.code, 0x53, 0x55, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56,
+		0x4c, 0x8b, 0x60, 8, // r12=resolved path
+		0x4d, 0x8b, 0x04, 0x24, 0x49, 0x81, 0xf8, 0xff, 0xff, 0, 0)
+	cond(0x87, tooLong)
+	m.code = append(m.code, 0x49, 0x83, 0xf8, 1)
+	notRoot := m.newLabel()
+	cond(0x85, notRoot)
+	m.code = append(m.code, 0x41, 0x80, 0x7c, 0x24, 8, '/')
+	cond(0x84, rootDenied)
+	bind(notRoot)
+	// A shared path and error buffer, released after the worker returns.
+	m.code = append(m.code, 0x31, 0xff, 0xbe, 0, 0x10, 2, 0, 0xba, 3, 0, 0, 0,
+		0x41, 0xba, 0x22, 0, 0, 0, 0x49, 0xc7, 0xc0, 0xff, 0xff, 0xff, 0xff,
+		0x45, 0x31, 0xc9, 0xb8, 9, 0, 0, 0, 0x0f, 0x05, 0x48, 0x3d, 1, 0xf0, 0xff, 0xff)
+	cond(0x83, mapFailed)
+	bind(mapped)
+	parentScan, parentRoot, parentOpen := m.newLabel(), m.newLabel(), m.newLabel()
+	parentFailed, parentReady, parentRestored := m.newLabel(), m.newLabel(), m.newLabel()
+	m.code = append(m.code, 0x49, 0x89, 0xc6, 0x4d, 0x8b, 0x04, 0x24,
+		0x49, 0x8d, 0x74, 0x24, 8, 0x49, 0x8d, 0x7e, 32, 0x4c, 0x89, 0xc1, 0xf3, 0xa4, 0xc6, 0x07, 0)
+	// Try the simple removals first, as os.RemoveAll does.
+	m.code = append(m.code, 0x49, 0x8d, 0x7e, 32, 0xb8, 87, 0, 0, 0, 0x0f, 0x05, 0x48, 0x85, 0xc0)
+	cond(0x89, success)
+	m.code = append(m.code, 0x48, 0x83, 0xf8, 0xfe)
+	cond(0x84, success)
+	m.code = append(m.code, 0x49, 0x8d, 0x7e, 32, 0xb8, 84, 0, 0, 0, 0x0f, 0x05, 0x48, 0x85, 0xc0)
+	cond(0x89, success)
+	m.code = append(m.code, 0x48, 0x83, 0xf8, 0xfe)
+	cond(0x84, success)
+	// Open the parent before descending. This also preserves parent errors.
+	m.code = append(m.code, 0x4c, 0x89, 0xc3)
+	bind(parentScan)
+	m.code = append(m.code, 0x48, 0xff, 0xcb, 0x41, 0x80, 0x7c, 0x1e, 32, '/')
+	cond(0x85, parentScan)
+	m.code = append(m.code, 0x48, 0x85, 0xdb)
+	cond(0x84, parentRoot)
+	m.code = append(m.code, 0x49, 0x89, 0xdd, 0x41, 0xc6, 0x44, 0x1e, 32, 0)
+	jump(parentOpen)
+	bind(parentRoot)
+	m.code = append(m.code, 0x41, 0xbd, 1, 0, 0, 0, 0x41, 0xc6, 0x46, 33, 0)
+	bind(parentOpen)
+	m.code = append(m.code, 0x49, 0x8d, 0x7e, 32, 0xbe, 0, 0, 8, 0, 0xb8, 2, 0, 0, 0, 0x0f, 0x05, 0x48, 0x85, 0xc0)
+	cond(0x88, parentFailed)
+	m.code = append(m.code, 0x48, 0x89, 0xc5, 0x48, 0x85, 0xdb)
+	cond(0x84, parentReady)
+	m.code = append(m.code, 0x41, 0xc6, 0x44, 0x1e, 32, '/')
+	jump(parentRestored)
+	bind(parentReady)
+	m.code = append(m.code, 0x41, 0x8a, 0x44, 0x24, 9, 0x41, 0x88, 0x46, 33)
+	bind(parentRestored)
+	m.code = append(m.code, 0x48, 0x89, 0xef, 0x49, 0x8d, 0x74, 0x1e, 33,
+		0x4c, 0x89, 0xf1, 0x4d, 0x8b, 0x04, 0x24)
+	call(m.fsRemoveAllWorkerLabel)
+	m.code = append(m.code, 0x48, 0x89, 0xef, 0xb8, 3, 0, 0, 0, 0x0f, 0x05)
+	afterParentError := m.newLabel()
+	jump(afterParentError)
+	bind(parentFailed)
+	m.code = append(m.code, 0x48, 0x83, 0xf8, 0xfe)
+	cond(0x84, success)
+	m.code = append(m.code, 0x48, 0xf7, 0xd8, 0x48, 0x89, 0xc5,
+		0x49, 0x8d, 0x7e, 32, 0x4c, 0x89, 0xee)
+	call(m.stringAllocLabel)
+	m.code = append(m.code, 0x49, 0x89, 0xc4, 0x49, 0x89, 0xed,
+		0x4c, 0x89, 0xf7, 0xbe, 0, 0x10, 2, 0, 0xb8, 11, 0, 0, 0, 0x0f, 0x05)
+	m.emitStringAddress("open ")
+	m.code = append(m.code, 0x48, 0x89, 0xc7)
+	call(m.fsPathErrorLabel)
+	jump(finish)
+	bind(afterParentError)
+	m.code = append(m.code, 0x49, 0x83, 0x3e, 0)
+	cond(0x84, success)
+	m.code = append(m.code, 0x4c, 0x89, 0xf7, 0x48, 0x81, 0xc7, 0x20, 0, 1, 0, // error path
+		0x49, 0x8b, 0x76, 16)
+	call(m.stringAllocLabel)
+	m.code = append(m.code, 0x49, 0x89, 0xc4, 0x4d, 0x8b, 0x2e, 0x49, 0x8b, 0x6e, 8,
+		0x4c, 0x89, 0xf7, 0xbe, 0, 0x10, 2, 0, 0xb8, 11, 0, 0, 0, 0x0f, 0x05,
+		0x48, 0x83, 0xfd, 1)
+	cond(0x84, openError)
+	m.code = append(m.code, 0x48, 0x83, 0xfd, 2)
+	cond(0x84, readError)
+	m.emitStringAddress("unlinkat ")
+	jump(errorReady)
+	bind(openError)
+	m.emitStringAddress("openfdat ")
+	jump(errorReady)
+	bind(readError)
+	m.emitStringAddress("readdirnames ")
+	bind(errorReady)
+	m.code = append(m.code, 0x48, 0x89, 0xc7)
+	call(m.fsPathErrorLabel)
+	jump(finish)
+	bind(mapFailed)
+	m.code = append(m.code, 0x48, 0xf7, 0xd8, 0x49, 0x89, 0xc5)
+	errorDirect := m.newLabel()
+	jump(errorDirect)
+	bind(rootDenied)
+	m.code = append(m.code, 0x41, 0xbd, 16, 0, 0, 0) // EBUSY
+	jump(errorDirect)
+	bind(tooLong)
+	m.code = append(m.code, 0x41, 0xbd, 36, 0, 0, 0)
+	bind(errorDirect)
+	m.emitStringAddress("unlinkat ")
+	m.code = append(m.code, 0x48, 0x89, 0xc7)
+	call(m.fsPathErrorLabel)
+	jump(finish)
+	bind(success)
+	m.code = append(m.code, 0x4c, 0x89, 0xf7, 0xbe, 0, 0x10, 2, 0, 0xb8, 11, 0, 0, 0, 0x0f, 0x05)
+	m.emitMoveImmediate(0)
+	if err := m.emitBoxCall(0); err != nil {
+		return err
+	}
+	bind(finish)
+	m.code = append(m.code, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c, 0x5d, 0x5b, 0xc3)
+	bind(m.fsRemoveAllWorkerLabel)
+	m.code = append(m.code, fsRemoveAllMachineCode[:]...)
+	return emitErr
+}
