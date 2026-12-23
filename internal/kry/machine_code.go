@@ -57,6 +57,10 @@ type directMachine struct {
 	fsReadTextLabel     int
 	fsReadLimit         int64
 	fsStatLabel         int
+	sha384Label         int
+	sha512Label         int
+	md5Label            int
+	sha1Label           int
 	sha256Label         int
 	sha256PrefixLabel   int
 	hmacSHA256Label     int
@@ -68,6 +72,9 @@ type directMachine struct {
 	u8ArrayUsed         bool
 	fsReadTextUsed      bool
 	fsStatUsed          bool
+	sha512Used          bool
+	md5Used             bool
+	sha1Used            bool
 	sha256Used          bool
 	hmacSHA256Used      bool
 	randomBytesUsed     bool
@@ -149,6 +156,10 @@ func newDirectMachine() *directMachine {
 	m.processArgsLabel = m.newLabel()
 	m.fsReadTextLabel = m.newLabel()
 	m.fsStatLabel = m.newLabel()
+	m.sha384Label = m.newLabel()
+	m.sha512Label = m.newLabel()
+	m.md5Label = m.newLabel()
+	m.sha1Label = m.newLabel()
 	m.sha256Label = m.newLabel()
 	m.sha256PrefixLabel = m.newLabel()
 	m.hmacSHA256Label = m.newLabel()

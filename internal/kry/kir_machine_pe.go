@@ -127,11 +127,28 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 	if err := machine.emitJump(machine.endLabel); err != nil {
 		return nil, err
 	}
-	if machine.sha256Used {
+	if machine.sha256Used || machine.sha1Used || machine.md5Used || machine.sha512Used {
 		if err := machine.emitStringAllocRuntime(); err != nil {
 			return nil, err
 		}
+	}
+	if machine.sha256Used {
 		if err := machine.emitSHA256Runtime(); err != nil {
+			return nil, err
+		}
+	}
+	if machine.sha512Used {
+		if err := machine.emitSHA512Runtime(); err != nil {
+			return nil, err
+		}
+	}
+	if machine.md5Used {
+		if err := machine.emitMD5Runtime(); err != nil {
+			return nil, err
+		}
+	}
+	if machine.sha1Used {
+		if err := machine.emitSHA1Runtime(); err != nil {
 			return nil, err
 		}
 	}
@@ -1078,7 +1095,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
-		case "builtin:crypto_sha256", "builtin:crypto_hmac_sha256", "builtin:crypto_hkdf_sha256":
+		case "builtin:crypto_sha384", "builtin:crypto_sha512", "builtin:crypto_md5", "builtin:crypto_sha1", "builtin:crypto_sha256", "builtin:crypto_hmac_sha256", "builtin:crypto_hkdf_sha256":
 			expected := []string{"Bytes"}
 			if expression.CallTarget == "builtin:crypto_hmac_sha256" {
 				expected = []string{"Bytes", "Bytes"}
@@ -2739,7 +2756,7 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitStringSliceMode(expression.Args, true)
 		case "builtin:string_repeat":
 			return lowerer.emitStringRepeat(expression.Args)
-		case "builtin:crypto_sha256", "builtin:crypto_hmac_sha256", "builtin:crypto_hkdf_sha256":
+		case "builtin:crypto_sha384", "builtin:crypto_sha512", "builtin:crypto_md5", "builtin:crypto_sha1", "builtin:crypto_sha256", "builtin:crypto_hmac_sha256", "builtin:crypto_hkdf_sha256":
 			machine := lowerer.machine
 			for index, argument := range expression.Args {
 				if err := lowerer.emitExpr(argument); err != nil {
@@ -2751,6 +2768,21 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				}
 			}
 			switch expression.CallTarget {
+			case "builtin:crypto_sha384", "builtin:crypto_sha512":
+				machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+				machine.sha512Used = true
+				if expression.CallTarget == "builtin:crypto_sha384" {
+					return machine.emitLabelCall(machine.sha384Label)
+				}
+				return machine.emitLabelCall(machine.sha512Label)
+			case "builtin:crypto_md5":
+				machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+				machine.md5Used = true
+				return machine.emitLabelCall(machine.md5Label)
+			case "builtin:crypto_sha1":
+				machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+				machine.sha1Used = true
+				return machine.emitLabelCall(machine.sha1Label)
 			case "builtin:crypto_sha256":
 				machine.code = append(machine.code, 0x48, 0x89, 0xc7)
 				machine.sha256Used = true

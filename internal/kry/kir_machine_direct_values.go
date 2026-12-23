@@ -268,7 +268,7 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "String" || expression.Type != "Array[Int]" {
 			return unsupported()
 		}
-	case "crypto_sha256":
+	case "crypto_sha384", "crypto_sha512", "crypto_md5", "crypto_sha1", "crypto_sha256":
 		if !singleArg() || args[0].Type != "Bytes" || expression.Type != "Bytes" {
 			return unsupported()
 		}
@@ -1144,6 +1144,30 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitStringLines(args[0])
 	case "codepoints":
 		return builder.emitStringCodepoints(args[0])
+	case "crypto_sha384", "crypto_sha512":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+		machine.hostRuntimeUsed, machine.sha512Used = true, true
+		if expression.Name == "crypto_sha384" {
+			return machine.emitLabelCall(machine.sha384Label)
+		}
+		return machine.emitLabelCall(machine.sha512Label)
+	case "crypto_md5":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+		machine.hostRuntimeUsed, machine.md5Used = true, true
+		return machine.emitLabelCall(machine.md5Label)
+	case "crypto_sha1":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+		machine.hostRuntimeUsed, machine.sha1Used = true, true
+		return machine.emitLabelCall(machine.sha1Label)
 	case "crypto_sha256":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

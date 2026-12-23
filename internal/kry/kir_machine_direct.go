@@ -344,6 +344,21 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 				return nil, err
 			}
 		}
+		if machine.sha512Used {
+			if err := machine.emitSHA512Runtime(); err != nil {
+				return nil, err
+			}
+		}
+		if machine.md5Used {
+			if err := machine.emitMD5Runtime(); err != nil {
+				return nil, err
+			}
+		}
+		if machine.sha1Used {
+			if err := machine.emitSHA1Runtime(); err != nil {
+				return nil, err
+			}
+		}
 		if machine.sha256Used {
 			if err := machine.emitSHA256Runtime(); err != nil {
 				return nil, err
