@@ -228,6 +228,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.pbkdf2SHA256Used {
+		if err := machine.emitPBKDF2SHA256Runtime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.boxRuntimeUsed {
 		if err := machine.emitBoxAllocRuntime(); err != nil {
 			return nil, err
@@ -1341,7 +1346,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
-		case "builtin:crypto_sha384", "builtin:crypto_sha512", "builtin:crypto_md5", "builtin:crypto_sha1", "builtin:crypto_sha256", "builtin:crypto_hmac_sha256", "builtin:crypto_hkdf_sha256":
+		case "builtin:crypto_sha384", "builtin:crypto_sha512", "builtin:crypto_md5", "builtin:crypto_sha1", "builtin:crypto_sha256", "builtin:crypto_hmac_sha256", "builtin:crypto_hkdf_sha256", "builtin:crypto_pbkdf2_sha256":
 			expected := []string{"Bytes"}
 			if expression.CallTarget == "builtin:crypto_hmac_sha256" {
 				expected = []string{"Bytes", "Bytes"}
@@ -1349,13 +1354,16 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			if expression.CallTarget == "builtin:crypto_hkdf_sha256" {
 				expected = []string{"Bytes", "Bytes", "Bytes", "Int"}
 			}
+			if expression.CallTarget == "builtin:crypto_pbkdf2_sha256" {
+				expected = []string{"Bytes", "Bytes", "Int", "Int"}
+			}
 			if len(expression.Args) != len(expected) {
 				return fmt.Errorf("direct PE crypto argument count mismatch")
 			}
-			if expression.CallTarget == "builtin:crypto_hkdf_sha256" {
+			if expression.CallTarget == "builtin:crypto_hkdf_sha256" || expression.CallTarget == "builtin:crypto_pbkdf2_sha256" {
 				success, failure, ok := directPEResultElementTypes(expression.Type)
 				if !ok || success != "Bytes" || failure != "String" {
-					return fmt.Errorf("direct PE HKDF requires Result[Bytes,String]")
+					return fmt.Errorf("direct PE key derivation requires Result[Bytes,String]")
 				}
 			} else if expression.Type != "Bytes" {
 				return fmt.Errorf("direct PE crypto requires Bytes result")
@@ -3198,7 +3206,7 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitStringSliceMode(expression.Args, true)
 		case "builtin:string_repeat":
 			return lowerer.emitStringRepeat(expression.Args)
-		case "builtin:crypto_sha384", "builtin:crypto_sha512", "builtin:crypto_md5", "builtin:crypto_sha1", "builtin:crypto_sha256", "builtin:crypto_hmac_sha256", "builtin:crypto_hkdf_sha256":
+		case "builtin:crypto_sha384", "builtin:crypto_sha512", "builtin:crypto_md5", "builtin:crypto_sha1", "builtin:crypto_sha256", "builtin:crypto_hmac_sha256", "builtin:crypto_hkdf_sha256", "builtin:crypto_pbkdf2_sha256":
 			machine := lowerer.machine
 			for index, argument := range expression.Args {
 				if err := lowerer.emitExpr(argument); err != nil {
@@ -3234,6 +3242,11 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				machine.windowsStackDepth -= 8
 				machine.sha256Used, machine.hmacSHA256Used = true, true
 				return machine.emitLabelCall(machine.hmacSHA256Label)
+			case "builtin:crypto_pbkdf2_sha256":
+				machine.code = append(machine.code, 0x48, 0x89, 0xc1, 0x5a, 0x5e, 0x5f)
+				machine.windowsStackDepth -= 24
+				machine.hostRuntimeUsed, machine.sha256Used, machine.pbkdf2SHA256Used, machine.boxRuntimeUsed, machine.heapAllocUsed = true, true, true, true, true
+				return machine.emitLabelCall(machine.pbkdf2SHA256Label)
 			default:
 				machine.code = append(machine.code, 0x48, 0x89, 0xc1, 0x5a, 0x5e, 0x5f)
 				machine.windowsStackDepth -= 24

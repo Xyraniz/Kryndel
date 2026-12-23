@@ -376,6 +376,11 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 				return nil, err
 			}
 		}
+		if machine.pbkdf2SHA256Used {
+			if err := machine.emitPBKDF2SHA256Runtime(); err != nil {
+				return nil, err
+			}
+		}
 		if machine.randomBytesUsed {
 			if err := machine.emitRandomBytesRuntime(); err != nil {
 				return nil, err

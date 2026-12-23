@@ -23,6 +23,13 @@ func (m *directMachine) emitSHA256Runtime() error {
 	if err := m.bind(m.sha256PrefixLabel); err != nil {
 		return err
 	}
+	m.code = append(m.code, 0x31, 0xd2) // no destination object
+	if err := m.bind(m.sha256IntoLabel); err != nil {
+		return err
+	}
+	// RDX optionally points to a writable 40-byte result object. Keeping it
+	// outside the working frame lets callers reuse storage across hashes.
+	m.code = append(m.code, 0x52)
 	next, full, tail, length := m.newLabel(), m.newLabel(), m.newLabel(), m.newLabel()
 	compress, second, output, prefixDone := m.newLabel(), m.newLabel(), m.newLabel(), m.newLabel()
 	emit32 := func(v uint32) {
@@ -228,10 +235,30 @@ func (m *directMachine) emitSHA256Runtime() error {
 		m.code = append(m.code, 0x0f, 0xc8)
 		store(0, 256+4*i)
 	}
+	allocated, finish := m.newLabel(), m.newLabel()
+	m.code = append(m.code, 0x48, 0x8b, 0x94, 0x24, 0xb0, 1, 0, 0, 0x48, 0x85, 0xd2) // saved destination
+	if err := m.emitConditionalJump(0x84, allocated); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0xc7, 0x02, 32, 0, 0, 0)
+	for offset := 0; offset < 32; offset += 8 {
+		m.code = append(m.code, 0x48, 0x8b, 0x84, 0x24, byte(offset), 1, 0, 0,
+			0x48, 0x89, 0x82, byte(8+offset), 0, 0, 0)
+	}
+	m.code = append(m.code, 0x48, 0x89, 0xd0)
+	if err := m.emitJump(finish); err != nil {
+		return err
+	}
+	if err := m.bind(allocated); err != nil {
+		return err
+	}
 	m.code = append(m.code, 0x48, 0x8d, 0xbc, 0x24, 0, 1, 0, 0, 0xbe, 32, 0, 0, 0)
 	if err := m.emitLabelCall(m.stringAllocLabel); err != nil {
 		return err
 	}
-	m.code = append(m.code, 0x48, 0x81, 0xc4, 0x80, 1, 0, 0, 0x5d, 0x5b, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c, 0xc3)
+	if err := m.bind(finish); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0x81, 0xc4, 0x80, 1, 0, 0, 0x5d, 0x5b, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c, 0x48, 0x83, 0xc4, 8, 0xc3)
 	return nil
 }
