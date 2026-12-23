@@ -5,6 +5,7 @@ import "testing"
 var stringRepeatPrograms = []struct{ name, source string }{
 	{"values", `println(result_unwrap(string_repeat("ab", 3)))
 println(result_unwrap(string_repeat("中", 2)))
+println(result_unwrap(string_repeat("é", 1)))
 println(result_unwrap(string_repeat("x", 0)))
 println(result_unwrap(string_repeat("", 1000000)))`},
 	{"invalid counts", `let negative = string_repeat("x", -1)
@@ -14,8 +15,10 @@ println(unwrap_or(result_error(negative), "missing"))
 println(unwrap_or(result_error(large), "missing"))`},
 	{"byte limit", `let fits = string_repeat("é", 4)
 let exceeds = string_repeat("é", 5)
+let identity_exceeds = string_repeat("123456789", 1)
 println(result_unwrap(fits))
 println(is_err(exceeds))
+println(is_err(identity_exceeds))
 println(unwrap_or(result_error(exceeds), "missing"))`},
 }
 

@@ -1,0 +1,11 @@
+fn main() -> Nil {
+    let text = result_unwrap(string_repeat("é", 4096))
+    let mut index: Int = 0
+    let mut total: Int = 0
+    while index < 5000 {
+        let repeated = result_unwrap(string_repeat(text, 1))
+        total = total + len(repeated)
+        index = index + 1
+    }
+    println(total)
+}

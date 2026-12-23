@@ -52,6 +52,29 @@ both peak RSS and executable size.
 
 ## Comparing complete programs
 
+### Reusing an unchanged repeated string
+
+The direct Linux and Windows backends reuse the input string when
+`string_repeat` has a count of one or the input is empty. The count and size
+limits are checked first. The returned `Result` still needs its own allocation.
+
+The `string_repeat_identity.kry` workload repeats an 8 KiB UTF-8 string 5,000
+times. On WSL2 Linux amd64, five direct ELF samples had median peak RSS of
+60,032 KiB before reuse and 19,968 KiB after reuse. Median elapsed time was
+0.11 s and 0.05 s respectively. The script checks each native output against
+the interpreter before measuring. These results cover this workload only.
+
+To compare two Linux amd64 compiler builds, run
+
+```sh
+bash scripts/benchmark-repeat-reuse.sh /path/to/before/kry /path/to/after/kry 5
+```
+
+The script prints one CSV row per sample. Build both compilers with the same
+Go version and build flags for a comparable measurement.
+
+### Interpreter, C, direct ELF and Rust
+
 On Linux amd64, install Go, a C compiler accessible as `cc`, GNU
 `/usr/bin/time`, and optionally `rustc`. Run
 

@@ -62,6 +62,16 @@ func (machine *directMachine) emitStringRepeatContents() error {
 	return nil
 }
 
+// An immutable String can be reused when repetition leaves it unchanged.
+func (machine *directMachine) emitStringRepeatReuse(reuse int) error {
+	machine.code = append(machine.code, 0x48, 0x83, 0x3c, 0x24, 0x01)
+	if err := machine.emitConditionalJump(0x84, reuse); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x8b, 0x54, 0x24, 0x08, 0x48, 0x83, 0x3a, 0x00)
+	return machine.emitConditionalJump(0x84, reuse)
+}
+
 func (builder *kirDirectBuilder) emitStringRepeat(args []*KIRExpr) error {
 	machine := builder.machine
 	for _, argument := range args {
@@ -70,8 +80,11 @@ func (builder *kirDirectBuilder) emitStringRepeat(args []*KIRExpr) error {
 		}
 		machine.code = append(machine.code, 0x50)
 	}
-	badCount, tooLarge, done := machine.newLabel(), machine.newLabel(), machine.newLabel()
+	badCount, tooLarge, reuse, done := machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel()
 	if err := machine.emitStringRepeatLength(builder.limits.MaxStringBytes, badCount, tooLarge); err != nil {
+		return err
+	}
+	if err := machine.emitStringRepeatReuse(reuse); err != nil {
 		return err
 	}
 	machine.code = append(machine.code, 0x50, 0x48, 0x83, 0xc0, 0x08)
@@ -85,6 +98,16 @@ func (builder *kirDirectBuilder) emitStringRepeat(args []*KIRExpr) error {
 	if err := machine.emitStringRepeatContents(); err != nil {
 		return err
 	}
+	if err := machine.emitBoxCall(0); err != nil {
+		return err
+	}
+	if err := machine.emitJump(done); err != nil {
+		return err
+	}
+	if err := machine.bind(reuse); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x83, 0xc4, 0x08, 0x58)
 	if err := machine.emitBoxCall(0); err != nil {
 		return err
 	}
@@ -120,8 +143,11 @@ func (lowerer *kirPEMachine) emitStringRepeat(args []MIRRef) error {
 		machine.windowsStackDepth += 8
 	}
 	defer func() { machine.windowsStackDepth -= 16 }()
-	badCount, tooLarge, done := machine.newLabel(), machine.newLabel(), machine.newLabel()
+	badCount, tooLarge, reuse, done := machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel()
 	if err := machine.emitStringRepeatLength(lowerer.maxStringBytes, badCount, tooLarge); err != nil {
+		return err
+	}
+	if err := machine.emitStringRepeatReuse(reuse); err != nil {
 		return err
 	}
 	if err := lowerer.emitByteBufferFromLength(); err != nil {
@@ -132,6 +158,19 @@ func (lowerer *kirPEMachine) emitStringRepeat(args []MIRRef) error {
 	}
 	machine.windowsStackDepth -= 16
 	err := lowerer.emitBox(0)
+	machine.windowsStackDepth += 16
+	if err != nil {
+		return err
+	}
+	if err := machine.emitJump(done); err != nil {
+		return err
+	}
+	if err := machine.bind(reuse); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x83, 0xc4, 0x08, 0x58)
+	machine.windowsStackDepth -= 16
+	err = lowerer.emitBox(0)
 	machine.windowsStackDepth += 16
 	if err != nil {
 		return err
