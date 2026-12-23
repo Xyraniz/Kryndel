@@ -143,6 +143,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "String" || expression.Type != "Bytes" {
 			return unsupported()
 		}
+	case "bytes_to_string":
+		if !singleArg() || args[0].Type != "Bytes" || expression.Type != "String" {
+			return unsupported()
+		}
 	case "fs_write_bytes":
 		if len(args) != 2 || args[0] == nil || args[0].Type != "String" || args[1] == nil || args[1].Type != "Bytes" {
 			return unsupported()
@@ -392,7 +396,7 @@ func directKIRBinarySupportedWithOperands(expression, leftNode, rightNode *KIREx
 			return false
 		}
 		switch left {
-		case "Int", "Bool", "Nil", "String", "UInt8", "UInt16", "UInt32", "UInt64":
+		case "Int", "Bool", "Nil", "String", "Bytes", "UInt8", "UInt16", "UInt32", "UInt64":
 			return true
 		default:
 			return false
@@ -766,6 +770,11 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
 		}
+		if expression.Name == "bytes" {
+			if err := machine.emitValidateByteArray(builder.diag(expression, CatRuntime, "bytes element must be in range 0..255")); err != nil {
+				return err
+			}
+		}
 		machine.code = append(machine.code, 0x48, 0x89, 0xc7)
 		machine.hostRuntimeUsed = true
 		machine.bytesFromArrayUsed = true
@@ -781,6 +790,11 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return machine.emitLabelCall(machine.u8ArrayLabel)
 	case "string_to_bytes":
 		return builder.emitExpr(args[0])
+	case "bytes_to_string":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		return machine.emitValidateUTF8(builder.diag(expression, CatRuntime, "bytes are not valid UTF-8"))
 	case "fs_read_text":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

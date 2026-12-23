@@ -650,6 +650,9 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		if expression.Left.Present && arena.Expressions[expression.Left.Index].Value.Type == "String" && expression.Operator != "+" && expression.Operator != "==" && expression.Operator != "!=" {
 			return fmt.Errorf("String comparison is not supported by the direct PE runtime")
 		}
+		if expression.Left.Present && arena.Expressions[expression.Left.Index].Value.Type == "Bytes" && expression.Operator != "==" && expression.Operator != "!=" {
+			return fmt.Errorf("Bytes operations other than equality are not supported by direct PE")
+		}
 		switch expression.Operator {
 		case "+", "-", "*", "/", "%", "&", "^", "|", "<<", ">>", "&&", "||", "==", "!=", "<", "<=", ">", ">=":
 		default:
@@ -696,6 +699,31 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:string_to_bytes", "builtin:bytes_to_string", "builtin:bytes", "builtin:bytes_from_u8", "builtin:u8_array":
+			if len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE byte conversion requires one argument")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil {
+				return fmt.Errorf("direct PE byte conversion is missing its argument")
+			}
+			input, output := "", ""
+			switch expression.CallTarget {
+			case "builtin:string_to_bytes":
+				input, output = "String", "Bytes"
+			case "builtin:bytes_to_string":
+				input, output = "Bytes", "String"
+			case "builtin:bytes":
+				input, output = "Array[Int]", "Bytes"
+			case "builtin:bytes_from_u8":
+				input, output = "Array[UInt8]", "Bytes"
+			case "builtin:u8_array":
+				input, output = "Bytes", "Array[UInt8]"
+			}
+			if argument.Type != input || expression.Type != output {
+				return fmt.Errorf("direct PE byte conversion has mismatched types")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:array_sort":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE array_sort requires one array")
@@ -940,7 +968,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			}
 			argumentType := arena.Expressions[expression.Args[0].Index].Value.Type
 			_, array := directPEArrayElementType(argumentType)
-			if argumentType != "String" && !array {
+			if argumentType != "String" && argumentType != "Bytes" && !array {
 				return fmt.Errorf("direct PE len supports String and scalar arrays only")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
@@ -1051,7 +1079,8 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			if !expression.Args[0].Present {
 				return fmt.Errorf("direct PE print supports scalar and String values only")
 			}
-			if _, array := directPEArrayElementType(arena.Expressions[expression.Args[0].Index].Value.Type); array {
+			argumentType := arena.Expressions[expression.Args[0].Index].Value.Type
+			if !(directIntegerNumericType(argumentType) || argumentType == "Bool" || argumentType == "String") {
 				return fmt.Errorf("direct PE print supports scalar and String values only")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
@@ -1955,6 +1984,17 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:string_to_bytes":
+			return lowerer.emitExpr(expression.Args[0])
+		case "builtin:bytes_to_string":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			return lowerer.machine.emitValidateUTF8(lowerer.runtimeFailureLabel("bytes are not valid UTF-8"))
+		case "builtin:bytes", "builtin:bytes_from_u8":
+			return lowerer.emitBytesFromArray(expression.Args[0], expression.CallTarget == "builtin:bytes")
+		case "builtin:u8_array":
+			return lowerer.emitBytesToArray(expression.Args[0])
 		case "builtin:array_sort":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err
@@ -2140,7 +2180,7 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			if err != nil {
 				return err
 			}
-			if _, array := directPEArrayElementType(argument.Type); array {
+			if _, array := directPEArrayElementType(argument.Type); array || argument.Type == "Bytes" {
 				lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x8b, 0x00)
 				return nil
 			}
@@ -2313,7 +2353,7 @@ func (lowerer *kirPEMachine) emitBinary(expression *kirPEExpression) error {
 	if err != nil {
 		return err
 	}
-	if leftExpression.Type == "String" && (expression.Operator == "==" || expression.Operator == "!=") {
+	if (leftExpression.Type == "String" || leftExpression.Type == "Bytes") && (expression.Operator == "==" || expression.Operator == "!=") {
 		return lowerer.machine.emitStringEqualInline(expression.Operator == "!=")
 	}
 	leftType := kirPEType(leftExpression.Type)

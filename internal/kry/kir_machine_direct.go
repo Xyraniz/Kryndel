@@ -1199,7 +1199,7 @@ func (builder *kirDirectBuilder) emitBinary(expression *KIRExpr) error {
 			return machine.emitArrayConcatCall()
 		}
 	}
-	if builder.exprLeft(expression).Type == "String" {
+	if builder.exprLeft(expression).Type == "String" || builder.exprLeft(expression).Type == "Bytes" {
 		if operator == "+" {
 			return machine.emitStringConcatCall()
 		}
