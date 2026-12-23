@@ -1036,8 +1036,8 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE array_sort requires a matching array")
 			}
 			element, ok := directPEArrayElementType(array.Type)
-			if !ok || !(element == "Int" || element == "String" || directIntegerNumericType(element)) {
-				return fmt.Errorf("direct PE array_sort requires an Int, UInt, or String array")
+			if !ok || !(element == "Int" || element == "Float" || element == "String" || directIntegerNumericType(element)) {
+				return fmt.Errorf("direct PE array_sort requires an Int, UInt, Float, or String array")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:array_set":
@@ -2532,6 +2532,13 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				return err
 			}
 			machine.code = append(machine.code, 0x48, 0x83, 0xc4, 0x08)
+			if element == "Float" {
+				return machine.emitFloatArraySort(func() error {
+					machine.windowsStackDepth += 8
+					defer func() { machine.windowsStackDepth -= 8 }()
+					return lowerer.emitArrayAllocFromLength()
+				})
+			}
 			return machine.emitArraySort(element)
 		case "builtin:array_set":
 			return lowerer.emitArraySet(expression)

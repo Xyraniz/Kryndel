@@ -310,7 +310,7 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 			return unsupported()
 		}
 		items, ok := container(args[0].Type, "Array", 1)
-		if !ok || !supportedPrint(items[0]) || args[1].Type != items[0] ||
+		if !ok || !(supportedPrint(items[0]) || items[0] == "Float") || args[1].Type != items[0] ||
 			(expression.Name == "array_contains" && expression.Type != "Bool") ||
 			(expression.Name == "array_index_of" && expression.Type != "Option[Int]") {
 			return unsupported()
@@ -320,7 +320,7 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 			return unsupported()
 		}
 		items, ok := container(args[0].Type, "Array", 1)
-		if !ok || !(items[0] == "Int" || items[0] == "String" || strings.HasPrefix(items[0], "UInt")) {
+		if !ok || !(items[0] == "Int" || items[0] == "Float" || items[0] == "String" || strings.HasPrefix(items[0], "UInt")) {
 			return unsupported()
 		}
 	case "array_zip":
@@ -1221,6 +1221,9 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return err
 		}
 		_, items, _ := parseKIRContainerType(expression.Type)
+		if items[0] == "Float" {
+			return machine.emitFloatArraySort(machine.emitArrayAllocCall)
+		}
 		return machine.emitArraySort(items[0])
 	case "array_sum":
 		if len(args) != 1 {

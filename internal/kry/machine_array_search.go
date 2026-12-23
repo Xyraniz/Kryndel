@@ -32,6 +32,12 @@ func (machine *directMachine) emitArraySearch(element string) error {
 		if err := machine.emitConditionalJump(0x85, found); err != nil {
 			return err
 		}
+	} else if element == "Float" {
+		// Compare numerically so that positive and negative zero match.
+		machine.code = append(machine.code, 0x66, 0x48, 0x0f, 0x6e, 0xc0, 0x66, 0x48, 0x0f, 0x6e, 0xc9, 0x66, 0x0f, 0x2e, 0xc1)
+		if err := machine.emitConditionalJump(0x84, found); err != nil {
+			return err
+		}
 	} else {
 		machine.code = append(machine.code, 0x48, 0x39, 0xc8)
 		if err := machine.emitConditionalJump(0x84, found); err != nil {

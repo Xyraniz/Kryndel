@@ -104,7 +104,7 @@ func directPEOptionElementType(name string) (string, bool) {
 		return "", false
 	}
 	element := arguments[0]
-	if directIntegerNumericType(element) || element == "Bool" || element == "String" {
+	if directIntegerNumericType(element) || element == "Bool" || element == "String" || element == "Float" {
 		return element, true
 	}
 	if _, array := directPEArrayElementType(element); array {
@@ -148,6 +148,8 @@ func directPEArrayElementType(name string) (string, bool) {
 		return "Bool", true
 	case "Array[String]":
 		return "String", true
+	case "Array[Float]":
+		return "Float", true
 	case "Array[UInt8]":
 		return "UInt8", true
 	case "Array[UInt16]":
