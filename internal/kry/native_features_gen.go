@@ -367,6 +367,7 @@ var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"sqrt":                       {},
 	"starts_with":                {},
 	"str":                        {},
+	"string_chars":               {},
 	"string_format":              {},
 	"string_index_of":            {},
 	"string_lines":               {},

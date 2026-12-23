@@ -964,6 +964,15 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE string_lines requires String")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:string_chars":
+			if len(expression.Args) != 1 || expression.Type != "Array[String]" {
+				return fmt.Errorf("direct PE string_chars requires String and returns Array[String]")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "String" {
+				return fmt.Errorf("direct PE string_chars requires String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:codepoints":
 			if len(expression.Args) != 1 || expression.Type != "Array[Int]" {
 				return fmt.Errorf("direct PE codepoints requires String and returns Array[Int]")
@@ -2654,6 +2663,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitStringLines(expression.Args[0])
 		case "builtin:codepoints":
 			return lowerer.emitStringCodepoints(expression.Args[0])
+		case "builtin:string_chars":
+			return lowerer.emitStringChars(expression.Args[0])
 		case "builtin:byte_at":
 			return lowerer.emitStringByteAt(expression.Args)
 		case "builtin:string_index_of":
