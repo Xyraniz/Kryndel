@@ -513,6 +513,9 @@ const (
 	peImportDeleteFileW
 	peImportRemoveDirectoryW
 	peImportMoveFileExW
+	peImportGetModuleHandleW
+	peImportGetProcAddress
+	peImportGetTempPathW
 	peImportCount
 )
 

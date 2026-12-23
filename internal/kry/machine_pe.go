@@ -264,7 +264,7 @@ func buildDirectStaticPE(output [][]byte, gui bool, limits Limits) ([]byte, erro
 
 // The .idata section contains the descriptor, ILT/IAT entries, and import names.
 func peImportData(idataRVA uint32) (data []byte, iat [peImportCount]uint32) {
-	names := [...]string{"GetStdHandle", "WriteFile", "ExitProcess", "GetProcessHeap", "HeapAlloc", "GetTickCount64", "SwitchToThread", "Sleep", "HeapFree", "MultiByteToWideChar", "WideCharToMultiByte", "GetEnvironmentVariableW", "SetLastError", "GetLastError", "GetFileAttributesW", "CreateFileW", "GetFileInformationByHandle", "CloseHandle", "GetFullPathNameW", "GetCommandLineW", "ReadFile", "HeapReAlloc", "CreateDirectoryW", "DeleteFileW", "RemoveDirectoryW", "MoveFileExW"}
+	names := [...]string{"GetStdHandle", "WriteFile", "ExitProcess", "GetProcessHeap", "HeapAlloc", "GetTickCount64", "SwitchToThread", "Sleep", "HeapFree", "MultiByteToWideChar", "WideCharToMultiByte", "GetEnvironmentVariableW", "SetLastError", "GetLastError", "GetFileAttributesW", "CreateFileW", "GetFileInformationByHandle", "CloseHandle", "GetFullPathNameW", "GetCommandLineW", "ReadFile", "HeapReAlloc", "CreateDirectoryW", "DeleteFileW", "RemoveDirectoryW", "MoveFileExW", "GetModuleHandleW", "GetProcAddress", "GetTempPathW"}
 	data = make([]byte, 40)
 	dllName := uint32(len(data))
 	data = append(data, "KERNEL32.dll\x00"...)

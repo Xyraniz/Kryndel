@@ -133,6 +133,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.fsAbsolutePathUsed || machine.fsTempDirUsed {
+		if err := machine.emitWindowsFSPathRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.fsRemoveFileUsed || machine.fsMoveFileUsed {
 		if err := machine.emitWindowsFSRemoveMoveRuntime(); err != nil {
 			return nil, err
@@ -906,6 +911,21 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_temp_dir":
+			if len(expression.Args) != 0 || expression.Type != "String" {
+				return fmt.Errorf("direct PE fs_temp_dir takes no arguments and returns String")
+			}
+			return nil
+		case "builtin:fs_absolute_path":
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 1 || !ok || success != "String" || failure != "String" {
+				return fmt.Errorf("direct PE fs_absolute_path requires a path and returns Result[String,String]")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "String" {
+				return fmt.Errorf("direct PE fs_absolute_path requires String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:fs_remove_file", "builtin:fs_move_file":
 			count := 1
 			if expression.CallTarget == "builtin:fs_move_file" {
@@ -2842,6 +2862,18 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_temp_dir":
+			machine := lowerer.machine
+			machine.fsTempDirUsed = true
+			return machine.emitLabelCall(machine.fsTempDirLabel)
+		case "builtin:fs_absolute_path":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+			machine.fsAbsolutePathUsed = true
+			return machine.emitLabelCall(machine.fsAbsolutePathLabel)
 		case "builtin:fs_remove_file", "builtin:fs_move_file":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err
