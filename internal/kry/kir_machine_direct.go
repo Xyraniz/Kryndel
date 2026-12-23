@@ -234,7 +234,7 @@ func (builder *kirDirectBuilder) allocateBindings() error {
 
 func (builder *kirDirectBuilder) build() ([]byte, error) {
 	machine := builder.machine
-	if machine.nextSlot > math.MaxInt32-128 {
+	if machine.nextSlot > math.MaxInt32-160 {
 		return nil, fmt.Errorf("direct KIR ELF backend local frame exceeds x86-64 limits")
 	}
 	// Reserve language locals followed by the integer print buffer, output and
@@ -257,7 +257,7 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 	if machine.fsReadLimit < 0 {
 		machine.fsReadLimit = 0
 	}
-	frame := (int(machine.nextSlot) + 128 + 15) &^ 15
+	frame := (int(machine.nextSlot) + 160 + 15) &^ 15
 
 	// _start enters a private frame: no AST/checker state participates in
 	// variable resolution or machine-code lowering from this point onward.
@@ -274,6 +274,8 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 		0x49, 0x89, 0x47, 0xa8, // [r15-88] = &argv[argc+1]
 	)
 	builder.emitZeroDynamicCallState()
+	// The most recent immutable array reversal is shared across calls.
+	machine.code = append(machine.code, 0x31, 0xc0, 0x49, 0x89, 0x47, 0xa0, 0x49, 0x89, 0x47, 0x98)
 	builder.emitZeroSlot(builder.instructionSlot)
 	if builder.limits.MaxWallTimeMS > 0 {
 		builder.emitContextQword(0xf0, directELFWallTimeCheckInterval) // countdown at [r15-16]

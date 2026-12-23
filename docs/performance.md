@@ -128,3 +128,31 @@ include all four backends. The earlier samples are in the table above.
 The reuse applies to consecutive reversals of the same storage. Arrays with
 different storage still allocate a new result, and the C runtime's allocation
 budget remains cumulative. Other workloads need separate measurements.
+
+### Reusing a native array reversal
+
+The direct ELF backend retains the most recent reversal of immutable array
+storage for the duration of the invocation. Arrays with different storage
+replace the cached entry.
+
+On WSL2 Linux amd64, five samples of the `array_reverse` corpus produced the
+following median peak RSS readings.
+
+| Direct ELF before | Direct ELF after | Rust |
+| ---: | ---: | ---: |
+| 1,280 KiB | 392 KiB | 2,284 KiB |
+
+The [individual samples](../benchmarks/native/memory-linux-amd64-20261223-reverse-cache.csv)
+include executable sizes. Rust 1.100.1 was built with `-C opt-level=3` and its
+default symbol settings. The samples were collected while other validation
+jobs were running. Elapsed times rounded to 0.00 seconds, so these readings
+provide no useful speed comparison.
+
+To repeat the comparison with two Linux compiler builds, run
+
+```sh
+bash scripts/benchmark-array-reverse-reuse.sh BEFORE_KRY AFTER_KRY 5
+```
+
+The script checks program output across both native builds and Rust before
+collecting each sample. These measurements cover this corpus only.

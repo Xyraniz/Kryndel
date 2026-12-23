@@ -2192,6 +2192,25 @@ func (m *directMachine) emitArrayReverseRuntime() error {
 		return err
 	}
 	done, loop := m.newLabel(), m.newLabel()
+	miss, unchanged := m.newLabel(), m.newLabel()
+	// Arrays are immutable and live for the invocation. Reuse the most
+	// recent reversal when the same storage is requested again.
+	m.code = append(m.code, 0x48, 0x83, 0x3f, 2)
+	if err := m.emitConditionalJump(0x82, unchanged); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x49, 0x3b, 0x7f, 0xa0)
+	if err := m.emitConditionalJump(0x85, miss); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x49, 0x8b, 0x47, 0x98, 0xc3)
+	if err := m.bind(unchanged); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0x89, 0xf8, 0xc3)
+	if err := m.bind(miss); err != nil {
+		return err
+	}
 	m.code = append(m.code,
 		0x53, 0x55, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57,
 		0x49, 0x89, 0xfc,
@@ -2227,7 +2246,10 @@ func (m *directMachine) emitArrayReverseRuntime() error {
 	if err := m.bind(done); err != nil {
 		return err
 	}
-	m.code = append(m.code, 0x4c, 0x89, 0xe8, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c, 0x5d, 0x5b, 0xc3)
+	m.code = append(m.code,
+		0x4d, 0x89, 0x67, 0xa0, 0x4d, 0x89, 0x6f, 0x98, // cache source and result
+		0x4c, 0x89, 0xe8, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c, 0x5d, 0x5b, 0xc3,
+	)
 	return nil
 }
 
