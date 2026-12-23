@@ -191,6 +191,11 @@ Both direct backends implement `contains`, `starts_with`, and `ends_with`
 for String operands using the same byte comparisons. Empty search strings
 match, and arguments are evaluated from left to right.
 
+Direct PE also supports `int` for Int, unsigned integers, Bool, and complete
+decimal Strings. It supports `assert` and `assert_eq` for Bool, integer,
+and String values as appropriate. Decimal overflow, out-of-range unsigned
+conversion, and failed assertions report runtime errors.
+
 The Linux String allocator and its corpus measurements are documented in
 [Linux direct String and array allocation](linux-string-allocation.md).
 

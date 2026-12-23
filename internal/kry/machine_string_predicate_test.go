@@ -1,6 +1,11 @@
 package kry
 
-import "testing"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"testing"
+)
 
 func stringPredicatePrograms() []struct{ name, source string } {
 	return []struct{ name, source string }{
@@ -55,4 +60,25 @@ func TestDirectPEStringPredicatesMatchInterpreter(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDirectStringPredicateCorpus(t *testing.T) {
+	var source strings.Builder
+	values := []string{"", "a", "aa", "aba", "abab", "b", "café", "é", "\x00x", "中"}
+	for _, value := range values {
+		for _, needle := range values {
+			for _, operation := range []string{"contains", "starts_with", "ends_with"} {
+				fmt.Fprintf(&source, "println(%s(%s, %s))\n", operation, strconv.Quote(value), strconv.Quote(needle))
+			}
+		}
+	}
+	t.Run("ELF", func(t *testing.T) {
+		assertDirectKIRMatchesInterpreter(t, source.String(), "string-predicate-corpus")
+	})
+	t.Run("PE", func(t *testing.T) {
+		out, diagnostic, nativeOut, nativeErr, status := runDirectPEBuiltinOutcome(t, source.String(), DefaultLimits())
+		if diagnostic != nil || nativeOut != out || nativeErr != "" || status != 0 {
+			t.Fatalf("PE corpus differs from interpreter, diagnostic=%v stderr=%q status=%d", diagnostic, nativeErr, status)
+		}
+	})
 }

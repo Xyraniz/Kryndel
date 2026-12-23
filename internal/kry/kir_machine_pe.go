@@ -696,6 +696,41 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:int":
+			if len(expression.Args) != 1 || expression.Type != "Int" {
+				return fmt.Errorf("direct PE int requires one argument")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || !(directIntegerNumericType(argument.Type) || argument.Type == "Bool" || argument.Type == "String") {
+				return fmt.Errorf("direct PE int requires an Int, UInt, Bool, or String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:assert", "builtin:assert_eq":
+			want := 1
+			if expression.CallTarget == "builtin:assert_eq" {
+				want = 2
+			}
+			if len(expression.Args) != want || expression.Type != "Nil" {
+				return fmt.Errorf("direct PE assertion has invalid signature")
+			}
+			var firstType string
+			for index, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil {
+					return fmt.Errorf("direct PE assertion has a missing argument")
+				}
+				if index == 0 {
+					firstType = argument.Type
+				}
+				if argument.Type != firstType || (want == 1 && firstType != "Bool") ||
+					(want == 2 && !(directIntegerNumericType(firstType) || firstType == "Bool" || firstType == "String")) {
+					return fmt.Errorf("direct PE assertion requires matching scalar values")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:contains", "builtin:starts_with", "builtin:ends_with":
 			if len(expression.Args) != 2 || expression.Type != "Bool" {
 				return fmt.Errorf("direct PE string predicates require two Strings and return Bool")
@@ -1749,6 +1784,73 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:int":
+			if len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE int expects one argument")
+			}
+			argument, err := kirPEExpressionAt(lowerer.arena, expression.Args[0])
+			if err != nil || argument == nil {
+				return fmt.Errorf("direct PE int is missing its argument")
+			}
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			switch argument.Type {
+			case "String":
+				return lowerer.machine.emitDecimalInt(lowerer.runtimeFailureLabel("String must be a complete decimal String"))
+			case "UInt64":
+				lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x85, 0xc0)
+				return lowerer.machine.emitConditionalJump(0x88, lowerer.runtimeFailureLabel("UInt is outside Int range"))
+			default:
+				return nil
+			}
+		case "builtin:assert", "builtin:assert_eq":
+			want := 1
+			if expression.CallTarget == "builtin:assert_eq" {
+				want = 2
+			}
+			if len(expression.Args) != want {
+				return fmt.Errorf("direct PE assertion has invalid argument count")
+			}
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			failureJump := byte(0x84)
+			if want == 2 {
+				machine.code = append(machine.code, 0x50)
+				machine.windowsStackDepth += 8
+				err := lowerer.emitExpr(expression.Args[1])
+				machine.windowsStackDepth -= 8
+				if err != nil {
+					return err
+				}
+				machine.code = append(machine.code, 0x48, 0x89, 0xc1, 0x58)
+				argument, err := kirPEExpressionAt(lowerer.arena, expression.Args[0])
+				if err != nil {
+					return err
+				}
+				if argument.Type == "String" {
+					if err := machine.emitPEStringEqual(false); err != nil {
+						return err
+					}
+					machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+				} else {
+					machine.code = append(machine.code, 0x48, 0x39, 0xc8)
+					failureJump = 0x85
+				}
+			} else {
+				machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+			}
+			message := "assertion failed"
+			if want == 2 {
+				message = "assertion failed: values are not equal"
+			}
+			if err := machine.emitConditionalJump(failureJump, lowerer.runtimeFailureLabel(message)); err != nil {
+				return err
+			}
+			machine.emitMoveImmediate(0)
+			return nil
 		case "builtin:contains", "builtin:starts_with", "builtin:ends_with":
 			if len(expression.Args) != 2 {
 				return fmt.Errorf("direct PE string predicate expects two arguments")

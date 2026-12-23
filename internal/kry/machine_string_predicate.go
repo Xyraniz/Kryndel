@@ -34,24 +34,23 @@ func (machine *directMachine) emitStringPredicate(mode string) error {
 			return err
 		}
 	}
-	machine.code = append(machine.code, 0x48, 0x31, 0xf6) // rsi=0 for this candidate start
+	machine.code = append(machine.code, 0x31, 0xc9) // rcx=0 for this candidate start
 	if err := machine.bind(innerLabel); err != nil {
 		return err
 	}
-	machine.code = append(machine.code, 0x4c, 0x39, 0xde) // compare with needle length
+	machine.code = append(machine.code, 0x4c, 0x39, 0xd9) // cmp rcx, r11
 	if err := machine.emitConditionalJump(0x84, foundLabel); err != nil {
 		return err
 	}
 	machine.code = append(machine.code,
-		0x48, 0x89, 0xd7, 0x48, 0x01, 0xf7,
-		0x49, 0x0f, 0xb6, 0x44, 0x38, 0x08,
-		0x41, 0x0f, 0xb6, 0x4c, 0x31, 0x08,
-		0x39, 0xc8,
+		0x48, 0x89, 0xd0, 0x48, 0x01, 0xc8, // rax = candidate + index
+		0x41, 0x8a, 0x44, 0x00, 0x08, // al = haystack[rax]
+		0x41, 0x3a, 0x44, 0x09, 0x08, // cmp al, needle[rcx]
 	)
 	if err := machine.emitConditionalJump(0x85, mismatchLabel); err != nil {
 		return err
 	}
-	machine.code = append(machine.code, 0x48, 0xff, 0xc6)
+	machine.code = append(machine.code, 0x48, 0xff, 0xc1)
 	if err := machine.emitJump(innerLabel); err != nil {
 		return err
 	}
