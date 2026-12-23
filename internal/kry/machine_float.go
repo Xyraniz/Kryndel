@@ -2,6 +2,31 @@ package kry
 
 import "fmt"
 
+// atan2 receives y in RAX and x in RCX. Both operations share one worker.
+func (machine *directMachine) emitFloatAtan(twoArguments bool) error {
+	if !machine.floatAtanUsed {
+		machine.floatAtanUsed = true
+		machine.floatAtanLabel = machine.newLabel()
+		after := machine.newLabel()
+		if err := machine.emitJump(after); err != nil {
+			return err
+		}
+		if err := machine.bind(machine.floatAtanLabel); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, floatAtanMachineCode[:]...)
+		if err := machine.bind(after); err != nil {
+			return err
+		}
+	}
+	mode := byte(0)
+	if twoArguments {
+		mode = 1
+	}
+	machine.code = append(machine.code, 0xba, mode, 0, 0, 0)
+	return machine.emitLabelCall(machine.floatAtanLabel)
+}
+
 // Logarithms share a binary64 worker between the direct ELF and PE backends.
 func (machine *directMachine) emitFloatLog(operation string, failure int) error {
 	mode, ok := map[string]byte{"log": 0, "log10": 1, "log2": 2}[operation]

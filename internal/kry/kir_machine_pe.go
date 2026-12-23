@@ -1751,6 +1751,24 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE logarithm requires Float")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:atan", "builtin:atan2":
+			want := 1
+			if expression.CallTarget == "builtin:atan2" {
+				want = 2
+			}
+			if len(expression.Args) != want || expression.Type != "Float" {
+				return fmt.Errorf("direct PE arctangent has invalid signature")
+			}
+			for _, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil || argument.Type != "Float" {
+					return fmt.Errorf("direct PE arctangent requires Float arguments")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:floor", "builtin:ceil", "builtin:round", "builtin:trunc", "builtin:is_nan", "builtin:is_finite":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE Float operation requires one argument")
@@ -3347,6 +3365,18 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			}
 			name := strings.TrimPrefix(expression.CallTarget, "builtin:")
 			return lowerer.machine.emitFloatLog(name, lowerer.runtimeFailureLabel(name+" domain error"))
+		case "builtin:atan", "builtin:atan2":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			if expression.CallTarget == "builtin:atan2" {
+				lowerer.machine.code = append(lowerer.machine.code, 0x50)
+				if err := lowerer.emitExpr(expression.Args[1]); err != nil {
+					return err
+				}
+				lowerer.machine.code = append(lowerer.machine.code, 0x59, 0x48, 0x91)
+			}
+			return lowerer.machine.emitFloatAtan(expression.CallTarget == "builtin:atan2")
 		case "builtin:floor", "builtin:ceil", "builtin:round", "builtin:trunc", "builtin:is_nan", "builtin:is_finite":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

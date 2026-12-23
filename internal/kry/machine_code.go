@@ -98,6 +98,8 @@ type directMachine struct {
 	fsCopyFileUsed         bool
 	fsReadDirUsed          bool
 	floatLogUsed           bool
+	floatAtanUsed          bool
+	floatAtanLabel         int
 	fsReadTextUsed         bool
 	fsStatUsed             bool
 	sha512Used             bool
