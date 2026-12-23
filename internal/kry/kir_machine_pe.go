@@ -870,6 +870,16 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:sleep_ms":
+			if len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE sleep_ms requires one Int")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			value, failure, ok := directPEResultElementTypes(expression.Type)
+			if err != nil || argument == nil || argument.Type != "Int" || !ok || value != "Nil" || failure != "String" {
+				return fmt.Errorf("direct PE sleep_ms has incompatible types")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:yield_now":
 			if len(expression.Args) != 0 || expression.Type != "Nil" {
 				return fmt.Errorf("direct PE yield_now requires no arguments and returns Nil")
@@ -2704,6 +2714,11 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:sleep_ms":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			return lowerer.machine.emitSleepMS(lowerer.runtimeFailureLabel("sleep duration cannot be negative"), lowerer.emitWallClockCheck)
 		case "builtin:yield_now":
 			return lowerer.machine.emitYieldNow()
 		case "builtin:array_pop":

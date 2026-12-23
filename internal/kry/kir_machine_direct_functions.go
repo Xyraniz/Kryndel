@@ -232,6 +232,17 @@ func (builder *kirDirectBuilder) allocateBlockBindings(block []*KIRStmt, nextSlo
 				if err := walk(builder.stmtBody(statement)); err != nil {
 					return err
 				}
+			case "match":
+				for _, arm := range builder.stmtArms(statement) {
+					if arm.Pattern.Binding != "" {
+						if err := reserveBinding(arm.Pattern.ResolvedBinding, arm.Pattern.Binding); err != nil {
+							return err
+						}
+					}
+					if err := walk(builder.armBody(arm)); err != nil {
+						return err
+					}
+				}
 			case "for":
 				if err := reserveBinding(statement.Binding, statement.Name); err != nil {
 					return err

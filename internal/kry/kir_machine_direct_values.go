@@ -49,6 +49,11 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		}
 	}
 	switch expression.Name {
+	case "sleep_ms":
+		result, ok := container(expression.Type, "Result", 2)
+		if !singleArg() || args[0].Type != "Int" || !ok || result[0] != "Nil" || result[1] != "String" {
+			return unsupported()
+		}
 	case "yield_now":
 		if len(args) != 0 || expression.Type != "Nil" {
 			return unsupported()
@@ -930,6 +935,16 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 	machine := builder.machine
 	args := builder.exprArgs(expression)
 	switch expression.Name {
+	case "sleep_ms":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		return machine.emitSleepMS(builder.diag(expression, CatRuntime, "sleep duration cannot be negative"), func() error {
+			if builder.limits.MaxWallTimeMS == 0 {
+				return nil
+			}
+			return builder.emitTimeCheck(expression.Source, expression.Line, expression.Column)
+		})
 	case "yield_now":
 		if len(args) != 0 || expression.Type != "Nil" {
 			return fmt.Errorf("yield_now requires no arguments and returns Nil")
