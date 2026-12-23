@@ -755,6 +755,15 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
+		case "builtin:string_to_upper", "builtin:string_to_lower":
+			if len(expression.Args) != 1 || expression.Type != "String" {
+				return fmt.Errorf("direct PE case conversion requires one String")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "String" {
+				return fmt.Errorf("direct PE case conversion requires one String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:replace":
 			if len(expression.Args) != 3 || expression.Type != "String" {
 				return fmt.Errorf("direct PE replace requires three Strings")
@@ -2320,6 +2329,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				return err
 			}
 			return machine.emitMapProjection(expression.CallTarget == "builtin:map_values")
+		case "builtin:string_to_upper", "builtin:string_to_lower":
+			return lowerer.emitStringCase(expression.Args[0], expression.CallTarget == "builtin:string_to_upper")
 		case "builtin:replace":
 			return lowerer.emitStringReplace(expression.Args)
 		case "builtin:split":

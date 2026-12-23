@@ -192,6 +192,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if len(args) != 3 || args[0] == nil || args[1] == nil || args[2] == nil || args[0].Type != "String" || args[1].Type != "Int" || args[2].Type != "Int" || !ok || result[0] != "String" || result[1] != "String" {
 			return unsupported()
 		}
+	case "string_to_upper", "string_to_lower":
+		if !singleArg() || args[0].Type != "String" || expression.Type != "String" {
+			return unsupported()
+		}
 	case "replace":
 		if len(args) != 3 || args[0].Type != "String" || args[1].Type != "String" || args[2].Type != "String" || expression.Type != "String" {
 			return unsupported()
@@ -967,6 +971,8 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitStringRepeat(args)
 	case "string_slice":
 		return builder.emitStringSlice(args)
+	case "string_to_upper", "string_to_lower":
+		return builder.emitStringCase(args[0], expression.Name == "string_to_upper")
 	case "replace":
 		return builder.emitStringReplace(args)
 	case "split":
