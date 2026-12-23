@@ -823,6 +823,19 @@ func (arena *KIRArena) appendValue(value *KIRValue) (MIRRef, error) {
 }
 
 func (arena *KIRArena) validateReferences() error {
+	type namedRef struct {
+		name string
+		ref  MIRRef
+	}
+	type boundedRef struct {
+		name  string
+		ref   MIRRef
+		bound int
+	}
+	type namedList struct {
+		name string
+		list MIRNodeRefList
+	}
 	checkList := func(name string, refs []MIRIndex, list MIRNodeRefList, bound int) error {
 		end := uint64(list.Start) + uint64(list.Count)
 		if end > uint64(len(refs)) {
@@ -854,21 +867,27 @@ func (arena *KIRArena) validateReferences() error {
 		if node.Value.Left != nil || node.Value.Right != nil || node.Value.Operand != nil || node.Value.Base != nil || node.Value.Receiver != nil || node.Value.Callee != nil || node.Value.Lambda != nil || node.Value.Binding != nil || node.Value.Const != nil || len(node.Value.Args) != 0 || len(node.Value.Items) != 0 || len(node.Value.MapKeys) != 0 || len(node.Value.Values) != 0 {
 			return fmt.Errorf("expression node contains recursive wire fields")
 		}
-		for name, ref := range map[string]MIRRef{"left": node.Left, "right": node.Right, "operand": node.Operand, "base": node.Base, "receiver": node.Receiver, "callee": node.Callee} {
-			if err := checkOptional(name, ref, len(arena.Expressions)); err != nil {
+		for _, item := range [...]namedRef{
+			{"left", node.Left}, {"right", node.Right}, {"operand", node.Operand},
+			{"base", node.Base}, {"receiver", node.Receiver}, {"callee", node.Callee},
+		} {
+			if err := checkOptional(item.name, item.ref, len(arena.Expressions)); err != nil {
 				return err
 			}
 		}
-		for name, refBound := range map[string]struct {
-			ref   MIRRef
-			bound int
-		}{"lambda": {node.Lambda, len(arena.Functions)}, "binding": {node.Binding, len(arena.Bindings)}, "constant": {node.Const, len(arena.Values)}} {
-			if err := checkOptional(name, refBound.ref, refBound.bound); err != nil {
+		for _, item := range [...]boundedRef{
+			{"lambda", node.Lambda, len(arena.Functions)},
+			{"binding", node.Binding, len(arena.Bindings)},
+			{"constant", node.Const, len(arena.Values)},
+		} {
+			if err := checkOptional(item.name, item.ref, item.bound); err != nil {
 				return err
 			}
 		}
-		for name, list := range map[string]MIRNodeRefList{"arguments": node.Args, "items": node.Items, "map keys": node.MapKeys, "values": node.Values} {
-			if err := checkList(name, arena.ExpressionRefs, list, len(arena.Expressions)); err != nil {
+		for _, item := range [...]namedList{
+			{"arguments", node.Args}, {"items", node.Items}, {"map keys", node.MapKeys}, {"values", node.Values},
+		} {
+			if err := checkList(item.name, arena.ExpressionRefs, item.list, len(arena.Expressions)); err != nil {
 				return err
 			}
 		}
@@ -877,16 +896,19 @@ func (arena *KIRArena) validateReferences() error {
 		if node.Value.Binding != nil || node.Value.Init != nil || node.Value.Expr != nil || node.Value.Target != nil || node.Value.Value != nil || node.Value.Cond != nil || node.Value.Iter != nil || node.Value.Return != nil || node.Value.Scrutinee != nil || len(node.Value.Then) != 0 || len(node.Value.Else) != 0 || len(node.Value.Body) != 0 || len(node.Value.Arms) != 0 {
 			return fmt.Errorf("statement node contains recursive wire fields")
 		}
-		for name, ref := range map[string]MIRRef{"init": node.Init, "expression": node.Expr, "target": node.Target, "value": node.ValueExpr, "condition": node.Cond, "iterator": node.Iter, "return": node.Return, "scrutinee": node.Scrutinee} {
-			if err := checkOptional(name, ref, len(arena.Expressions)); err != nil {
+		for _, item := range [...]namedRef{
+			{"init", node.Init}, {"expression", node.Expr}, {"target", node.Target}, {"value", node.ValueExpr},
+			{"condition", node.Cond}, {"iterator", node.Iter}, {"return", node.Return}, {"scrutinee", node.Scrutinee},
+		} {
+			if err := checkOptional(item.name, item.ref, len(arena.Expressions)); err != nil {
 				return err
 			}
 		}
 		if err := checkOptional("binding", node.Binding, len(arena.Bindings)); err != nil {
 			return err
 		}
-		for name, list := range map[string]MIRNodeRefList{"then": node.Then, "else": node.Else, "body": node.Body} {
-			if err := checkList(name, arena.StatementRefs, list, len(arena.Statements)); err != nil {
+		for _, item := range [...]namedList{{"then", node.Then}, {"else", node.Else}, {"body", node.Body}} {
+			if err := checkList(item.name, arena.StatementRefs, item.list, len(arena.Statements)); err != nil {
 				return err
 			}
 		}
