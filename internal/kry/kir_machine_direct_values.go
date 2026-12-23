@@ -49,6 +49,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		}
 	}
 	switch expression.Name {
+	case "yield_now":
+		if len(args) != 0 || expression.Type != "Nil" {
+			return unsupported()
+		}
 	case "print", "println":
 		if !singleArg() || !supportedPrint(args[0].Type) || expression.Type != "Nil" {
 			return unsupported()
@@ -922,6 +926,11 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 	machine := builder.machine
 	args := builder.exprArgs(expression)
 	switch expression.Name {
+	case "yield_now":
+		if len(args) != 0 || expression.Type != "Nil" {
+			return fmt.Errorf("yield_now requires no arguments and returns Nil")
+		}
+		return machine.emitYieldNow()
 	case "print", "println":
 		return builder.emitPrint(expression)
 	case "str":

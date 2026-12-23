@@ -853,6 +853,11 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:yield_now":
+			if len(expression.Args) != 0 || expression.Type != "Nil" {
+				return fmt.Errorf("direct PE yield_now requires no arguments and returns Nil")
+			}
+			return nil
 		case "builtin:array_pop":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE array_pop requires one array")
@@ -2682,6 +2687,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:yield_now":
+			return lowerer.machine.emitYieldNow()
 		case "builtin:array_pop":
 			return lowerer.emitArrayPop(expression.Args[0])
 		case "builtin:array_slice_range":

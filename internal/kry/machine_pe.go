@@ -263,8 +263,8 @@ func buildDirectStaticPE(output [][]byte, gui bool, limits Limits) ([]byte, erro
 }
 
 // The .idata section contains the descriptor, ILT/IAT entries, and import names.
-func peImportData(idataRVA uint32) (data []byte, iat [6]uint32) {
-	names := [...]string{"GetStdHandle", "WriteFile", "ExitProcess", "GetProcessHeap", "HeapAlloc", "GetTickCount64"}
+func peImportData(idataRVA uint32) (data []byte, iat [7]uint32) {
+	names := [...]string{"GetStdHandle", "WriteFile", "ExitProcess", "GetProcessHeap", "HeapAlloc", "GetTickCount64", "SwitchToThread"}
 	data = make([]byte, 40)
 	dllName := uint32(len(data))
 	data = append(data, "KERNEL32.dll\x00"...)

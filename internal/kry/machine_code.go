@@ -442,6 +442,7 @@ const (
 	peImportGetProcessHeap
 	peImportHeapAlloc
 	peImportGetTickCount64
+	peImportSwitchToThread
 )
 
 // emitPEImportedCall emits a RIP-relative indirect call through the PE IAT.

@@ -299,6 +299,7 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"u8":                         {},
 	"u8_array":                   {},
 	"unwrap_or":                  {},
+	"yield_now":                  {},
 }
 var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"abs":                        {},
@@ -402,6 +403,7 @@ var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"u8":                         {},
 	"u8_array":                   {},
 	"unwrap_or":                  {},
+	"yield_now":                  {},
 }
 var generatedDirectELFExprKinds = map[string]struct{}{
 	"ExArray":  {},
