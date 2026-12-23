@@ -190,7 +190,7 @@ func (builder *kirDirectBuilder) allocateBindings() error {
 				if err := walk(builder.stmtElse(statement)); err != nil {
 					return err
 				}
-			case "while":
+			case "while", "unsafe":
 				if err := walk(builder.stmtBody(statement)); err != nil {
 					return err
 				}
@@ -898,6 +898,8 @@ func (builder *kirDirectBuilder) emitStmt(statement *KIRStmt) error {
 		return machine.bind(elseLabel)
 	case "match":
 		return builder.emitMatch(statement)
+	case "unsafe":
+		return builder.emitBlock(builder.stmtBody(statement), false)
 	case "while":
 		conditionLabel := machine.newLabel()
 		endLabel := machine.newLabel()

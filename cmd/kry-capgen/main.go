@@ -34,7 +34,7 @@ func main() {
 	}
 	directELFStmtKinds, err := kirLanguageKinds("kir_machine_direct.go", "emitStmt", "Kind", map[string]string{
 		"let": "StLet", "const": "StConst", "assign": "StAssign", "expr": "StExpr", "if": "StIf",
-		"while": "StWhile", "for": "StFor", "match": "StMatch", "break": "StBreak", "continue": "StContinue", "return": "StReturn",
+		"while": "StWhile", "for": "StFor", "match": "StMatch", "unsafe": "StUnsafe", "break": "StBreak", "continue": "StContinue", "return": "StReturn",
 	})
 	if err != nil {
 		fail(err)
@@ -97,7 +97,7 @@ func main() {
 	directPEExprKinds = unique(directPEExprKinds)
 	directPEStmtKinds, err := kirLanguageKinds("kir_machine_pe.go", "validateKIRDirectPEStatements", "Kind", map[string]string{
 		"let": "StLet", "const": "StConst", "assign": "StAssign", "expr": "StExpr",
-		"if": "StIf", "while": "StWhile", "match": "StMatch", "break": "StBreak", "continue": "StContinue", "return": "StReturn",
+		"if": "StIf", "while": "StWhile", "for": "StFor", "match": "StMatch", "unsafe": "StUnsafe", "break": "StBreak", "continue": "StContinue", "return": "StReturn",
 	})
 	if err != nil {
 		fail(err)

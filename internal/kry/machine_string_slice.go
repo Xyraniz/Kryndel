@@ -157,6 +157,57 @@ func (builder *kirDirectBuilder) emitStringSlice(args []*KIRExpr) error {
 }
 
 func (lowerer *kirPEMachine) emitStringSlice(args []MIRRef) error {
+	return lowerer.emitStringSliceMode(args, false)
+}
+
+func (machine *directMachine) emitStrictSubstringBounds(invalid int) error {
+	count, next, checked := machine.newLabel(), machine.newLabel(), machine.newLabel()
+	// Count UTF-8 code points in the source at [rsp+16].
+	machine.code = append(machine.code, 0x4c, 0x8b, 0x44, 0x24, 0x10, 0x4d, 0x8b, 0x08, 0x31, 0xc9, 0x45, 0x31, 0xd2)
+	if err := machine.bind(count); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x4c, 0x39, 0xc9)
+	if err := machine.emitConditionalJump(0x83, checked); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x41, 0x0f, 0xb6, 0x54, 0x08, 0x08, 0x83, 0xe2, 0xc0, 0x81, 0xfa, 0x80, 0, 0, 0)
+	if err := machine.emitConditionalJump(0x84, next); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x49, 0xff, 0xc2)
+	if err := machine.bind(next); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0xff, 0xc1)
+	if err := machine.emitJump(count); err != nil {
+		return err
+	}
+	if err := machine.bind(checked); err != nil {
+		return err
+	}
+	// Validate start and length, then replace length with the exclusive end.
+	machine.code = append(machine.code, 0x48, 0x8b, 0x44, 0x24, 0x08, 0x48, 0x8b, 0x0c, 0x24, 0x48, 0x85, 0xc0)
+	if err := machine.emitConditionalJump(0x88, invalid); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x85, 0xc9)
+	if err := machine.emitConditionalJump(0x88, invalid); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x01, 0xc8)
+	if err := machine.emitConditionalJump(0x80, invalid); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x4c, 0x39, 0xd0)
+	if err := machine.emitConditionalJump(0x87, invalid); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x89, 0x04, 0x24)
+	return nil
+}
+
+func (lowerer *kirPEMachine) emitStringSliceMode(args []MIRRef, strict bool) error {
 	machine := lowerer.machine
 	for _, argument := range args {
 		if err := lowerer.emitExpr(argument); err != nil {
@@ -166,6 +217,13 @@ func (lowerer *kirPEMachine) emitStringSlice(args []MIRRef) error {
 		machine.windowsStackDepth += 8
 	}
 	defer func() { machine.windowsStackDepth -= 24 }()
+	invalid, done := -1, -1
+	if strict {
+		invalid, done = machine.newLabel(), machine.newLabel()
+		if err := machine.emitStrictSubstringBounds(invalid); err != nil {
+			return err
+		}
+	}
 	if err := machine.emitStringSliceBounds(); err != nil {
 		return err
 	}
@@ -183,5 +241,22 @@ func (lowerer *kirPEMachine) emitStringSlice(args []MIRRef) error {
 	machine.windowsStackDepth -= 24
 	err = lowerer.emitBox(0)
 	machine.windowsStackDepth += 24
-	return err
+	if err != nil || !strict {
+		return err
+	}
+	if err := machine.emitJump(done); err != nil {
+		return err
+	}
+	if err := machine.bind(invalid); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x83, 0xc4, 0x18)
+	machine.emitStringAddress("substring range is out of bounds")
+	machine.windowsStackDepth -= 24
+	err = lowerer.emitBox(1)
+	machine.windowsStackDepth += 24
+	if err != nil {
+		return err
+	}
+	return machine.bind(done)
 }

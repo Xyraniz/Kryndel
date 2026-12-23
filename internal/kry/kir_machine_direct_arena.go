@@ -506,7 +506,7 @@ func validateDirectKIRValueArena(view *kirExecArenaView, metadata KIRMetadata, s
 				if err := validateBlock(executor.stmtElse(statement)); err != nil {
 					return err
 				}
-			case "while":
+			case "while", "unsafe":
 				if err := validateExpr(executor.stmtCond(statement)); err != nil {
 					return err
 				}

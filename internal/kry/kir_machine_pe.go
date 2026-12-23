@@ -555,6 +555,25 @@ func validateKIRDirectPEStatements(arena *KIRArena, statements MIRNodeRefList, i
 			if err := validateKIRDirectPEStatements(arena, statement.Body, inFunction, true, functions); err != nil {
 				return err
 			}
+		case "unsafe":
+			if err := validateKIRDirectPEStatements(arena, statement.Body, inFunction, inLoop, functions); err != nil {
+				return err
+			}
+		case "for":
+			iterator, err := kirPEExpressionAt(arena, statement.Iter)
+			if err != nil || iterator == nil || binding == nil || binding.Name != statement.Name {
+				return fmt.Errorf("direct PE for loop has incomplete iterator or binding metadata")
+			}
+			element, ok := directPEArrayElementType(iterator.Type)
+			if !ok || binding.Type != element {
+				return fmt.Errorf("direct PE for loop requires a matching scalar array")
+			}
+			if err := validateKIRDirectPEExpr(arena, statement.Iter, false, functions); err != nil {
+				return err
+			}
+			if err := validateKIRDirectPEStatements(arena, statement.Body, inFunction, true, functions); err != nil {
+				return err
+			}
 		case "match":
 			scrutinee, err := kirPEExpressionAt(arena, statement.Scrutinee)
 			if err != nil || scrutinee == nil {
@@ -984,10 +1003,10 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
-		case "builtin:string_slice":
+		case "builtin:substring", "builtin:string_slice":
 			success, failure, ok := directPEResultElementTypes(expression.Type)
 			if len(expression.Args) != 3 || !ok || success != "String" || failure != "String" {
-				return fmt.Errorf("direct PE string_slice requires String, Int, Int and returns Result[String,String]")
+				return fmt.Errorf("direct PE string slicing requires String, Int, Int and returns Result[String,String]")
 			}
 			for index, expected := range []string{"String", "Int", "Int"} {
 				argument, err := kirPEExpressionAt(arena, expression.Args[index])
@@ -1669,8 +1688,19 @@ func collectKIRPEBlock(arena *KIRArena, statements MIRNodeRefList, scopes []map[
 			if err := collectKIRPEBlock(arena, statement.Else, append(scopes, map[kirPEBindingID]bool{}), next, slots); err != nil {
 				return err
 			}
-		case "while":
+		case "while", "unsafe":
 			if err := collectKIRPEBlock(arena, statement.Body, append(scopes, map[kirPEBindingID]bool{}), next, slots); err != nil {
+				return err
+			}
+		case "for":
+			if binding == nil {
+				return fmt.Errorf("direct PE for loop has no binding")
+			}
+			key := kirPEBindingKey(binding)
+			*next += 8
+			slots[key] = machineSlot{offset: *next, typ: kirPETypeInArena(binding.Type, arena)}
+			*next += 16 // iterator and index
+			if err := collectKIRPEBlock(arena, statement.Body, append(scopes, map[kirPEBindingID]bool{key: true}), next, slots); err != nil {
 				return err
 			}
 		case "match":
@@ -1979,6 +2009,14 @@ func (lowerer *kirPEMachine) emitStatements(statements MIRNodeRefList, topLevel 
 			}
 		case "match":
 			if err := lowerer.emitMatch(statement); err != nil {
+				return err
+			}
+		case "unsafe":
+			if err := lowerer.emitScopedStatements(statement.Body); err != nil {
+				return err
+			}
+		case "for":
+			if err := lowerer.emitFor(statement); err != nil {
 				return err
 			}
 		case "while":
@@ -2622,6 +2660,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitStringIndex(expression.Args)
 		case "builtin:string_slice":
 			return lowerer.emitStringSlice(expression.Args)
+		case "builtin:substring":
+			return lowerer.emitStringSliceMode(expression.Args, true)
 		case "builtin:string_repeat":
 			return lowerer.emitStringRepeat(expression.Args)
 		case "builtin:crypto_xor", "builtin:crypto_constant_time_equal":

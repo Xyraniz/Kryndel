@@ -377,6 +377,7 @@ var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"string_to_bytes":            {},
 	"string_to_lower":            {},
 	"string_to_upper":            {},
+	"substring":                  {},
 	"trim":                       {},
 	"trunc":                      {},
 	"u16":                        {},
@@ -415,6 +416,7 @@ var generatedDirectELFStmtKinds = map[string]struct{}{
 	"StLet":      {},
 	"StMatch":    {},
 	"StReturn":   {},
+	"StUnsafe":   {},
 	"StWhile":    {},
 }
 var generatedDirectELFPatternKinds = map[string]struct{}{
@@ -494,10 +496,12 @@ var generatedDirectPEStmtKinds = map[string]struct{}{
 	"StConst":    {},
 	"StContinue": {},
 	"StExpr":     {},
+	"StFor":      {},
 	"StIf":       {},
 	"StLet":      {},
 	"StMatch":    {},
 	"StReturn":   {},
+	"StUnsafe":   {},
 	"StWhile":    {},
 }
 var generatedDirectPEPatternKinds = map[string]struct{}{

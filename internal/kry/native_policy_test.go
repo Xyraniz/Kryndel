@@ -430,9 +430,9 @@ func TestLanguageCapabilityNamesCoverDeclaredKinds(t *testing.T) {
 }
 
 func TestNativeBuildPreflightsGeneratedSyntaxCapabilities(t *testing.T) {
-	p, c := testProgram(t, "unsafe { }\n")
+	p, c := testProgram(t, "defer { }\n")
 	_, err := BuildDirectELF(p, c, NativeTarget{OS: "linux", Arch: "amd64"})
-	if err == nil || !strings.Contains(err.Error(), `statement "StUnsafe" is not listed as supported by the elf-direct backend`) {
+	if err == nil || !strings.Contains(err.Error(), `statement "StDefer" is not listed as supported by the elf-direct backend`) {
 		t.Fatalf("direct ELF should reject unsupported statements during capability preflight, got %v", err)
 	}
 }
