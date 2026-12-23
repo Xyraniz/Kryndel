@@ -631,8 +631,8 @@ func (m *directMachine) emitStringLength() error {
 	return m.bind(done)
 }
 
-// emitPEStringEqual compares the byte contents of the Strings in RAX and RCX.
-func (m *directMachine) emitPEStringEqual(negate bool) error {
+// emitStringEqualInline compares the byte contents of the Strings in RAX and RCX.
+func (m *directMachine) emitStringEqualInline(negate bool) error {
 	words, tail, bytes := m.newLabel(), m.newLabel(), m.newLabel()
 	equal, different, done := m.newLabel(), m.newLabel(), m.newLabel()
 	m.code = append(m.code,

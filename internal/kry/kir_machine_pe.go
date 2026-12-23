@@ -696,6 +696,51 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:array_set":
+			if len(expression.Args) != 3 {
+				return fmt.Errorf("direct PE array_set requires an array, index, and value")
+			}
+			array, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || array == nil {
+				return fmt.Errorf("direct PE array_set requires a scalar array")
+			}
+			element, arrayOK := directPEArrayElementType(array.Type)
+			success, failure, resultOK := directPEResultElementTypes(expression.Type)
+			if !arrayOK || !resultOK || success != array.Type || failure != "String" {
+				return fmt.Errorf("direct PE array_set requires a matching Result")
+			}
+			for index, argument := range expression.Args {
+				checked, err := kirPEExpressionAt(arena, argument)
+				want := []string{array.Type, "Int", element}[index]
+				if err != nil || checked == nil || checked.Type != want {
+					return fmt.Errorf("direct PE array_set has mismatched arguments")
+				}
+				if err := validateKIRDirectPEExpr(arena, argument, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
+		case "builtin:array_contains", "builtin:array_index_of":
+			if len(expression.Args) != 2 {
+				return fmt.Errorf("direct PE array search requires an array and a value")
+			}
+			array, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || array == nil {
+				return fmt.Errorf("direct PE array search requires a scalar array")
+			}
+			element, ok := directPEArrayElementType(array.Type)
+			value, err := kirPEExpressionAt(arena, expression.Args[1])
+			if !ok || err != nil || value == nil || value.Type != element ||
+				(expression.CallTarget == "builtin:array_contains" && expression.Type != "Bool") ||
+				(expression.CallTarget == "builtin:array_index_of" && expression.Type != "Option[Int]") {
+				return fmt.Errorf("direct PE array search requires matching scalar types")
+			}
+			for _, argument := range expression.Args {
+				if err := validateKIRDirectPEExpr(arena, argument, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:ok", "builtin:err":
 			success, failure, ok := directPEResultElementTypes(expression.Type)
 			if !ok || len(expression.Args) != 1 {
@@ -1897,6 +1942,46 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:array_set":
+			return lowerer.emitArraySet(expression)
+		case "builtin:array_contains", "builtin:array_index_of":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x50)
+			machine.windowsStackDepth += 8
+			err := lowerer.emitExpr(expression.Args[1])
+			machine.windowsStackDepth -= 8
+			if err != nil {
+				return err
+			}
+			value, err := kirPEExpressionAt(lowerer.arena, expression.Args[1])
+			if err != nil || value == nil {
+				return fmt.Errorf("direct PE array search is missing its value")
+			}
+			if err := machine.emitArraySearch(value.Type); err != nil {
+				return err
+			}
+			if expression.CallTarget == "builtin:array_contains" {
+				return machine.emitSearchContains()
+			}
+			none, done := machine.newLabel(), machine.newLabel()
+			machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+			if err := machine.emitConditionalJump(0x88, none); err != nil {
+				return err
+			}
+			if err := lowerer.emitSome(); err != nil {
+				return err
+			}
+			if err := machine.emitJump(done); err != nil {
+				return err
+			}
+			if err := machine.bind(none); err != nil {
+				return err
+			}
+			machine.emitMoveImmediate(0)
+			return machine.bind(done)
 		case "builtin:ok", "builtin:err", "builtin:is_ok", "builtin:is_err", "builtin:result_error", "builtin:result_unwrap":
 			return lowerer.emitResultBuiltin(expression)
 		case "builtin:some", "builtin:none", "builtin:is_some", "builtin:is_none", "builtin:unwrap_or",
@@ -1949,7 +2034,7 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 					return err
 				}
 				if argument.Type == "String" {
-					if err := machine.emitPEStringEqual(false); err != nil {
+					if err := machine.emitStringEqualInline(false); err != nil {
 						return err
 					}
 					machine.code = append(machine.code, 0x48, 0x85, 0xc0)
@@ -2197,7 +2282,7 @@ func (lowerer *kirPEMachine) emitBinary(expression *kirPEExpression) error {
 		return err
 	}
 	if leftExpression.Type == "String" && (expression.Operator == "==" || expression.Operator == "!=") {
-		return lowerer.machine.emitPEStringEqual(expression.Operator == "!=")
+		return lowerer.machine.emitStringEqualInline(expression.Operator == "!=")
 	}
 	leftType := kirPEType(leftExpression.Type)
 	unsigned := strings.HasPrefix(leftExpression.Type, "UInt")

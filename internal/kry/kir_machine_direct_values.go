@@ -167,6 +167,16 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "Array[Int]" || expression.Type != "Option[Int]" {
 			return unsupported()
 		}
+	case "array_contains", "array_index_of":
+		if len(args) != 2 {
+			return unsupported()
+		}
+		items, ok := container(args[0].Type, "Array", 1)
+		if !ok || !supportedPrint(items[0]) || args[1].Type != items[0] ||
+			(expression.Name == "array_contains" && expression.Type != "Bool") ||
+			(expression.Name == "array_index_of" && expression.Type != "Option[Int]") {
+			return unsupported()
+		}
 	case "array_concat":
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != args[1].Type || expression.Type != args[0].Type {
 			return unsupported()
@@ -832,7 +842,7 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
 		}
-			empty, done := machine.newLabel(), machine.newLabel()
+		empty, done := machine.newLabel(), machine.newLabel()
 		if err := machine.emitIntegerArrayExtremum(expression.Name == "array_max", empty); err != nil {
 			return err
 		}
@@ -843,6 +853,36 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return err
 		}
 		if err := machine.bind(empty); err != nil {
+			return err
+		}
+		machine.emitMoveImmediate(0)
+		return machine.bind(done)
+	case "array_contains", "array_index_of":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x50)
+		if err := builder.emitExpr(args[1]); err != nil {
+			return err
+		}
+		if err := machine.emitArraySearch(args[1].Type); err != nil {
+			return err
+		}
+		if expression.Name == "array_contains" {
+			return machine.emitSearchContains()
+		}
+		none, done := machine.newLabel(), machine.newLabel()
+		machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+		if err := machine.emitConditionalJump(0x88, none); err != nil {
+			return err
+		}
+		if err := machine.emitBoxCall(1); err != nil {
+			return err
+		}
+		if err := machine.emitJump(done); err != nil {
+			return err
+		}
+		if err := machine.bind(none); err != nil {
 			return err
 		}
 		machine.emitMoveImmediate(0)

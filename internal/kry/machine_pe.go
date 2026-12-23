@@ -82,7 +82,12 @@ func directPEResultElementTypes(name string) (string, string, bool) {
 	default:
 		return "", "", false
 	}
-	for _, element := range arguments {
+	for index, element := range arguments {
+		if index == 0 {
+			if _, array := directPEArrayElementType(element); array {
+				continue
+			}
+		}
 		if !(directIntegerNumericType(element) || element == "Bool" || element == "String") {
 			return "", "", false
 		}

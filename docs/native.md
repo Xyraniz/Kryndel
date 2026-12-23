@@ -206,6 +206,14 @@ Direct PE also supports `Result` with integer, Bool, and String payloads.
 the same tagged values as ELF. Unwrapping an error prints its payload to
 standard error and exits with status 1.
 
+Both direct backends support `array_contains` and `array_index_of` for
+matching scalar elements. The index is the first matching position and is
+absent when no element matches. String elements are compared by value.
+
+Direct PE supports `array_set` for scalar arrays. It returns a new array
+on success and a String error for an out-of-range index. The original array
+remains unchanged.
+
 The Linux String allocator and its corpus measurements are documented in
 [Linux direct String and array allocation](linux-string-allocation.md).
 
