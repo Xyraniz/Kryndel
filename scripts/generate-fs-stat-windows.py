@@ -16,7 +16,7 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         obj = Path(temp) / "worker.o"
         binary = Path(temp) / "worker.bin"
-        subprocess.run(["as", "--64", "-o", str(obj), str(source)], check=True)
+        subprocess.run(["as", "--64", "-I", str(source.parent), "-o", str(obj), str(source)], check=True)
         if b"R_X86_64" in subprocess.check_output(["objdump", "-r", str(obj)]):
             raise SystemExit("Worker must have no relocations")
         subprocess.run(["objcopy", "-O", "binary", "-j", ".text", str(obj), str(binary)], check=True)

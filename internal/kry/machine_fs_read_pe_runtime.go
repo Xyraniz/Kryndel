@@ -10,7 +10,7 @@ func (m *directMachine) emitWindowsFSReadRuntime() error {
 	m.code = append(m.code, 0x41, 0x54, 0x48, 0x83, 0xec, 72)
 	for index, imported := range []int{
 		peImportGetProcessHeap, peImportHeapAlloc, peImportHeapFree, peImportMultiByteToWideChar,
-		peImportCreateFileW, peImportGetFullPathNameW, peImportReadFile, peImportHeapReAlloc, peImportCloseHandle,
+		peImportGetFullPathNameW, peImportCreateFileW, peImportReadFile, peImportHeapReAlloc, peImportCloseHandle,
 	} {
 		m.code = append(m.code, 0x48, 0x8b, 0x05)
 		displacement := len(m.code)

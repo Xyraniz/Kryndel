@@ -8,96 +8,19 @@ worker:
     mov rbx, rsp
     and rsp, -16
     sub rsp, 176
-    mov [rsp+96], rdi
     mov [rsp+104], rdx
     mov qword ptr [rsp+64], 0
-    mov qword ptr [rsp+72], 0
     mov qword ptr [rsp+80], 0
     mov qword ptr [rsp+88], -1
     mov qword ptr [rsp+112], 0
     mov qword ptr [rsp+120], 0
     mov qword ptr [rsp+128], -1
-    mov rax, [rdi]
-    mov [rsp+136], rax
-    xor ecx, ecx
-scan:
-    cmp rcx, rax
-    jae scanned
-    cmp byte ptr [rdi+rcx+8], 0
-    je failed
-    inc rcx
-    jmp scan
-scanned:
-    cmp rax, 131068
-    ja failed
+    call path_helper
+    test rdx, rdx
+    jnz pathfailed
+    mov [rsp+80], rax
     call qword ptr [r12+0]
     mov [rsp+64], rax
-    mov rcx, rax
-    xor edx, edx
-    mov r8, [rsp+136]
-    inc r8
-    shl r8, 1
-    cmp r8, 4
-    jae namealloc
-    mov r8d, 4
-namealloc:
-    call qword ptr [r12+8]
-    test rax, rax
-    jz fatal
-    mov [rsp+72], rax
-    cmp qword ptr [rsp+136], 0
-    jne convert
-    mov word ptr [rax], 46
-    mov word ptr [rax+2], 0
-    jmp normalize
-convert:
-    mov ecx, 65001
-    xor edx, edx
-    mov r8, [rsp+96]
-    add r8, 8
-    mov r9d, [rsp+136]
-    mov [rsp+32], rax
-    mov [rsp+40], r9
-    call qword ptr [r12+24]
-    test eax, eax
-    jz failed
-    mov rdx, [rsp+72]
-    mov word ptr [rdx+rax*2], 0
-normalize:
-    mov rcx, [rsp+72]
-    xor edx, edx
-    xor r8d, r8d
-    xor r9d, r9d
-    call qword ptr [r12+40]
-    test eax, eax
-    jz failed
-    mov [rsp+144], rax
-    mov rcx, [rsp+64]
-    xor edx, edx
-    mov r8, rax
-    shl r8, 1
-    call qword ptr [r12+8]
-    test rax, rax
-    jz fatal
-    mov [rsp+80], rax
-    mov rcx, [rsp+72]
-    mov edx, [rsp+144]
-    mov r8, rax
-    xor r9d, r9d
-    call qword ptr [r12+40]
-    test eax, eax
-    jz failed
-    cmp eax, [rsp+144]
-    jae failed
-    mov rdx, [rsp+80]
-    cmp eax, 1
-    jbe openfile
-    cmp word ptr [rdx+rax*2-2], 92
-    jne openfile
-    cmp word ptr [rdx+rax*2-4], 58
-    je openfile
-    mov word ptr [rdx+rax*2-2], 0
-openfile:
     mov rcx, [rsp+80]
     mov edx, 0x80000000
     mov r8d, 7
@@ -105,7 +28,7 @@ openfile:
     mov qword ptr [rsp+32], 3
     mov qword ptr [rsp+40], 0x80
     mov qword ptr [rsp+48], 0
-    call qword ptr [r12+32]
+    call qword ptr [r12+40]
     cmp rax, -1
     je failed
     mov [rsp+88], rax
@@ -221,6 +144,11 @@ failed:
     jmp finish
 fatal:
     mov qword ptr [rsp+128], -3
+    jmp finish
+pathfailed:
+    cmp rdx, -3
+    je fatal
+    jmp failed
 finish:
     cmp qword ptr [rsp+88], -1
     je closepath
@@ -228,17 +156,10 @@ finish:
     call qword ptr [r12+64]
 closepath:
     cmp qword ptr [rsp+80], 0
-    je freename
-    mov rcx, [rsp+64]
-    xor edx, edx
-    mov r8, [rsp+80]
-    call qword ptr [r12+16]
-freename:
-    cmp qword ptr [rsp+72], 0
     je freeoutput
     mov rcx, [rsp+64]
     xor edx, edx
-    mov r8, [rsp+72]
+    mov r8, [rsp+80]
     call qword ptr [r12+16]
 freeoutput:
     cmp qword ptr [rsp+128], 0
@@ -255,3 +176,5 @@ result:
     mov rsp, rbx
     pop rbx
     ret
+
+.include "windows-path-amd64.inc"

@@ -133,6 +133,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.fsRemoveFileUsed || machine.fsMoveFileUsed {
+		if err := machine.emitWindowsFSRemoveMoveRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.fsCreateDirUsed || machine.fsCreateDirAllUsed {
 		if err := machine.emitWindowsFSMkdirRuntime(); err != nil {
 			return nil, err
@@ -901,6 +906,25 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_remove_file", "builtin:fs_move_file":
+			count := 1
+			if expression.CallTarget == "builtin:fs_move_file" {
+				count = 2
+			}
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != count || !ok || success != "Nil" || failure != "String" {
+				return fmt.Errorf("direct PE file removal or move requires paths and returns Result[Nil,String]")
+			}
+			for _, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil || argument.Type != "String" {
+					return fmt.Errorf("direct PE file removal or move requires String paths")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:fs_create_dir", "builtin:fs_create_dir_all":
 			success, failure, ok := directPEResultElementTypes(expression.Type)
 			if len(expression.Args) != 1 || !ok || success != "Nil" || failure != "String" {
@@ -2818,6 +2842,25 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_remove_file", "builtin:fs_move_file":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			if expression.CallTarget == "builtin:fs_remove_file" {
+				machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+				machine.fsRemoveFileUsed = true
+				return machine.emitLabelCall(machine.fsRemoveFileLabel)
+			}
+			machine.code = append(machine.code, 0x50)
+			machine.windowsStackDepth += 8
+			if err := lowerer.emitExpr(expression.Args[1]); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x48, 0x89, 0xc6, 0x5f)
+			machine.windowsStackDepth -= 8
+			machine.fsMoveFileUsed = true
+			return machine.emitLabelCall(machine.fsMoveFileLabel)
 		case "builtin:fs_create_dir", "builtin:fs_create_dir_all":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

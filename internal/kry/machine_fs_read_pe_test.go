@@ -47,6 +47,19 @@ func TestDirectPEFSReadMatchesInterpreter(t *testing.T) {
 			}
 		})
 	}
+	longdir := root + strings.Repeat("\\longsegment", 30)
+	if err := os.MkdirAll(longdir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	longfile := filepath.Join(longdir, "file")
+	if err := os.WriteFile(longfile, []byte("long path"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	longSource := "println(result_unwrap(fs_read_text(" + quote(longfile) + ")))"
+	longOut, longDiag, longNative, longErr, longStatus := runDirectPEBuiltinOutcome(t, longSource, DefaultLimits())
+	if longDiag != nil || longStatus != 0 || longErr != "" || longNative != longOut {
+		t.Fatalf("long path diagnostic=%v interpreter=%q native=%q stderr=%q status=%d", longDiag, longOut, longNative, longErr, longStatus)
+	}
 	missing := quote(filepath.Join(root, "missing"))
 	source := "println(is_err(fs_read_text(" + missing + ")))\n" +
 		"println(is_err(fs_read_bytes(\"bad\\x00path\")))\n"

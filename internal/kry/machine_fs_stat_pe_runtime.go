@@ -9,8 +9,8 @@ func (m *directMachine) emitWindowsFSStatRuntime() error {
 	m.code = append(m.code, 0x41, 0x54, 0x48, 0x83, 0xec, 80)
 	for index, imported := range []int{
 		peImportGetProcessHeap, peImportHeapAlloc, peImportHeapFree, peImportMultiByteToWideChar,
-		peImportGetFileAttributesW, peImportCreateFileW, peImportGetFileInformationByHandle,
-		peImportCloseHandle, peImportGetLastError, peImportGetFullPathNameW,
+		peImportGetFullPathNameW, peImportGetFileAttributesW, peImportCreateFileW, peImportGetFileInformationByHandle,
+		peImportCloseHandle, peImportGetLastError,
 	} {
 		m.code = append(m.code, 0x48, 0x8b, 0x05)
 		displacement := len(m.code)

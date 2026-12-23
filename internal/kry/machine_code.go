@@ -510,6 +510,9 @@ const (
 	peImportReadFile
 	peImportHeapReAlloc
 	peImportCreateDirectoryW
+	peImportDeleteFileW
+	peImportRemoveDirectoryW
+	peImportMoveFileExW
 	peImportCount
 )
 

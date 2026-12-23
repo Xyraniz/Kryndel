@@ -22,7 +22,15 @@ func TestDirectPEFSStatMatchesInterpreter(t *testing.T) {
 	if err := os.Chtimes(file, stamp, stamp); err != nil {
 		t.Fatal(err)
 	}
-	paths := []string{file, root, filepath.Join(root, "missing"), "", "bad\x00path", file + `\.`, file + `\`, root + `\missing\..\` + filepath.Base(file)}
+	longdir := root + strings.Repeat("\\longsegment", 30)
+	if err := os.MkdirAll(longdir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	longfile := filepath.Join(longdir, "file")
+	if err := os.WriteFile(longfile, []byte("long"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{longfile, file, root, filepath.Join(root, "missing"), "", "bad\x00path", file + `\.`, file + `\`, root + `\missing\..\` + filepath.Base(file)}
 	link := filepath.Join(root, "link")
 	dangling := filepath.Join(root, "dangling")
 	if os.Symlink(file, link) == nil {
