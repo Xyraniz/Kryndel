@@ -696,6 +696,45 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:ok", "builtin:err":
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if !ok || len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE Result construction requires a scalar payload")
+			}
+			want := success
+			if expression.CallTarget == "builtin:err" {
+				want = failure
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != want {
+				return fmt.Errorf("direct PE Result construction requires a matching payload")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:is_ok", "builtin:is_err", "builtin:result_error", "builtin:result_unwrap":
+			if len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE Result inspection requires one argument")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil {
+				return fmt.Errorf("direct PE Result inspection requires a Result")
+			}
+			success, failure, ok := directPEResultElementTypes(argument.Type)
+			if !ok {
+				return fmt.Errorf("direct PE Result inspection requires scalar payloads")
+			}
+			switch expression.CallTarget {
+			case "builtin:is_ok", "builtin:is_err":
+				ok = expression.Type == "Bool"
+			case "builtin:result_unwrap":
+				ok = expression.Type == success
+			case "builtin:result_error":
+				element, option := directPEOptionElementType(expression.Type)
+				ok = option && element == failure
+			}
+			if !ok {
+				return fmt.Errorf("direct PE Result inspection has mismatched types")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:some", "builtin:none":
 			element, ok := directPEOptionElementType(expression.Type)
 			want := 1
@@ -1858,6 +1897,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:ok", "builtin:err", "builtin:is_ok", "builtin:is_err", "builtin:result_error", "builtin:result_unwrap":
+			return lowerer.emitResultBuiltin(expression)
 		case "builtin:some", "builtin:none", "builtin:is_some", "builtin:is_none", "builtin:unwrap_or",
 			"builtin:array_get", "builtin:array_min", "builtin:array_max":
 			return lowerer.emitOptionBuiltin(expression)

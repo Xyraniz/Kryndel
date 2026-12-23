@@ -4,6 +4,10 @@ import "fmt"
 
 // Allocate the same {tag, payload} layout used by the direct ELF backend.
 func (lowerer *kirPEMachine) emitSome() error {
+	return lowerer.emitBox(1)
+}
+
+func (lowerer *kirPEMachine) emitBox(tag byte) error {
 	machine := lowerer.machine
 	machine.code = append(machine.code, 0x50)
 	machine.windowsStackDepth += 8
@@ -13,6 +17,9 @@ func (lowerer *kirPEMachine) emitSome() error {
 		return err
 	}
 	machine.code = append(machine.code, 0x59, 0x48, 0x89, 0x48, 0x08) // pop rcx; store payload
+	if tag == 0 {
+		machine.code = append(machine.code, 0x48, 0xc7, 0x00, 0, 0, 0, 0) // success tag
+	}
 	return nil
 }
 

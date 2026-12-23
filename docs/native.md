@@ -201,6 +201,11 @@ Direct PE supports `Option` with integer, Bool, and String payloads through
 `array_get` for scalar arrays and `array_min` and `array_max` for Int arrays.
 Out-of-range lookups and empty extrema return `none`.
 
+Direct PE also supports `Result` with integer, Bool, and String payloads.
+`ok`, `err`, `is_ok`, `is_err`, `result_error`, and `result_unwrap` use
+the same tagged values as ELF. Unwrapping an error prints its payload to
+standard error and exits with status 1.
+
 The Linux String allocator and its corpus measurements are documented in
 [Linux direct String and array allocation](linux-string-allocation.md).
 

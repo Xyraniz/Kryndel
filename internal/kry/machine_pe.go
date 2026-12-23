@@ -48,6 +48,10 @@ func directPETypeName(name string, allowNil bool) bool {
 		return true
 	}
 	_, ok = directPEOptionElementType(name)
+	if ok {
+		return true
+	}
+	_, _, ok = directPEResultElementTypes(name)
 	return ok
 }
 
@@ -66,6 +70,24 @@ func directPEOptionElementType(name string) (string, bool) {
 		return element, true
 	}
 	return "", false
+}
+
+func directPEResultElementTypes(name string) (string, string, bool) {
+	kind, arguments, composite := parseKIRContainerType(name)
+	if !composite || len(arguments) != 2 {
+		return "", "", false
+	}
+	switch kind {
+	case "Result":
+	default:
+		return "", "", false
+	}
+	for _, element := range arguments {
+		if !(directIntegerNumericType(element) || element == "Bool" || element == "String") {
+			return "", "", false
+		}
+	}
+	return arguments[0], arguments[1], true
 }
 
 // Arrays contain one machine word per element, including String pointers.

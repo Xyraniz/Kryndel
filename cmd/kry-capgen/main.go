@@ -118,6 +118,11 @@ func main() {
 		fail(err)
 	}
 	directPETypeNames = append(directPETypeNames, directPEOptionTypes...)
+	directPEResultTypes, err := stringSwitchCases("machine_pe.go", "directPEResultElementTypes", "kind")
+	if err != nil {
+		fail(err)
+	}
+	directPETypeNames = append(directPETypeNames, directPEResultTypes...)
 	directPETypes := []string{"TyFloat", "TyNil"}
 	for _, name := range directPETypeNames {
 		if kind := languageTypeForSourceName(name); kind != "" {
