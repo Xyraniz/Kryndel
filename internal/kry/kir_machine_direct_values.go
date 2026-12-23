@@ -117,7 +117,8 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 			return unsupported()
 		}
 		_, arrayOK := container(args[0].Type, "Array", 1)
-		if (!arrayOK && args[0].Type != "Bytes" && args[0].Type != "String") || expression.Type != "Int" {
+		_, mapOK := container(args[0].Type, "Map", 2)
+		if (!arrayOK && !mapOK && args[0].Type != "Bytes" && args[0].Type != "String") || expression.Type != "Int" {
 			return unsupported()
 		}
 	case "process_args":
@@ -341,6 +342,22 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !arrayOK || args[2].Type != arrayTypes[0] || !resultOK || resultTypes[0] != args[0].Type || resultTypes[1] != "String" {
 			return unsupported()
 		}
+	case "map_keys", "map_values":
+		if !singleArg() {
+			return unsupported()
+		}
+		mapTypes, ok := container(args[0].Type, "Map", 2)
+		arrayTypes, arrayOK := container(expression.Type, "Array", 1)
+		if !ok || !arrayOK {
+			return unsupported()
+		}
+		index := 0
+		if expression.Name == "map_values" {
+			index = 1
+		}
+		if arrayTypes[0] != mapTypes[index] {
+			return unsupported()
+		}
 	case "map_get", "map_contains_key", "map_insert", "map_remove":
 		if len(args) < 2 || args[0] == nil {
 			return unsupported()
@@ -512,6 +529,10 @@ func (builder *kirDirectBuilder) emitMapLiteral(expression *KIRExpr) error {
 	if !ok || len(builder.exprMapKeys(expression)) != len(builder.exprValues(expression)) {
 		return fmt.Errorf("invalid KIR executable: map literal has invalid type or entry counts")
 	}
+	keyKind, ok := directKIRMapKeyKind(mapTypes[0])
+	if !ok {
+		return fmt.Errorf("direct KIR ELF does not lower map keys of type %q", mapTypes[0])
+	}
 	machine := builder.machine
 	machine.emitMoveImmediate(uint64(len(builder.exprMapKeys(expression)) * 2))
 	machine.arrayRuntimeUsed = true
@@ -519,7 +540,8 @@ func (builder *kirDirectBuilder) emitMapLiteral(expression *KIRExpr) error {
 	if err := machine.emitArrayAllocCall(); err != nil {
 		return err
 	}
-	machine.code = append(machine.code, 0x50) // keep map pointer while evaluating entries
+	// Only the initialized prefix participates in duplicate-key lookup.
+	machine.code = append(machine.code, 0x48, 0xc7, 0x00, 0, 0, 0, 0, 0x50)
 	for index, key := range builder.exprMapKeys(expression) {
 		value := builder.exprValues(expression)[index]
 		if key == nil || value == nil || key.Type != mapTypes[0] || value.Type != mapTypes[1] {
@@ -532,12 +554,16 @@ func (builder *kirDirectBuilder) emitMapLiteral(expression *KIRExpr) error {
 		if err := builder.emitExpr(value); err != nil {
 			return err
 		}
-		machine.code = append(machine.code,
-			0x49, 0x89, 0xc0, // r8=value
-			0x58,                   // rax=key
-			0x48, 0x8b, 0x0c, 0x24, // rcx=map
-			0x48, 0xba,
-		)
+		machine.code = append(machine.code, 0x50, 0x48, 0x8b, 0x7c, 0x24, 0x10, 0x48, 0x8b, 0x74, 0x24, 0x08)
+		builder.emitMapKeyKind(keyKind)
+		if err := machine.emitLabelCall(machine.mapFindLabel); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+		if err := machine.emitConditionalJump(0x85, builder.diag(expression, CatRuntime, "duplicate map key")); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x41, 0x58, 0x58, 0x48, 0x8b, 0x0c, 0x24, 0x48, 0xba)
 		var offset [8]byte
 		binary.LittleEndian.PutUint64(offset[:], uint64(8+index*16))
 		machine.code = append(machine.code, offset[:]...)
@@ -547,6 +573,10 @@ func (builder *kirDirectBuilder) emitMapLiteral(expression *KIRExpr) error {
 			0x48, 0x83, 0xc2, 0x08,
 			0x4c, 0x89, 0x02, // map[value]
 		)
+		machine.code = append(machine.code, 0x48, 0xc7, 0x01)
+		var count [4]byte
+		binary.LittleEndian.PutUint32(count[:], uint32((index+1)*2))
+		machine.code = append(machine.code, count[:]...)
 	}
 	machine.code = append(machine.code, 0x58)
 	return nil
@@ -878,6 +908,9 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return machine.emitStringLength()
 		}
 		machine.code = append(machine.code, 0x48, 0x8b, 0x00)
+		if _, isMap := directKIRMapType(args[0].Type); isMap {
+			machine.code = append(machine.code, 0x48, 0xd1, 0xe8)
+		}
 		return nil
 	case "bytes", "bytes_from_u8":
 		if err := builder.emitExpr(args[0]); err != nil {
@@ -1306,6 +1339,15 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		machine.code = append(machine.code, 0x48, 0x89, 0xc2, 0x5e, 0x5f)
 		machine.arrayRuntimeUsed = true
 		return machine.emitLabelCall(machine.arraySetLabel)
+	case "map_keys", "map_values":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x50, 0x48, 0x8b, 0x00, 0x48, 0xd1, 0xe8)
+		if err := machine.emitArrayAllocCall(); err != nil {
+			return err
+		}
+		return machine.emitMapProjection(expression.Name == "map_values")
 	case "map_get", "map_contains_key", "map_insert", "map_remove":
 		return builder.emitMapBuiltin(expression)
 	case "some", "ok", "err":

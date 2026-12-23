@@ -1528,7 +1528,8 @@ func (m *directMachine) emitMapRemoveRuntime() error {
 		0x49, 0x89, 0xc6, // r14=new map
 		0x49, 0x8d, 0x5c, 0x24, 0x08, // rbx=source key pointer
 		0x4d, 0x8d, 0x46, 0x08, // r8=destination key pointer
-		0x48, 0xd1, 0xed, // rbp=(original word count - removed pair) / 2
+		0x49, 0x8b, 0x2c, 0x24, // rbp=original word count
+		0x48, 0xd1, 0xed, // scan every original pair, including the removed one
 	)
 	if err := m.emitJump(copyLoop); err != nil {
 		return err

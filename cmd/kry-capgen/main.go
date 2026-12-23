@@ -75,7 +75,7 @@ func main() {
 	}
 	directPEExprKinds, err := kirLanguageKinds("kir_machine_pe.go", "validateKIRDirectPEExpr", "Kind", map[string]string{
 		"int": "ExInt", "float": "ExFloat", "bool": "ExBool", "string": "ExString", "var": "ExVar",
-		"nil": "ExNil", "unary": "ExUnary", "binary": "ExBinary", "call": "ExCall", "array": "ExArray", "index": "ExIndex",
+		"nil": "ExNil", "unary": "ExUnary", "binary": "ExBinary", "call": "ExCall", "array": "ExArray", "map": "ExMap", "index": "ExIndex",
 	})
 	if err != nil {
 		fail(err)
@@ -123,6 +123,11 @@ func main() {
 		fail(err)
 	}
 	directPETypeNames = append(directPETypeNames, directPEResultTypes...)
+	directPEMapTypes, err := stringSwitchCases("machine_pe.go", "directPEMapTypes", "kind")
+	if err != nil {
+		fail(err)
+	}
+	directPETypeNames = append(directPETypeNames, directPEMapTypes...)
 	directPETypes := []string{"TyFloat", "TyNil"}
 	for _, name := range directPETypeNames {
 		if kind := languageTypeForSourceName(name); kind != "" {

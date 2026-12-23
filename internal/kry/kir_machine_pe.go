@@ -592,6 +592,26 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 	switch expression.Kind {
 	case "int", "bool", "string":
 		return nil
+	case "map":
+		keyType, valueType, ok := directPEMapTypes(expression.Type)
+		if !ok || len(expression.MapKeys) != len(expression.Values) {
+			return fmt.Errorf("direct PE map literal has an unsupported type or entry count")
+		}
+		for index, key := range expression.MapKeys {
+			for _, item := range []struct {
+				ref MIRRef
+				typ string
+			}{{key, keyType}, {expression.Values[index], valueType}} {
+				value, err := kirPEExpressionAt(arena, item.ref)
+				if err != nil || value == nil || value.Type != item.typ {
+					return fmt.Errorf("direct PE map literal requires matching key and value types")
+				}
+				if err := validateKIRDirectPEExpr(arena, item.ref, false, functions); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	case "array":
 		elementType, ok := directPEArrayElementType(expression.Type)
 		if !ok {
@@ -1104,6 +1124,61 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
+		case "builtin:map_get", "builtin:map_contains_key", "builtin:map_insert", "builtin:map_remove":
+			want := 2
+			if expression.CallTarget == "builtin:map_insert" {
+				want = 3
+			}
+			if len(expression.Args) != want {
+				return fmt.Errorf("direct PE map operation has an invalid argument count")
+			}
+			mapExpr, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || mapExpr == nil {
+				return fmt.Errorf("direct PE map operation is missing its map")
+			}
+			key, value, ok := directPEMapTypes(mapExpr.Type)
+			if !ok {
+				return fmt.Errorf("direct PE map operation requires scalar keys and values")
+			}
+			result := mapExpr.Type
+			switch expression.CallTarget {
+			case "builtin:map_get":
+				result = "Option[" + value + "]"
+			case "builtin:map_contains_key":
+				result = "Bool"
+			}
+			if expression.Type != result {
+				return fmt.Errorf("direct PE map operation has an incompatible result")
+			}
+			for index, ref := range expression.Args {
+				arg, err := kirPEExpressionAt(arena, ref)
+				expected := []string{mapExpr.Type, key, value}[index]
+				if err != nil || arg == nil || arg.Type != expected {
+					return fmt.Errorf("direct PE map operation has an incompatible argument")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
+		case "builtin:map_keys", "builtin:map_values":
+			if len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE map projection requires one map")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil {
+				return fmt.Errorf("direct PE map projection is missing its map")
+			}
+			key, value, ok := directPEMapTypes(argument.Type)
+			element, array := directPEArrayElementType(expression.Type)
+			want := key
+			if expression.CallTarget == "builtin:map_values" {
+				want = value
+			}
+			if !ok || !array || element != want {
+				return fmt.Errorf("direct PE map projection has incompatible types")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:bool":
 			if len(expression.Args) != 1 || expression.Type != "Bool" {
 				return fmt.Errorf("direct PE bool requires one argument")
@@ -1208,8 +1283,9 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			}
 			argumentType := arena.Expressions[expression.Args[0].Index].Value.Type
 			_, array := directPEArrayElementType(argumentType)
-			if argumentType != "String" && argumentType != "Bytes" && !array {
-				return fmt.Errorf("direct PE len supports String and scalar arrays only")
+			_, _, isMap := directPEMapTypes(argumentType)
+			if argumentType != "String" && argumentType != "Bytes" && !array && !isMap {
+				return fmt.Errorf("direct PE len supports String, Bytes, scalar arrays and maps")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:array_sum":
@@ -2164,6 +2240,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 		}
 		lowerer.machine.code = append(lowerer.machine.code, 0x58)
 		return nil
+	case "map":
+		return lowerer.emitMapLiteral(expression)
 	case "index":
 		if err := lowerer.emitExpr(expression.Base); err != nil {
 			return err
@@ -2228,6 +2306,20 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitArrayPop(expression.Args[0])
 		case "builtin:array_slice_range":
 			return lowerer.emitArraySliceRange(expression.Args)
+		case "builtin:map_get", "builtin:map_contains_key", "builtin:map_insert", "builtin:map_remove":
+			return lowerer.emitMapBuiltin(expression)
+		case "builtin:map_keys", "builtin:map_values":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x50, 0x48, 0x8b, 0x00, 0x48, 0xd1, 0xe8)
+			machine.windowsStackDepth += 8
+			defer func() { machine.windowsStackDepth -= 8 }()
+			if err := lowerer.emitArrayAllocFromLength(); err != nil {
+				return err
+			}
+			return machine.emitMapProjection(expression.CallTarget == "builtin:map_values")
 		case "builtin:replace":
 			return lowerer.emitStringReplace(expression.Args)
 		case "builtin:split":
@@ -2471,6 +2563,10 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			argument, err := kirPEExpressionAt(lowerer.arena, expression.Args[0])
 			if err != nil {
 				return err
+			}
+			if _, _, isMap := directPEMapTypes(argument.Type); isMap {
+				lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x8b, 0x00, 0x48, 0xd1, 0xe8)
+				return nil
 			}
 			if _, array := directPEArrayElementType(argument.Type); array || argument.Type == "Bytes" {
 				lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x8b, 0x00)

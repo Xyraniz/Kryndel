@@ -51,8 +51,29 @@ func directPETypeName(name string, allowNil bool) bool {
 	if ok {
 		return true
 	}
+	if _, _, ok := directPEMapTypes(name); ok {
+		return true
+	}
 	_, _, ok = directPEResultElementTypes(name)
 	return ok
+}
+
+func directPEMapTypes(name string) (string, string, bool) {
+	kind, arguments, composite := parseKIRContainerType(name)
+	if !composite || len(arguments) != 2 {
+		return "", "", false
+	}
+	switch kind {
+	case "Map":
+	default:
+		return "", "", false
+	}
+	for _, argument := range arguments {
+		if !directIntegerNumericType(argument) && argument != "Bool" && argument != "String" {
+			return "", "", false
+		}
+	}
+	return arguments[0], arguments[1], true
 }
 
 func directPEOptionElementType(name string) (string, bool) {
