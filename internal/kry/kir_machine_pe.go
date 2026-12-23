@@ -133,6 +133,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.fsCreateDirUsed || machine.fsCreateDirAllUsed {
+		if err := machine.emitWindowsFSMkdirRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.fsReadTextUsed {
 		if err := machine.emitWindowsFSReadRuntime(); err != nil {
 			return nil, err
@@ -896,6 +901,16 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_create_dir", "builtin:fs_create_dir_all":
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 1 || !ok || success != "Nil" || failure != "String" {
+				return fmt.Errorf("direct PE directory creation requires a path and returns Result[Nil,String]")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "String" {
+				return fmt.Errorf("direct PE directory creation requires String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:fs_read_text", "builtin:fs_read_bytes":
 			valueType := "String"
 			if expression.CallTarget == "builtin:fs_read_bytes" {
@@ -2803,6 +2818,18 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_create_dir", "builtin:fs_create_dir_all":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+			if expression.CallTarget == "builtin:fs_create_dir_all" {
+				machine.fsCreateDirAllUsed = true
+				return machine.emitLabelCall(machine.fsCreateDirAllLabel)
+			}
+			machine.fsCreateDirUsed = true
+			return machine.emitLabelCall(machine.fsCreateDirLabel)
 		case "builtin:fs_read_text", "builtin:fs_read_bytes":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

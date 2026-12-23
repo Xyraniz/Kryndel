@@ -367,6 +367,8 @@ var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"err":                        {},
 	"float":                      {},
 	"floor":                      {},
+	"fs_create_dir":              {},
+	"fs_create_dir_all":          {},
 	"fs_exists":                  {},
 	"fs_file_modified_time":      {},
 	"fs_file_size":               {},

@@ -509,6 +509,7 @@ const (
 	peImportGetCommandLineW
 	peImportReadFile
 	peImportHeapReAlloc
+	peImportCreateDirectoryW
 	peImportCount
 )
 
