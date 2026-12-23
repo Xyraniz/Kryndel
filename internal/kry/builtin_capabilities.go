@@ -50,6 +50,15 @@ func BuiltinCapabilityMatrix() []BuiltinCapability {
 	return rows
 }
 
+func directBuiltinHasLimitedTypes(name string) bool {
+	switch name {
+	case "len", "print", "println", "str", "abs", "min", "max", "sign", "clamp":
+		return true
+	default:
+		return false
+	}
+}
+
 func nativeBuiltinBackendStatus(name, format string, target NativeTarget) string {
 	switch format {
 	case "elf", "exe", "pe", "macho", "c":
@@ -67,7 +76,7 @@ func nativeBuiltinBackendStatus(name, format string, target NativeTarget) string
 			return "unsupported"
 		}
 		if _, ok := generatedDirectELFBuiltinCases[name]; ok {
-			if name == "len" || name == "print" || name == "println" || name == "str" {
+			if directBuiltinHasLimitedTypes(name) {
 				return "partial"
 			}
 			return "supported"
@@ -77,7 +86,7 @@ func nativeBuiltinBackendStatus(name, format string, target NativeTarget) string
 			return "unsupported"
 		}
 		if _, ok := generatedDirectPEBuiltinCases[name]; ok {
-			if name == "len" || name == "print" || name == "println" || name == "str" {
+			if directBuiltinHasLimitedTypes(name) {
 				return "partial"
 			}
 			return "supported"

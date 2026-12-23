@@ -1125,6 +1125,24 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
+		case "builtin:sign", "builtin:clamp":
+			want := 1
+			if expression.CallTarget == "builtin:clamp" {
+				want = 3
+			}
+			if len(expression.Args) != want || expression.Type != "Int" {
+				return fmt.Errorf("direct PE sign/clamp requires Int operands")
+			}
+			for _, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil || argument.Type != "Int" {
+					return fmt.Errorf("direct PE sign/clamp requires Int operands")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:abs", "builtin:min", "builtin:max":
 			want := 2
 			if expression.CallTarget == "builtin:abs" {
@@ -2353,6 +2371,14 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				return err
 			}
 			return machine.emitStringPredicate(strings.TrimPrefix(expression.CallTarget, "builtin:"))
+		case "builtin:sign":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			lowerer.machine.emitIntegerSign()
+			return nil
+		case "builtin:clamp":
+			return lowerer.emitIntegerClampCall(expression.Args)
 		case "builtin:abs", "builtin:min", "builtin:max":
 			want := 2
 			if expression.CallTarget == "builtin:abs" {

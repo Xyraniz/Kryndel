@@ -66,6 +66,19 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || !integer(args[0].Type) || expression.Type != expectedType {
 			return unsupported()
 		}
+	case "sign", "clamp":
+		want := 1
+		if expression.Name == "clamp" {
+			want = 3
+		}
+		if len(args) != want || expression.Type != "Int" {
+			return unsupported()
+		}
+		for _, argument := range args {
+			if argument.Type != "Int" {
+				return unsupported()
+			}
+		}
 	case "abs", "min", "max":
 		want := 2
 		if expression.Name == "abs" {
@@ -755,6 +768,14 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitIntCast(expression)
 	case "u8", "u16", "u32", "u64":
 		return builder.emitUnsignedCast(expression)
+	case "sign":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.emitIntegerSign()
+		return nil
+	case "clamp":
+		return builder.emitIntegerClampCall(expression, args)
 	case "abs", "min", "max":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

@@ -335,7 +335,7 @@ func validateDirectKIRValueArena(view *kirExecArenaView, metadata KIRMetadata, s
 				}
 				switch expression.Name {
 				case "print", "println", "len", "abs", "min", "max", "array_push", "array_contains", "array_index_of", "array_sort", "array_sum", "array_min", "array_max", "array_concat", "array_get", "array_indices", "array_set", "array_slice", "array_take", "array_drop", "array_reverse", "map_get", "map_contains_key", "map_insert", "map_remove", "process_args", "some", "none", "ok", "err", "is_some", "is_none", "is_ok", "is_err", "unwrap_or", "result_unwrap", "result_error", "assert", "assert_eq", "u8", "u16", "u32", "u64", "int", "str", "string_chars", "substring", "contains", "starts_with", "ends_with", "bytes", "bytes_from_u8", "u8_array", "string_to_bytes", "bytes_to_string", "hex_encode", "hex_decode", "base64_encode", "base64_decode", "base64url_encode", "base64url_decode", "fs_read_text", "fs_write_bytes":
-				case "array_join", "crypto_xor", "crypto_constant_time_equal", "string_repeat", "string_slice", "string_index_of", "byte_at", "codepoints", "string_lines", "trim", "array_slice_range", "array_pop":
+				case "array_join", "crypto_xor", "crypto_constant_time_equal", "string_repeat", "string_slice", "string_index_of", "byte_at", "codepoints", "string_lines", "trim", "sign", "clamp", "array_slice_range", "array_pop":
 				default:
 					return fmt.Errorf("%w: direct KIR ELF does not lower builtin %q", errKIRSubsetUnsupported, expression.Name)
 				}
