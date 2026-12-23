@@ -735,6 +735,15 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
+		case "builtin:trim":
+			if len(expression.Args) != 1 || expression.Type != "String" {
+				return fmt.Errorf("direct PE trim requires String and returns String")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "String" {
+				return fmt.Errorf("direct PE trim requires String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:string_lines":
 			if len(expression.Args) != 1 || expression.Type != "Array[String]" {
 				return fmt.Errorf("direct PE string_lines requires String and returns Array[String]")
@@ -2160,6 +2169,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitArrayPop(expression.Args[0])
 		case "builtin:array_slice_range":
 			return lowerer.emitArraySliceRange(expression.Args)
+		case "builtin:trim":
+			return lowerer.emitStringTrim(expression.Args[0])
 		case "builtin:string_lines":
 			return lowerer.emitStringLines(expression.Args[0])
 		case "builtin:codepoints":
