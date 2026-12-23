@@ -187,6 +187,10 @@ unsigned integer operands. They evaluate arguments from left to right.
 cannot be represented. Float operands remain unsupported by these direct
 backends.
 
+Both direct backends implement `contains`, `starts_with`, and `ends_with`
+for String operands using the same byte comparisons. Empty search strings
+match, and arguments are evaluated from left to right.
+
 The Linux String allocator and its corpus measurements are documented in
 [Linux direct String and array allocation](linux-string-allocation.md).
 

@@ -696,6 +696,20 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:contains", "builtin:starts_with", "builtin:ends_with":
+			if len(expression.Args) != 2 || expression.Type != "Bool" {
+				return fmt.Errorf("direct PE string predicates require two Strings and return Bool")
+			}
+			for _, argument := range expression.Args {
+				checked, err := kirPEExpressionAt(arena, argument)
+				if err != nil || checked == nil || checked.Type != "String" {
+					return fmt.Errorf("direct PE string predicates require two Strings")
+				}
+				if err := validateKIRDirectPEExpr(arena, argument, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:abs", "builtin:min", "builtin:max":
 			want := 2
 			if expression.CallTarget == "builtin:abs" {
@@ -1735,6 +1749,22 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:contains", "builtin:starts_with", "builtin:ends_with":
+			if len(expression.Args) != 2 {
+				return fmt.Errorf("direct PE string predicate expects two arguments")
+			}
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x50)
+			machine.windowsStackDepth += 8
+			err := lowerer.emitExpr(expression.Args[1])
+			machine.windowsStackDepth -= 8
+			if err != nil {
+				return err
+			}
+			return machine.emitStringPredicate(strings.TrimPrefix(expression.CallTarget, "builtin:"))
 		case "builtin:abs", "builtin:min", "builtin:max":
 			want := 2
 			if expression.CallTarget == "builtin:abs" {
@@ -1761,7 +1791,7 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			if err != nil {
 				return err
 			}
-			return machine.emitIntegerMinMax(expression.Name, expression.Type)
+			return machine.emitIntegerMinMax(strings.TrimPrefix(expression.CallTarget, "builtin:"), expression.Type)
 		case "builtin:len":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE len expects one argument")
