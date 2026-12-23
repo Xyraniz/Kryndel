@@ -52,11 +52,20 @@ func kirExecKey(binding *KIRBinding) kirExecBindingKey {
 }
 
 func newKIRExecScope(parent *kirExecScope) *kirExecScope {
-	scope := &kirExecScope{parent: parent, names: map[string]string{}, values: map[kirExecBindingKey]*kirExecBinding{}, allowProcessArgs: parent != nil && parent.allowProcessArgs}
+	scope := &kirExecScope{parent: parent, allowProcessArgs: parent != nil && parent.allowProcessArgs}
 	if parent != nil {
 		scope.workerBase = parent.workerBase
 	}
 	return scope
+}
+
+// Most loop bodies have no declarations. Allocate binding tables only when
+// the scope actually receives a binding or a closure capture.
+func (scope *kirExecScope) ensureBindings() {
+	if scope.names == nil {
+		scope.names = make(map[string]string)
+		scope.values = make(map[kirExecBindingKey]*kirExecBinding)
+	}
 }
 
 func (scope *kirExecScope) find(binding *KIRBinding) (*kirExecBinding, bool) {
@@ -115,6 +124,7 @@ func (scope *kirExecScope) define(binding *KIRBinding, value Value) error {
 	if _, exists := scope.values[key]; exists {
 		return fmt.Errorf("binding '%s' has a duplicate identity", binding.Name)
 	}
+	scope.ensureBindings()
 	scope.names[binding.Name] = identity
 	scope.values[key] = &kirExecBinding{meta: binding, value: cloneValue(value)}
 	return nil
@@ -753,6 +763,10 @@ func (executor *kirExecutor) invokeKIR(call *KIRExpr, function *KIRFunction, env
 func (executor *kirExecutor) kirCallTypeArguments(call *KIRExpr, function *KIRFunction, receiver *Value) (map[string]string, bool) {
 	if call == nil {
 		return nil, false
+	}
+	// Ordinary functions need no type substitution frame or map.
+	if function != nil && function.Receiver == "" && len(function.TypeParams) == 0 && len(call.GenericArguments) == 0 && receiver == nil {
+		return nil, true
 	}
 	arguments := make([]string, len(call.GenericArguments))
 	for i, argument := range call.GenericArguments {
@@ -3241,6 +3255,7 @@ func (executor *kirExecutor) makeKIRClosure(function *KIRFunction, scope *kirExe
 		if environment.local(capture.Binding.Name) {
 			return nilVal(), executor.fail(CatArtifact, source, line, column, "KIR lambda has duplicate capture '%s'", capture.Binding.Name)
 		}
+		environment.ensureBindings()
 		environment.names[capture.Binding.Name] = identity
 		environment.values[kirExecKey(capture.Binding)] = cell
 	}

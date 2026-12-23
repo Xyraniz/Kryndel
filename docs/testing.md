@@ -14,6 +14,17 @@ make check-docs
 
 ## Benchmarking and profiling
 
+The production KIR loop benchmark runs `benchmarks/native/scalar_loop.kry`
+with a checked, compiled program and verifies its output before timing.
+It includes interpreter setup and reports allocations. Run it with
+
+```bash
+go test ./internal/kry -run '^$' -bench '^BenchmarkKIRLoopExecution$' -benchmem -count=5
+```
+
+Compare results on the same machine and Go version. This measures one loop
+workload and does not establish performance for all programs.
+
 `make benchmark` reports time and allocation counts. The phase benchmark uses
 `examples/native_features.kry` and separates lexing, parsing, checking, and
 interpreter execution. Run it directly when comparing those stages:

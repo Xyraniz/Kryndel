@@ -1,11 +1,50 @@
 package kry
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"runtime"
 	"testing"
 )
+
+// BenchmarkKIRLoopExecution measures the production interpreter on the same
+// scalar-loop source used by the native backend corpus.
+func BenchmarkKIRLoopExecution(b *testing.B) {
+	sourcePath := "../../benchmarks/native/scalar_loop.kry"
+	text, err := os.ReadFile(sourcePath)
+	if err != nil {
+		b.Fatal(err)
+	}
+	limits := DefaultLimits()
+	limits.MaxInstructions = 100_000_000
+	limits.MaxWallTimeMS = 0
+	program, diagnostic := Parse(&Source{Name: sourcePath, Text: string(text)}, limits)
+	if diagnostic != nil {
+		b.Fatal(diagnostic)
+	}
+	checker, diagnostic := Check(program, limits)
+	if diagnostic != nil {
+		b.Fatal(diagnostic)
+	}
+	mir, err := CompileMIR(program, checker, NativeTarget{OS: runtime.GOOS, Arch: runtime.GOARCH})
+	if err != nil {
+		b.Fatal(err)
+	}
+	var output bytes.Buffer
+	result, err := executeKIRArenaWithOptions(mir.arena, limits, mir.sources, kirExecOptions{output: &output, allowArgs: true})
+	if err != nil || result.Diagnostic != nil || output.String() != "59999900000\n" {
+		b.Fatalf("loop output=%q diagnostic=%v error=%v", output.String(), result.Diagnostic, err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		result, err := executeKIRArenaWithOptions(mir.arena, limits, mir.sources, kirExecOptions{output: io.Discard, allowArgs: true})
+		if err != nil || result.Diagnostic != nil {
+			b.Fatalf("loop diagnostic=%v error=%v", result.Diagnostic, err)
+		}
+	}
+}
 
 type phaseBenchmarkCorpus struct {
 	source  *Source

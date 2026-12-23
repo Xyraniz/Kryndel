@@ -10,13 +10,15 @@ import (
 // recursive edge explicitly through KIRArena. Its node adapters never attach
 // expression or statement child pointers.
 type kirExecArenaView struct {
-	arena       *KIRArena
-	expressions []*KIRExpr
-	statements  []*KIRStmt
-	functions   []*KIRFunction
-	parameters  []*KIRParam
-	patterns    []*KIRPattern
-	arms        []*KIRArm
+	arena          *KIRArena
+	expressions    []*KIRExpr
+	statements     []*KIRStmt
+	expressionRefs []*KIRExpr
+	statementRefs  []*KIRStmt
+	functions      []*KIRFunction
+	parameters     []*KIRParam
+	patterns       []*KIRPattern
+	arms           []*KIRArm
 }
 
 type kirExprEdge uint8
@@ -96,6 +98,16 @@ func newKIRExecArenaView(arena *KIRArena) (*kirExecArenaView, error) {
 	for index := range arena.Arms {
 		view.arm(MIRIndex(index))
 	}
+	// Resolve reference tables once. Execution only reads these slices, so
+	// repeated calls and loop bodies can reuse them across worker goroutines.
+	view.expressionRefs = make([]*KIRExpr, len(arena.ExpressionRefs))
+	for index, ref := range arena.ExpressionRefs {
+		view.expressionRefs[index] = view.expression(MIRRef{Index: ref, Present: true})
+	}
+	view.statementRefs = make([]*KIRStmt, len(arena.StatementRefs))
+	for index, ref := range arena.StatementRefs {
+		view.statementRefs[index] = view.statement(MIRRef{Index: ref, Present: true})
+	}
 	return view, nil
 }
 
@@ -157,15 +169,10 @@ func (view *kirExecArenaView) expressionEdge(expression *KIRExpr, edge kirExprEd
 }
 
 func (view *kirExecArenaView) expressionList(list MIRNodeRefList) []*KIRExpr {
-	indices, err := view.arena.indexList(view.arena.ExpressionRefs, list)
-	if err != nil {
+	if uint64(list.Start)+uint64(list.Count) > uint64(len(view.expressionRefs)) {
 		return nil
 	}
-	values := make([]*KIRExpr, len(indices))
-	for index, ref := range indices {
-		values[index] = view.expression(MIRRef{Index: ref, Present: true})
-	}
-	return values
+	return view.expressionRefs[list.Start : uint64(list.Start)+uint64(list.Count)]
 }
 
 func (view *kirExecArenaView) expressionEdges(expression *KIRExpr, edges kirExprList) []*KIRExpr {
@@ -240,15 +247,10 @@ func (view *kirExecArenaView) statementEdge(statement *KIRStmt, edge kirStmtEdge
 }
 
 func (view *kirExecArenaView) statementList(list MIRNodeRefList) []*KIRStmt {
-	indices, err := view.arena.indexList(view.arena.StatementRefs, list)
-	if err != nil {
+	if uint64(list.Start)+uint64(list.Count) > uint64(len(view.statementRefs)) {
 		return nil
 	}
-	values := make([]*KIRStmt, len(indices))
-	for index, ref := range indices {
-		values[index] = view.statement(MIRRef{Index: ref, Present: true})
-	}
-	return values
+	return view.statementRefs[list.Start : uint64(list.Start)+uint64(list.Count)]
 }
 
 func (view *kirExecArenaView) statementEdges(statement *KIRStmt, edges kirStmtList) []*KIRStmt {
