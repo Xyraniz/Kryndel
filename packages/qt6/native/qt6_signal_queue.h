@@ -1,8 +1,11 @@
 #pragma once
 
 #include <QtCore/QMetaMethod>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QEventLoop>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
+#include <QtCore/QTimer>
 #include <QtCore/QVariant>
 #include <algorithm>
 #include <atomic>
@@ -40,6 +43,34 @@ public:
                 ? QPointer<QObject>(value.value<QObject *>()) : QPointer<QObject>());
         }
         events.push_back(std::move(event));
+        if (waiter && !wakePosted) {
+            wakePosted = true;
+            QMetaObject::invokeMethod(waiter, &QEventLoop::quit, Qt::QueuedConnection);
+        }
+    }
+
+    // Called on the application thread. The mutex also protects the waiter's
+    // lifetime while a signal is being captured on another thread.
+    void wait(int milliseconds) {
+        // Keep the UI responsive even when the signal queue stays nonempty.
+        QCoreApplication::processEvents(QEventLoop::AllEvents);
+        QEventLoop loop;
+        QTimer timer;
+        timer.setSingleShot(true);
+        QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (!events.empty()) return;
+            waiter = &loop;
+            wakePosted = false;
+        }
+        timer.start(milliseconds);
+        loop.exec();
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            waiter = nullptr;
+            wakePosted = false;
+        }
     }
 
     std::vector<SignalEvent> take(int maximum) {
@@ -73,6 +104,8 @@ public:
 private:
     std::mutex mutex;
     std::deque<SignalEvent> events;
+    QEventLoop *waiter = nullptr;
+    bool wakePosted = false;
 };
 
 struct CaptureState {

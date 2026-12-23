@@ -74,6 +74,19 @@ Each event contains `object_id`, the normalized `signal`, and a JSON array of
 in capture order across subscriptions. Concurrent emissions are ordered when
 they enter the shared queue. See [`../../examples/qt6_events.kry`](../../examples/qt6_events.kry).
 
+Use `wait_events(runtime, wait_ms, maximum)` to return as soon as a captured
+signal is available, or when the timeout expires. An already queued signal
+returns immediately. The timeout is limited to 0–30000 ms and the batch size
+to 1–1000. A zero timeout processes pending Qt events without waiting.
+`wait_dispatch_events` accepts the same arguments and handler as
+`dispatch_events`. The handler runs after the native wait returns, so it can
+call the Qt API and enqueue further signals. Repeat the call to keep processing
+events. This uses a nested Qt event loop for each wait. It does not replace
+`QApplication::exec()`, and native application `quit()` is not a stop signal
+for this cooperative loop. Subscribe to a signal and stop calling the wait
+when the handler receives it. See
+[`../../tests/qt6/wait_dispatch_smoke.kry`](../../tests/qt6/wait_dispatch_smoke.kry).
+
 `disconnect(runtime, object, signature)` removes all polling subscriptions for
 that object and signal, including duplicate subscriptions. It discards their
 pending events and returns `false` when the signal has no subscription. Other

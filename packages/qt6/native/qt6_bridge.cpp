@@ -1745,7 +1745,7 @@ QJsonObject handleRequest(const QJsonObject &request) {
                                    {QStringLiteral("class"), QString::fromLatin1(created->metaObject()->className())}});
     }
 
-    if (operation == QStringLiteral("events")) {
+    if (operation == QStringLiteral("events") || operation == QStringLiteral("wait_events")) {
         const QJsonValue waitValue = request.value(QStringLiteral("wait_ms"));
         const QJsonValue maximumValue = request.value(QStringLiteral("max"));
         if ((!waitValue.isUndefined() && !waitValue.isDouble()) ||
@@ -1767,7 +1767,9 @@ QJsonObject handleRequest(const QJsonObject &request) {
         if (maximum < 1 || maximum > kMaxEventsPerPoll) {
             return failure(QStringLiteral("max must be in 1..1000"));
         }
-        if (waitMilliseconds > 0) {
+        if (waitMilliseconds > 0 && operation == QStringLiteral("wait_events")) {
+            signalQueue.wait(waitMilliseconds);
+        } else if (waitMilliseconds > 0) {
             QEventLoop loop;
             QTimer::singleShot(waitMilliseconds, &loop, &QEventLoop::quit);
             loop.exec();

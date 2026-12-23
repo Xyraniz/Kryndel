@@ -1,7 +1,9 @@
 #include "../qt6_signal_queue.h"
 #include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QTimer>
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <thread>
 
@@ -33,6 +35,28 @@ int main(int argc, char **argv) {
                  firstBatch[1].objectId == 1 && secondBatch[0].objectId == 3 &&
                  secondBatch[0].arguments.isEmpty() && secondBatch[1].objectId == 2 &&
                  secondBatch[1].arguments[0].toString() == "four", "emission order")) return 1;
+    QElapsedTimer elapsed;
+    first.setObjectName("already queued");
+    bool processed = false;
+    QMetaObject::invokeMethod(&app, [&] { processed = true; }, Qt::QueuedConnection);
+    elapsed.start();
+    queue.wait(3000);
+    if (!require(elapsed.elapsed() < 1500 && processed && queue.take(1).size() == 1,
+                 "queued event did not wake immediately or process Qt events")) return 1;
+    std::thread waking([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        QMetaObject::invokeMethod(&first, "objectNameChanged", Qt::DirectConnection, Q_ARG(QString, "wake"));
+    });
+    elapsed.restart();
+    queue.wait(3000);
+    const auto wakeTime = elapsed.elapsed();
+    waking.join();
+    auto wakeEvent = queue.take(1);
+    if (!require(wakeTime < 1500 && wakeEvent.size() == 1 &&
+                 wakeEvent[0].arguments[0].toString() == "wake", "cross-thread signal did not wake wait")) return 1;
+    elapsed.restart();
+    queue.wait(30);
+    if (!require(elapsed.elapsed() >= 10 && queue.take(1).empty(), "empty wait did not time out")) return 1;
     std::thread worker([&] {
         QMetaObject::invokeMethod(&first, "objectNameChanged", Qt::DirectConnection, Q_ARG(QString, "worker"));
     });

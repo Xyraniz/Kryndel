@@ -304,8 +304,22 @@ pub fn events(runtime: Qt6, wait_ms: Int, maximum: Int) -> Result[Json, String] 
     return request_json(runtime, request, 1048576)
 }
 
+pub fn wait_events(runtime: Qt6, wait_ms: Int, maximum: Int) -> Result[Json, String] {
+    let request: String = "{\"op\":\"wait_events\",\"wait_ms\":" + str(wait_ms) + ",\"max\":" + str(maximum) + "}"
+    return request_json(runtime, request, 1048576)
+}
+
 pub fn dispatch_events(runtime: Qt6, wait_ms: Int, maximum: Int, handler: fn(QtSignalEvent) -> Nil) -> Result[Int, String] {
     let received: Json = events(runtime, wait_ms, maximum)?
+    return dispatch_batch(received, handler)
+}
+
+pub fn wait_dispatch_events(runtime: Qt6, wait_ms: Int, maximum: Int, handler: fn(QtSignalEvent) -> Nil) -> Result[Int, String] {
+    let received: Json = wait_events(runtime, wait_ms, maximum)?
+    return dispatch_batch(received, handler)
+}
+
+fn dispatch_batch(received: Json, handler: fn(QtSignalEvent) -> Nil) -> Result[Int, String] {
     let count: Int = json_array_len(received)?
     let mut index: Int = 0
     while index < count {

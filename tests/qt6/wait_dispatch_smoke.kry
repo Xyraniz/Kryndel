@@ -1,0 +1,40 @@
+import "packages/qt6"
+
+fn main() -> Result[Nil, String] {
+    let args: Array[String] = process_args()
+    if len(args) != 1 { return err("pass the Qt adapter library path") }
+    let runtime: Qt6 = open(args[0])?
+    start(runtime)?
+    let timer: QtObject = new_default(runtime, "QTimer", 0)?
+    let label: QtObject = new_default(runtime, "QLabel", 0)?
+    set(runtime, timer, "singleShot", "true")?
+    connect(runtime, timer, "timeout()")?
+    let handler: fn(QtSignalEvent) -> Nil = fn(event: QtSignalEvent) -> Nil {
+        assert_eq(event.object_id, object_id(timer))
+        assert_eq(event.signal, "timeout()")
+        result_unwrap(set(runtime, label, "text", "\"handled\""))
+        return nil
+    }
+    call(runtime, timer, "start(int)", "[15]")?
+    if wait_dispatch_events(runtime, 3000, 1, handler)? != 1 { return err("timer did not wake dispatch") }
+    if json_string(get(runtime, label, "text")?)? != "handled" { return err("handler could not call Qt") }
+    call(runtime, timer, "start(int)", "[0]")?
+    if json_array_len(events(runtime, 20, 1)?)? != 1 { return err("timer did not enqueue") }
+    call(runtime, timer, "start(int)", "[0]")?
+    if json_array_len(wait_events(runtime, 3000, 1)?)? != 1 { return err("second timer did not wake") }
+    if wait_dispatch_events(runtime, 20, 1, handler)? != 0 { return err("empty wait returned an event") }
+    match wait_events(runtime, -1, 1) {
+        ok(_) => { return err("negative wait was accepted") }
+        err(_) => {}
+    }
+    match wait_events(runtime, 1, 0) {
+        ok(_) => { return err("invalid event limit was accepted") }
+        err(_) => {}
+    }
+    delete(runtime, timer)?
+    delete(runtime, label)?
+    shutdown(runtime)?
+    close(runtime)
+    println("Qt signal wake and dispatch passed")
+    return ok(nil)
+}
