@@ -1292,8 +1292,12 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE bool is missing its argument")
 			}
 			_, array := directPEArrayElementType(argument.Type)
-			if !directIntegerNumericType(argument.Type) && argument.Type != "Bool" && argument.Type != "String" && argument.Type != "Bytes" && !array {
-				return fmt.Errorf("direct PE bool requires an integer, Bool, String, Bytes, or Array")
+			_, option := directPEOptionElementType(argument.Type)
+			_, _, result := directPEResultElementTypes(argument.Type)
+			_, _, mapping := directPEMapTypes(argument.Type)
+			_, set := directPESetElementType(argument.Type)
+			if !directIntegerNumericType(argument.Type) && argument.Type != "Bool" && argument.Type != "String" && argument.Type != "Bytes" && !array && !option && !result && !mapping && !set {
+				return fmt.Errorf("direct PE bool does not support %s", argument.Type)
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:int":

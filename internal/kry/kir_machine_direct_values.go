@@ -66,7 +66,11 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 			return unsupported()
 		}
 		_, array := container(args[0].Type, "Array", 1)
-		if !integer(args[0].Type) && args[0].Type != "Bool" && args[0].Type != "String" && args[0].Type != "Bytes" && !array {
+		_, option := container(args[0].Type, "Option", 1)
+		_, result := container(args[0].Type, "Result", 2)
+		_, mapping := container(args[0].Type, "Map", 2)
+		_, set := container(args[0].Type, "Set", 1)
+		if !integer(args[0].Type) && args[0].Type != "Bool" && args[0].Type != "String" && args[0].Type != "Bytes" && !array && !option && !result && !mapping && !set {
 			return unsupported()
 		}
 	case "u8", "u16", "u32", "u64":
