@@ -158,12 +158,16 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !ok || resultTypes[0] != "String" || resultTypes[1] != "String" {
 			return unsupported()
 		}
-	case "fs_read_text":
+	case "fs_read_text", "fs_read_bytes":
 		if !singleArg() || args[0].Type != "String" {
 			return unsupported()
 		}
 		resultTypes, ok := container(expression.Type, "Result", 2)
-		if !ok || resultTypes[0] != "String" || resultTypes[1] != "String" {
+		valueType := "String"
+		if expression.Name == "fs_read_bytes" {
+			valueType = "Bytes"
+		}
+		if !ok || resultTypes[0] != valueType || resultTypes[1] != "String" {
 			return unsupported()
 		}
 	case "bytes", "bytes_from_u8":
@@ -1098,11 +1102,16 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitArrayPop(args[0])
 	case "crypto_xor", "crypto_constant_time_equal":
 		return builder.emitByteCrypto(args, expression.Name == "crypto_xor")
-	case "fs_read_text":
+	case "fs_read_text", "fs_read_bytes":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
 		}
 		machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+		if expression.Name == "fs_read_bytes" {
+			machine.code = append(machine.code, 0xbe, 0x01, 0x00, 0x00, 0x00)
+		} else {
+			machine.code = append(machine.code, 0x31, 0xf6)
+		}
 		machine.hostRuntimeUsed = true
 		machine.fsReadTextUsed = true
 		machine.boxRuntimeUsed = true

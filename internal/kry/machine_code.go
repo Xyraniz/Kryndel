@@ -55,6 +55,7 @@ type directMachine struct {
 	bytesFromArrayLabel int
 	processArgsLabel    int
 	fsReadTextLabel     int
+	fsReadLimit         int64
 	fsWriteBytesLabel   int
 	bytesFromArrayUsed  bool
 	u8ArrayUsed         bool
@@ -2426,10 +2427,11 @@ func (m *directMachine) emitFSReadTextRuntime() error {
 	if err := m.bind(m.fsReadTextLabel); err != nil {
 		return err
 	}
-	// rdi=String path. The syscall path is a temporary NUL-terminated copy;
-	// the returned Result owns a freshly allocated String object.
+	// rdi=String path, rsi=0 for text or 1 for bytes. Both use the same
+	// length-prefixed layout. Keep the result kind across system calls.
 	m.code = append(m.code,
 		0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x53, 0x55,
+		0x56, // push rsi
 		0x49, 0x89, 0xfc,
 		0x49, 0x8d, 0x7c, 0x24, 0x08,
 		0x49, 0x8b, 0x34, 0x24,
@@ -2471,6 +2473,13 @@ func (m *directMachine) emitFSReadTextRuntime() error {
 		0x4c, 0x8b, 0x7c, 0x24, 0x30,
 		0x4d, 0x85, 0xff,
 	)
+	limitFail := m.newLabel()
+	m.emitMoveImmediate(uint64(m.fsReadLimit))
+	m.code = append(m.code, 0x49, 0x39, 0xc7) // cmp r15, rax
+	if err := m.emitConditionalJump(0x87, limitFail); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x4d, 0x85, 0xff)
 	nonZero := m.newLabel()
 	allocSize := m.newLabel()
 	if err := m.emitConditionalJump(0x85, nonZero); err != nil {
@@ -2523,6 +2532,9 @@ func (m *directMachine) emitFSReadTextRuntime() error {
 	if err := m.emitConditionalJump(0x8e, closeFail); err != nil {
 		return err
 	}
+	if err := m.emitConditionalJump(0x84, readDone); err != nil {
+		return err
+	}
 	m.code = append(m.code, 0x48, 0x01, 0xc5)
 	if err := m.emitJump(readLoop); err != nil {
 		return err
@@ -2535,7 +2547,18 @@ func (m *directMachine) emitFSReadTextRuntime() error {
 	if err := m.emitLabelCall(m.stringAllocLabel); err != nil {
 		return err
 	}
-	m.code = append(m.code, 0x48, 0x81, 0xc4, 0x90, 0x00, 0x00, 0x00, 0x5d, 0x5b, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c)
+	invalidText, validData := m.newLabel(), m.newLabel()
+	m.code = append(m.code, 0x48, 0x83, 0xbc, 0x24, 0x90, 0x00, 0x00, 0x00, 0x00)
+	if err := m.emitConditionalJump(0x85, validData); err != nil {
+		return err
+	}
+	if err := m.emitValidateUTF8(invalidText); err != nil {
+		return err
+	}
+	if err := m.bind(validData); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0x81, 0xc4, 0x98, 0x00, 0x00, 0x00, 0x5d, 0x5b, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c)
 	if err := m.emitBoxCall(0); err != nil {
 		return err
 	}
@@ -2559,8 +2582,47 @@ func (m *directMachine) emitFSReadTextRuntime() error {
 	if err := m.bind(errorLabel); err != nil {
 		return err
 	}
-	m.code = append(m.code, 0x48, 0x81, 0xc4, 0x90, 0x00, 0x00, 0x00, 0x5d, 0x5b, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c)
+	m.code = append(m.code, 0x4c, 0x8b, 0x94, 0x24, 0x90, 0x00, 0x00, 0x00) // mov r10, [rsp+0x90]
+	m.code = append(m.code, 0x48, 0x81, 0xc4, 0x98, 0x00, 0x00, 0x00, 0x5d, 0x5b, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c)
+	textError, errorReady := m.newLabel(), m.newLabel()
+	m.code = append(m.code, 0x4d, 0x85, 0xd2) // test r10, r10
+	if err := m.emitConditionalJump(0x84, textError); err != nil {
+		return err
+	}
+	m.emitStringAddress("fs_read_bytes failed")
+	if err := m.emitJump(errorReady); err != nil {
+		return err
+	}
+	if err := m.bind(textError); err != nil {
+		return err
+	}
 	m.emitStringAddress("fs_read_text failed")
+	if err := m.bind(errorReady); err != nil {
+		return err
+	}
+	if err := m.emitBoxCall(1); err != nil {
+		return err
+	}
+	if err := m.emitJump(returnLabel); err != nil {
+		return err
+	}
+	if err := m.bind(limitFail); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x4c, 0x89, 0xf7, 0xb8, 0x03, 0x00, 0x00, 0x00, 0x0f, 0x05)
+	m.code = append(m.code, 0x48, 0x81, 0xc4, 0x98, 0x00, 0x00, 0x00, 0x5d, 0x5b, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c)
+	m.emitStringAddress("file exceeds configured input limit")
+	if err := m.emitBoxCall(1); err != nil {
+		return err
+	}
+	if err := m.emitJump(returnLabel); err != nil {
+		return err
+	}
+	if err := m.bind(invalidText); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0x81, 0xc4, 0x98, 0x00, 0x00, 0x00, 0x5d, 0x5b, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c)
+	m.emitStringAddress("file is not valid UTF-8")
 	if err := m.emitBoxCall(1); err != nil {
 		return err
 	}

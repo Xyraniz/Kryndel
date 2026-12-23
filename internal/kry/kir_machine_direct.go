@@ -253,6 +253,10 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 	machine.bufferOffset = machine.nextSlot + 1
 	machine.outputLimit = builder.limits.MaxOutputBytes
 	machine.outputLimitSet = true
+	machine.fsReadLimit = min(int64(builder.limits.MaxSourceBytes), int64(builder.limits.MaxStringBytes), builder.limits.MaxMemoryBytes)
+	if machine.fsReadLimit < 0 {
+		machine.fsReadLimit = 0
+	}
 	frame := (int(machine.nextSlot) + 128 + 15) &^ 15
 
 	// _start enters a private frame: no AST/checker state participates in
