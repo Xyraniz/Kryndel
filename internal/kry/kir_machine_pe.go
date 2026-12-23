@@ -755,6 +755,20 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
+		case "builtin:string_pad_start", "builtin:string_pad_end":
+			if len(expression.Args) != 3 || expression.Type != "Result[String,String]" && expression.Type != "Result[String, String]" {
+				return fmt.Errorf("direct PE string padding requires String, Int, String")
+			}
+			for index, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil || argument.Type != []string{"String", "Int", "String"}[index] {
+					return fmt.Errorf("direct PE string padding requires String, Int, String")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:string_to_upper", "builtin:string_to_lower":
 			if len(expression.Args) != 1 || expression.Type != "String" {
 				return fmt.Errorf("direct PE case conversion requires one String")
@@ -2329,6 +2343,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				return err
 			}
 			return machine.emitMapProjection(expression.CallTarget == "builtin:map_values")
+		case "builtin:string_pad_start", "builtin:string_pad_end":
+			return lowerer.emitStringPad(expression.Args, expression.CallTarget == "builtin:string_pad_start")
 		case "builtin:string_to_upper", "builtin:string_to_lower":
 			return lowerer.emitStringCase(expression.Args[0], expression.CallTarget == "builtin:string_to_upper")
 		case "builtin:replace":
