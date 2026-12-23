@@ -147,11 +147,11 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "Bytes" || expression.Type != "String" {
 			return unsupported()
 		}
-	case "hex_encode", "base64_encode":
+	case "hex_encode", "base64_encode", "base64url_encode":
 		if !singleArg() || args[0].Type != "Bytes" || expression.Type != "String" {
 			return unsupported()
 		}
-	case "hex_decode", "base64_decode":
+	case "hex_decode", "base64_decode", "base64url_decode":
 		result, ok := container(expression.Type, "Result", 2)
 		if !singleArg() || args[0].Type != "String" || !ok || result[0] != "Bytes" || result[1] != "String" {
 			return unsupported()
@@ -809,16 +809,16 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return err
 		}
 		return machine.emitHexEncodeELF()
-	case "base64_encode":
+	case "base64_encode", "base64url_encode":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
 		}
-		return machine.emitBase64EncodeELF()
-	case "base64_decode":
+		return machine.emitBase64EncodeELF(expression.Name == "base64url_encode")
+	case "base64_decode", "base64url_decode":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
 		}
-		return machine.emitBase64DecodeELF()
+		return machine.emitBase64DecodeELF(expression.Name == "base64url_decode")
 	case "hex_decode":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

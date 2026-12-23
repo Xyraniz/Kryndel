@@ -15,10 +15,14 @@ func (machine *directMachine) emitBase64EncodedLength() error {
 }
 
 // Encode the Bytes pointer on the stack into the String at RAX.
-func (machine *directMachine) emitBase64EncodeContents() error {
+func (machine *directMachine) emitBase64EncodeContents(url bool) error {
 	loop, secondMissing, thirdMissing, digits, padOne, padTwo, next, done := machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel()
 	machine.code = append(machine.code, 0x50)
-	machine.emitStringAddress("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+	alphabet := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	if url {
+		alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	}
+	machine.emitStringAddress(alphabet)
 	machine.code = append(machine.code, 0x49, 0x89, 0xc3, 0x58, 0x4c, 0x8b, 0x04, 0x24, 0x4d, 0x8b, 0x08, 0x31, 0xc9, 0x45, 0x31, 0xd2)
 	if err := machine.bind(loop); err != nil {
 		return err
@@ -72,11 +76,22 @@ func (machine *directMachine) emitBase64EncodeContents() error {
 	if err := machine.bind(padTwo); err != nil {
 		return err
 	}
-	machine.code = append(machine.code, 0x42, 0xc6, 0x44, 0x10, 0x0a, '=')
+	if url {
+		machine.code = append(machine.code, 0x48, 0x83, 0x28, 0x02) // remove two padding bytes
+		if err := machine.emitJump(next); err != nil {
+			return err
+		}
+	} else {
+		machine.code = append(machine.code, 0x42, 0xc6, 0x44, 0x10, 0x0a, '=')
+	}
 	if err := machine.bind(padOne); err != nil {
 		return err
 	}
-	machine.code = append(machine.code, 0x42, 0xc6, 0x44, 0x10, 0x0b, '=')
+	if url {
+		machine.code = append(machine.code, 0x48, 0x83, 0x28, 0x01)
+	} else {
+		machine.code = append(machine.code, 0x42, 0xc6, 0x44, 0x10, 0x0b, '=')
+	}
 	if err := machine.bind(next); err != nil {
 		return err
 	}
@@ -91,7 +106,7 @@ func (machine *directMachine) emitBase64EncodeContents() error {
 	return nil
 }
 
-func (machine *directMachine) emitBase64EncodeELF() error {
+func (machine *directMachine) emitBase64EncodeELF(url bool) error {
 	machine.code = append(machine.code, 0x50, 0x48, 0x8b, 0x00)
 	if err := machine.emitBase64EncodedLength(); err != nil {
 		return err
@@ -104,10 +119,10 @@ func (machine *directMachine) emitBase64EncodeELF() error {
 		return err
 	}
 	machine.code = append(machine.code, 0x59, 0x48, 0x89, 0x08)
-	return machine.emitBase64EncodeContents()
+	return machine.emitBase64EncodeContents(url)
 }
 
-func (lowerer *kirPEMachine) emitBase64Encode(argument MIRRef) error {
+func (lowerer *kirPEMachine) emitBase64Encode(argument MIRRef, url bool) error {
 	if err := lowerer.emitExpr(argument); err != nil {
 		return err
 	}
@@ -121,16 +136,20 @@ func (lowerer *kirPEMachine) emitBase64Encode(argument MIRRef) error {
 	if err := lowerer.emitByteBufferFromLength(); err != nil {
 		return err
 	}
-	return machine.emitBase64EncodeContents()
+	return machine.emitBase64EncodeContents(url)
 }
 
 // Convert ESI from an ASCII base64 character to a six-bit value.
-func (machine *directMachine) emitBase64Digit(invalid int) error {
+func (machine *directMachine) emitBase64Digit(invalid int, url bool) error {
 	upper, lower, number, plus, slash, done := machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel()
+	first, second := byte('+'), byte('/')
+	if url {
+		first, second = '-', '_'
+	}
 	for _, test := range []struct {
 		low, high byte
 		label     int
-	}{{'A', 'Z', upper}, {'a', 'z', lower}, {'0', '9', number}, {'+', '+', plus}, {'/', '/', slash}} {
+	}{{'A', 'Z', upper}, {'a', 'z', lower}, {'0', '9', number}, {first, first, plus}, {second, second, slash}} {
 		next := machine.newLabel()
 		machine.code = append(machine.code, 0x83, 0xfe, test.low)
 		if err := machine.emitConditionalJump(0x82, next); err != nil {
@@ -175,7 +194,7 @@ func (machine *directMachine) emitBase64Digit(invalid int) error {
 
 // The allocation covers the maximum decoded size. Set its length to the
 // actual size after handling padding and the CR/LF characters accepted by Go.
-func (machine *directMachine) emitBase64DecodeContents(invalid int) error {
+func (machine *directMachine) emitBase64DecodeContents(invalid int, url bool) error {
 	loop, padding, firstPad, lastPad, twoBytes, writeGroup, groupDone, done := machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel(), machine.newLabel()
 	machine.code = append(machine.code, 0x4c, 0x8b, 0x04, 0x24, 0x4d, 0x8b, 0x08, 0x31, 0xc9, 0x45, 0x31, 0xd2, 0x45, 0x31, 0xdb, 0x31, 0xd2, 0x31, 0xff)
 	if err := machine.bind(loop); err != nil {
@@ -201,7 +220,7 @@ func (machine *directMachine) emitBase64DecodeContents(invalid int) error {
 	if err := machine.emitConditionalJump(0x85, invalid); err != nil {
 		return err
 	}
-	if err := machine.emitBase64Digit(invalid); err != nil {
+	if err := machine.emitBase64Digit(invalid, url); err != nil {
 		return err
 	}
 	machine.code = append(machine.code, 0xc1, 0xe2, 0x06, 0x09, 0xf2, 0x41, 0xff, 0xc3, 0x41, 0x83, 0xfb, 0x04)
@@ -279,8 +298,39 @@ func (machine *directMachine) emitBase64DecodeContents(invalid int) error {
 	if err := machine.bind(done); err != nil {
 		return err
 	}
+	machine.code = append(machine.code, 0x83, 0xff, 0x01) // A second padding character is still required.
+	if err := machine.emitConditionalJump(0x84, invalid); err != nil {
+		return err
+	}
 	machine.code = append(machine.code, 0x45, 0x85, 0xdb)
-	if err := machine.emitConditionalJump(0x85, invalid); err != nil {
+	if url {
+		finished, one := machine.newLabel(), machine.newLabel()
+		if err := machine.emitConditionalJump(0x84, finished); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x41, 0x83, 0xfb, 0x02)
+		if err := machine.emitConditionalJump(0x84, one); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x41, 0x83, 0xfb, 0x03)
+		if err := machine.emitConditionalJump(0x85, invalid); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0xbf, 3, 0, 0, 0, 0xc1, 0xe2, 0x06)
+		if err := machine.emitJump(writeGroup); err != nil {
+			return err
+		}
+		if err := machine.bind(one); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0xbf, 2, 0, 0, 0, 0xc1, 0xe2, 0x0c)
+		if err := machine.emitJump(writeGroup); err != nil {
+			return err
+		}
+		if err := machine.bind(finished); err != nil {
+			return err
+		}
+	} else if err := machine.emitConditionalJump(0x85, invalid); err != nil {
 		return err
 	}
 	machine.code = append(machine.code, 0x83, 0xff, 0x01)
@@ -291,15 +341,31 @@ func (machine *directMachine) emitBase64DecodeContents(invalid int) error {
 	return nil
 }
 
-// RAX contains the maximum decoded length for the source String in RAX.
-func (machine *directMachine) emitBase64DecodedCapacity() {
-	machine.code = append(machine.code, 0x48, 0xc1, 0xe8, 0x02, 0x48, 0x8d, 0x04, 0x40)
+// Convert the source length in RAX to a maximum decoded byte count.
+func (machine *directMachine) emitBase64DecodedCapacity(url bool) error {
+	if url {
+		rounded := machine.newLabel()
+		machine.code = append(machine.code, 0x48, 0x89, 0xc2, 0x48, 0xc1, 0xe8, 0x02, 0x83, 0xe2, 0x03)
+		if err := machine.emitConditionalJump(0x84, rounded); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0xff, 0xc0)
+		if err := machine.bind(rounded); err != nil {
+			return err
+		}
+	} else {
+		machine.code = append(machine.code, 0x48, 0xc1, 0xe8, 0x02)
+	}
+	machine.code = append(machine.code, 0x48, 0x8d, 0x04, 0x40)
+	return nil
 }
 
-func (machine *directMachine) emitBase64DecodeELF() error {
+func (machine *directMachine) emitBase64DecodeELF(url bool) error {
 	invalid, done := machine.newLabel(), machine.newLabel()
 	machine.code = append(machine.code, 0x50, 0x48, 0x8b, 0x00)
-	machine.emitBase64DecodedCapacity()
+	if err := machine.emitBase64DecodedCapacity(url); err != nil {
+		return err
+	}
 	machine.code = append(machine.code, 0x50, 0x48, 0x83, 0xc0, 0x08)
 	if err := machine.emitConditionalJump(0x82, machine.trapLabel); err != nil {
 		return err
@@ -308,7 +374,7 @@ func (machine *directMachine) emitBase64DecodeELF() error {
 		return err
 	}
 	machine.code = append(machine.code, 0x59, 0x48, 0x89, 0x08)
-	if err := machine.emitBase64DecodeContents(invalid); err != nil {
+	if err := machine.emitBase64DecodeContents(invalid, url); err != nil {
 		return err
 	}
 	if err := machine.emitBoxCall(0); err != nil {
@@ -321,14 +387,18 @@ func (machine *directMachine) emitBase64DecodeELF() error {
 		return err
 	}
 	machine.code = append(machine.code, 0x48, 0x83, 0xc4, 0x08)
-	machine.emitStringAddress("invalid base64")
+	message := "invalid base64"
+	if url {
+		message = "invalid base64url input"
+	}
+	machine.emitStringAddress(message)
 	if err := machine.emitBoxCall(1); err != nil {
 		return err
 	}
 	return machine.bind(done)
 }
 
-func (lowerer *kirPEMachine) emitBase64Decode(argument MIRRef) error {
+func (lowerer *kirPEMachine) emitBase64Decode(argument MIRRef, url bool) error {
 	if err := lowerer.emitExpr(argument); err != nil {
 		return err
 	}
@@ -337,11 +407,13 @@ func (lowerer *kirPEMachine) emitBase64Decode(argument MIRRef) error {
 	machine.code = append(machine.code, 0x50, 0x48, 0x8b, 0x00)
 	machine.windowsStackDepth += 8
 	defer func() { machine.windowsStackDepth -= 8 }()
-	machine.emitBase64DecodedCapacity()
+	if err := machine.emitBase64DecodedCapacity(url); err != nil {
+		return err
+	}
 	if err := lowerer.emitByteBufferFromLength(); err != nil {
 		return err
 	}
-	if err := machine.emitBase64DecodeContents(invalid); err != nil {
+	if err := machine.emitBase64DecodeContents(invalid, url); err != nil {
 		return err
 	}
 	machine.windowsStackDepth -= 8
@@ -357,7 +429,11 @@ func (lowerer *kirPEMachine) emitBase64Decode(argument MIRRef) error {
 		return err
 	}
 	machine.code = append(machine.code, 0x48, 0x83, 0xc4, 0x08)
-	machine.emitStringAddress("invalid base64")
+	message := "invalid base64"
+	if url {
+		message = "invalid base64url input"
+	}
+	machine.emitStringAddress(message)
 	machine.windowsStackDepth -= 8
 	err = lowerer.emitBox(1)
 	machine.windowsStackDepth += 8
