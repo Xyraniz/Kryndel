@@ -66,6 +66,19 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || !integer(args[0].Type) || expression.Type != expectedType {
 			return unsupported()
 		}
+	case "abs", "min", "max":
+		want := 2
+		if expression.Name == "abs" {
+			want = 1
+		}
+		if len(args) != want || !directIntegerNumericType(args[0].Type) || expression.Type != args[0].Type {
+			return unsupported()
+		}
+		for _, argument := range args {
+			if argument.Type != expression.Type {
+				return unsupported()
+			}
+		}
 	case "assert":
 		if !singleArg() || args[0].Type != "Bool" || expression.Type != "Nil" {
 			return unsupported()
@@ -723,6 +736,22 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitIntCast(expression)
 	case "u8", "u16", "u32", "u64":
 		return builder.emitUnsignedCast(expression)
+	case "abs", "min", "max":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		if expression.Name == "abs" {
+			failure := 0
+			if expression.Type == "Int" {
+				failure = builder.diag(expression, CatRuntime, "minimum Int cannot be represented by abs")
+			}
+			return machine.emitIntegerAbs(expression.Type, failure)
+		}
+		machine.code = append(machine.code, 0x50)
+		if err := builder.emitExpr(args[1]); err != nil {
+			return err
+		}
+		return machine.emitIntegerMinMax(expression.Name, expression.Type)
 	case "assert":
 		if len(args) != 1 || args[0].Type != "Bool" {
 			return fmt.Errorf("direct KIR ELF assert expects one Bool argument")

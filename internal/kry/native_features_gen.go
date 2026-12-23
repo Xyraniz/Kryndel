@@ -186,6 +186,7 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"yield_now":                       {},
 }
 var generatedDirectELFBuiltinCases = map[string]struct{}{
+	"abs":              {},
 	"array_concat":     {},
 	"array_drop":       {},
 	"array_get":        {},
@@ -217,6 +218,8 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"map_get":          {},
 	"map_insert":       {},
 	"map_remove":       {},
+	"max":              {},
+	"min":              {},
 	"none":             {},
 	"ok":               {},
 	"print":            {},
@@ -238,6 +241,7 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"unwrap_or":        {},
 }
 var generatedDirectPEBuiltinCases = map[string]struct{}{
+	"abs":           {},
 	"array_concat":  {},
 	"array_drop":    {},
 	"array_indices": {},
@@ -247,6 +251,8 @@ var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"array_sum":     {},
 	"array_take":    {},
 	"len":           {},
+	"max":           {},
+	"min":           {},
 	"print":         {},
 	"println":       {},
 	"str":           {},

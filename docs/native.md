@@ -178,9 +178,14 @@ integrated builtins are added to the native support matrix only when the
 generated C runtime has an implementation for the selected target; until then
 they are rejected with a categorized diagnostic instead of silently degrading.
 
-Both direct backends support `len(String)` as a count of Unicode code points.
-The ELF backend also supports `len` for arrays and bytes. The PE backend
-currently accepts String arguments for `len`.
+Both direct backends support `len(String)` as a count of Unicode code points
+and `len` for scalar arrays. ELF also supports `len(Bytes)`.
+
+Direct ELF and PE lower `abs`, `min`, and `max` for matching `Int` and
+unsigned integer operands. They evaluate arguments from left to right.
+`abs` reports a runtime error for the minimum `Int`, whose positive value
+cannot be represented. Float operands remain unsupported by these direct
+backends.
 
 The Linux String allocator and its corpus measurements are documented in
 [Linux direct String and array allocation](linux-string-allocation.md).

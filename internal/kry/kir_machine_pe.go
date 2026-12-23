@@ -696,6 +696,24 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:abs", "builtin:min", "builtin:max":
+			want := 2
+			if expression.CallTarget == "builtin:abs" {
+				want = 1
+			}
+			if len(expression.Args) != want || !directIntegerNumericType(expression.Type) {
+				return fmt.Errorf("direct PE abs/min/max requires matching integer operands")
+			}
+			for _, argument := range expression.Args {
+				checked, err := kirPEExpressionAt(arena, argument)
+				if err != nil || checked == nil || checked.Type != expression.Type {
+					return fmt.Errorf("direct PE abs/min/max requires matching integer operands")
+				}
+				if err := validateKIRDirectPEExpr(arena, argument, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:len":
 			if len(expression.Args) != 1 || !expression.Args[0].Present || expression.Type != "Int" {
 				return fmt.Errorf("direct PE len requires one String or scalar array")
@@ -1717,6 +1735,33 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:abs", "builtin:min", "builtin:max":
+			want := 2
+			if expression.CallTarget == "builtin:abs" {
+				want = 1
+			}
+			if len(expression.Args) != want {
+				return fmt.Errorf("direct PE abs/min/max has invalid argument count")
+			}
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			if expression.CallTarget == "builtin:abs" {
+				failure := 0
+				if expression.Type == "Int" {
+					failure = lowerer.runtimeFailureLabel("minimum Int cannot be represented by abs")
+				}
+				return machine.emitIntegerAbs(expression.Type, failure)
+			}
+			machine.code = append(machine.code, 0x50)
+			machine.windowsStackDepth += 8
+			err := lowerer.emitExpr(expression.Args[1])
+			machine.windowsStackDepth -= 8
+			if err != nil {
+				return err
+			}
+			return machine.emitIntegerMinMax(expression.Name, expression.Type)
 		case "builtin:len":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE len expects one argument")
