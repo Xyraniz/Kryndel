@@ -429,6 +429,11 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 				return nil, err
 			}
 		}
+		if machine.fsTempDirUsed {
+			if err := machine.emitFSTempDirRuntime(); err != nil {
+				return nil, err
+			}
+		}
 		if machine.fsRemoveFileUsed {
 			if err := machine.emitFSRemoveFileRuntime(); err != nil {
 				return nil, err

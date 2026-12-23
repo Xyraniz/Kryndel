@@ -273,6 +273,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "String" || expression.Type != "Array[Int]" {
 			return unsupported()
 		}
+	case "fs_temp_dir":
+		if len(args) != 0 || expression.Type != "String" {
+			return unsupported()
+		}
 	case "fs_create_dir", "fs_remove_file":
 		result, ok := container(expression.Type, "Result", 2)
 		if !singleArg() || args[0].Type != "String" || !ok || result[0] != "Nil" || result[1] != "String" {
@@ -1173,6 +1177,9 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitStringLines(args[0])
 	case "codepoints":
 		return builder.emitStringCodepoints(args[0])
+	case "fs_temp_dir":
+		machine.hostRuntimeUsed, machine.fsTempDirUsed = true, true
+		return machine.emitLabelCall(machine.fsTempDirLabel)
 	case "fs_remove_file":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
