@@ -78,7 +78,7 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || (args[0].Type != "Int" && args[0].Type != "Float") || expression.Type != "Float" {
 			return unsupported()
 		}
-	case "log", "log10", "log2", "exp":
+	case "log", "log10", "log2", "exp", "sin", "cos", "tan":
 		if !singleArg() || args[0].Type != "Float" || expression.Type != "Float" {
 			return unsupported()
 		}
@@ -1028,6 +1028,11 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return err
 		}
 		return machine.emitFloatExp(builder.diag(expression, CatRuntime, "exp result must be finite"))
+	case "sin", "cos", "tan":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		return machine.emitFloatTrig(expression.Name, builder.diag(expression, CatRuntime, expression.Name+" result must be finite"))
 	case "atan", "atan2":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
