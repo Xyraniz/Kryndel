@@ -1742,6 +1742,15 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE float/sqrt requires an Int or Float")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:log", "builtin:log10", "builtin:log2":
+			if len(expression.Args) != 1 || expression.Type != "Float" {
+				return fmt.Errorf("direct PE logarithm requires one Float")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "Float" {
+				return fmt.Errorf("direct PE logarithm requires Float")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:floor", "builtin:ceil", "builtin:round", "builtin:trunc", "builtin:is_nan", "builtin:is_finite":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE Float operation requires one argument")
@@ -3332,6 +3341,12 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				return lowerer.machine.emitFloatSqrt(lowerer.runtimeFailureLabel("sqrt domain error"))
 			}
 			return nil
+		case "builtin:log", "builtin:log10", "builtin:log2":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			name := strings.TrimPrefix(expression.CallTarget, "builtin:")
+			return lowerer.machine.emitFloatLog(name, lowerer.runtimeFailureLabel(name+" domain error"))
 		case "builtin:floor", "builtin:ceil", "builtin:round", "builtin:trunc", "builtin:is_nan", "builtin:is_finite":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

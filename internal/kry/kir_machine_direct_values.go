@@ -78,6 +78,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || (args[0].Type != "Int" && args[0].Type != "Float") || expression.Type != "Float" {
 			return unsupported()
 		}
+	case "log", "log10", "log2":
+		if !singleArg() || args[0].Type != "Float" || expression.Type != "Float" {
+			return unsupported()
+		}
 	case "floor", "ceil", "round", "trunc":
 		if !singleArg() || args[0].Type != "Float" || expression.Type != "Int" {
 			return unsupported()
@@ -1001,6 +1005,11 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return machine.emitFloatSqrt(builder.diag(expression, CatRuntime, "sqrt domain error"))
 		}
 		return nil
+	case "log", "log10", "log2":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		return machine.emitFloatLog(expression.Name, builder.diag(expression, CatRuntime, expression.Name+" domain error"))
 	case "floor", "ceil", "round", "trunc":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

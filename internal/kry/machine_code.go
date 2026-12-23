@@ -68,6 +68,7 @@ type directMachine struct {
 	fsCopyFileLabel        int
 	fsCopyStreamLabel      int
 	fsReadDirLabel         int
+	floatLogLabel          int
 	fsPathErrorLabel       int
 	fsReadTextLabel        int
 	fsReadLimit            int64
@@ -96,6 +97,7 @@ type directMachine struct {
 	fsRemoveAllUsed        bool
 	fsCopyFileUsed         bool
 	fsReadDirUsed          bool
+	floatLogUsed           bool
 	fsReadTextUsed         bool
 	fsStatUsed             bool
 	sha512Used             bool

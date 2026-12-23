@@ -2,6 +2,36 @@ package kry
 
 import "fmt"
 
+// Logarithms share a binary64 worker between the direct ELF and PE backends.
+func (machine *directMachine) emitFloatLog(operation string, failure int) error {
+	mode, ok := map[string]byte{"log": 0, "log10": 1, "log2": 2}[operation]
+	if !ok {
+		return fmt.Errorf("unsupported logarithm %q", operation)
+	}
+	// Positive finite floats have a positive signed bit representation.
+	machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+	if err := machine.emitConditionalJump(0x8e, failure); err != nil {
+		return err
+	}
+	if !machine.floatLogUsed {
+		machine.floatLogUsed = true
+		machine.floatLogLabel = machine.newLabel()
+		after := machine.newLabel()
+		if err := machine.emitJump(after); err != nil {
+			return err
+		}
+		if err := machine.bind(machine.floatLogLabel); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, floatLogMachineCode[:]...)
+		if err := machine.bind(after); err != nil {
+			return err
+		}
+	}
+	machine.code = append(machine.code, 0xba, mode, 0, 0, 0)
+	return machine.emitLabelCall(machine.floatLogLabel)
+}
+
 // Float values are stored as IEEE 754 binary64 bits in ordinary word slots.
 // RAX holds the left operand and RCX the right operand.
 func (machine *directMachine) emitFloatBinary(operator string, zeroFailure, finiteFailure int) error {

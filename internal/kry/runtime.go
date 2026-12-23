@@ -2452,7 +2452,7 @@ func (r *Runtime) evalBuiltin(e *Expr, b Builtin, a []Value) (Value, *Diagnostic
 			if a[0].F <= 0 {
 				return bad("log domain error")
 			}
-			z = math.Log(a[0].F)
+			z = logPositive(a[0].F)
 		} else if b.Name == "sin" {
 			z = math.Sin(a[0].F)
 		} else {
@@ -4236,6 +4236,9 @@ func (r *Runtime) evalBuiltin(e *Expr, b Builtin, a []Value) (Value, *Diagnostic
 		z := numericFloat(a[0])
 		if z <= 0 {
 			return bad("log10 domain error")
+		}
+		if z < 0x1p-1022 {
+			return floatVal(logPositive(z) * (1 / math.Ln10)), nil
 		}
 		return floatVal(math.Log10(z)), nil
 	case "log2":
