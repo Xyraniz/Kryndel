@@ -133,6 +133,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.fsWriteBytesUsed || machine.fsCopyFileUsed {
+		if err := machine.emitWindowsFSWriteRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.fsTempFileUsed {
 		if err := machine.emitWindowsTempFileRuntime(); err != nil {
 			return nil, err
@@ -956,6 +961,29 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE fs_absolute_path requires String")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:fs_write_text", "builtin:fs_write_bytes", "builtin:fs_copy_file":
+			secondType := "String"
+			if expression.CallTarget == "builtin:fs_write_bytes" {
+				secondType = "Bytes"
+			}
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 2 || !ok || success != "Nil" || failure != "String" {
+				return fmt.Errorf("direct PE file write or copy requires two arguments and returns Result[Nil,String]")
+			}
+			for index, ref := range expression.Args {
+				want := "String"
+				if index == 1 {
+					want = secondType
+				}
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil || argument.Type != want {
+					return fmt.Errorf("direct PE file write or copy requires %s", want)
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:fs_remove_file", "builtin:fs_move_file":
 			count := 1
 			if expression.CallTarget == "builtin:fs_move_file" {
@@ -2920,6 +2948,29 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			machine.code = append(machine.code, 0x48, 0x89, 0xc7)
 			machine.fsAbsolutePathUsed = true
 			return machine.emitLabelCall(machine.fsAbsolutePathLabel)
+		case "builtin:fs_write_text", "builtin:fs_write_bytes", "builtin:fs_copy_file":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x50)
+			machine.windowsStackDepth += 8
+			if err := lowerer.emitExpr(expression.Args[1]); err != nil {
+				return err
+			}
+			machine.windowsStackDepth -= 8
+			if expression.CallTarget == "builtin:fs_copy_file" {
+				machine.code = append(machine.code, 0x48, 0x89, 0xc7, 0x5e, 0xba, 2, 0, 0, 0)
+				machine.fsCopyFileUsed = true
+				return machine.emitLabelCall(machine.fsCopyFileLabel)
+			}
+			mode := byte(0)
+			if expression.CallTarget == "builtin:fs_write_bytes" {
+				mode = 1
+			}
+			machine.code = append(machine.code, 0x48, 0x89, 0xc6, 0x5f, 0xba, mode, 0, 0, 0)
+			machine.fsWriteBytesUsed = true
+			return machine.emitLabelCall(machine.fsWriteBytesLabel)
 		case "builtin:fs_remove_file", "builtin:fs_move_file":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err
