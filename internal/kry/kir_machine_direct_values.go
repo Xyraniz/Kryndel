@@ -147,6 +147,15 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "Bytes" || expression.Type != "String" {
 			return unsupported()
 		}
+	case "hex_encode":
+		if !singleArg() || args[0].Type != "Bytes" || expression.Type != "String" {
+			return unsupported()
+		}
+	case "hex_decode":
+		result, ok := container(expression.Type, "Result", 2)
+		if !singleArg() || args[0].Type != "String" || !ok || result[0] != "Bytes" || result[1] != "String" {
+			return unsupported()
+		}
 	case "fs_write_bytes":
 		if len(args) != 2 || args[0] == nil || args[0].Type != "String" || args[1] == nil || args[1].Type != "Bytes" {
 			return unsupported()
@@ -795,6 +804,16 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return err
 		}
 		return machine.emitValidateUTF8(builder.diag(expression, CatRuntime, "bytes are not valid UTF-8"))
+	case "hex_encode":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		return machine.emitHexEncodeELF()
+	case "hex_decode":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		return machine.emitHexDecodeELF()
 	case "fs_read_text":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

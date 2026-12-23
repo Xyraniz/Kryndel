@@ -84,6 +84,9 @@ func directPEResultElementTypes(name string) (string, string, bool) {
 	}
 	for index, element := range arguments {
 		if index == 0 {
+			if element == "Bytes" {
+				continue
+			}
 			if _, array := directPEArrayElementType(element); array {
 				continue
 			}
