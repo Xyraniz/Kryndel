@@ -157,8 +157,21 @@ static KValue k_array_slice(KValue a, KValue s, KValue n) {
 static KValue k_array_reverse(KValue a) {
     if (a.tag!=K_ARRAY) kfail("array_reverse expects Array[T]");
     size_t n=a.u.a.len;
-    KValue *p=(KValue*)kalloc(sizeof(KValue)*(n?n:1));
+    if (n<2) return a;
+    /* Array storage is immutable and lives for the invocation. Reuse the
+       most recent reversal when the exact same storage is requested again. */
+#ifdef _WIN32
+    static __declspec(thread) KValue *last_input=NULL, *last_output=NULL;
+    static __declspec(thread) size_t last_length=0;
+#else
+    static _Thread_local KValue *last_input=NULL, *last_output=NULL;
+    static _Thread_local size_t last_length=0;
+#endif
+    if (a.u.a.items==last_input && n==last_length)
+        return kv_arr(last_output,n);
+    KValue *p=(KValue*)kalloc(sizeof(KValue)*n);
     for (size_t i=0;i<n;i++) p[i]=a.u.a.items[n-1-i];
+    last_input=a.u.a.items; last_output=p; last_length=n;
     return kv_arr(p,n);
 }
 static KValue k_array_join(KValue a, KValue sep) {

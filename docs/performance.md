@@ -93,3 +93,15 @@ The direct backend supports a limited language subset. In particular, the
 high C AOT reading for `array_reverse` is a useful workload for investigating
 allocation lifetimes. These short runs provide a starting point for further
 measurement and do not establish a general memory advantage over Rust.
+
+### Repeated array reversal
+
+The C AOT runtime reuses the most recent reversal of the same immutable array
+storage. For `array_reverse`, the median C AOT peak fell from 8,100 KiB to
+1,700 KiB across five WSL2 samples per version. Rust's median in both runs
+was 2,244 KiB. The [new samples](../benchmarks/native/memory-linux-amd64-20261223-array-reverse.csv)
+include all four backends. The earlier samples are in the table above.
+
+The reuse applies to consecutive reversals of the same storage. Arrays with
+different storage still allocate a new result, and the C runtime's allocation
+budget remains cumulative. Other workloads need separate measurements.
