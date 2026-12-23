@@ -346,6 +346,11 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 				return nil, err
 			}
 		}
+		if machine.randomBytesUsed {
+			if err := machine.emitRandomBytesRuntime(); err != nil {
+				return nil, err
+			}
+		}
 		if machine.substringUsed {
 			if err := machine.emitSubstringRuntime(); err != nil {
 				return nil, err

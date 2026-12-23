@@ -272,6 +272,11 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "Bytes" || args[1].Type != "Bytes" || expression.Type != "Bytes" {
 			return unsupported()
 		}
+	case "crypto_random_bytes":
+		result, ok := container(expression.Type, "Result", 2)
+		if !singleArg() || args[0].Type != "Int" || !ok || result[0] != "Bytes" || result[1] != "String" {
+			return unsupported()
+		}
 	case "byte_at":
 		result, ok := container(expression.Type, "Result", 2)
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "String" || args[1].Type != "Int" || !ok || result[0] != "Int" || result[1] != "String" {
@@ -1139,6 +1144,15 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		machine.sha256Used = true
 		machine.hmacSHA256Used = true
 		return machine.emitLabelCall(machine.hmacSHA256Label)
+	case "crypto_random_bytes":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+		machine.hostRuntimeUsed = true
+		machine.randomBytesUsed = true
+		machine.boxRuntimeUsed = true
+		return machine.emitLabelCall(machine.randomBytesLabel)
 	case "byte_at":
 		return builder.emitStringByteAt(args)
 	case "string_index_of":

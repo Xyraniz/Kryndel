@@ -60,6 +60,7 @@ type directMachine struct {
 	sha256Label         int
 	sha256PrefixLabel   int
 	hmacSHA256Label     int
+	randomBytesLabel    int
 	fsWriteBytesLabel   int
 	bytesFromArrayUsed  bool
 	u8ArrayUsed         bool
@@ -67,6 +68,7 @@ type directMachine struct {
 	fsStatUsed          bool
 	sha256Used          bool
 	hmacSHA256Used      bool
+	randomBytesUsed     bool
 	fsWriteBytesUsed    bool
 	hostRuntimeUsed     bool
 	windowsABI          bool
@@ -146,6 +148,7 @@ func newDirectMachine() *directMachine {
 	m.sha256Label = m.newLabel()
 	m.sha256PrefixLabel = m.newLabel()
 	m.hmacSHA256Label = m.newLabel()
+	m.randomBytesLabel = m.newLabel()
 	m.fsWriteBytesLabel = m.newLabel()
 	return m
 }
