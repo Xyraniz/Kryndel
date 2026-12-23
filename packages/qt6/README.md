@@ -45,6 +45,21 @@ The existing `connect` and `events` API remains available for polling signals in
 Kryndel. Native slot connections do not invoke Kryndel functions directly.
 After building the adapter, run `ctest --test-dir build/qt6 -C Release --output-on-failure`.
 
+### Run the application event loop
+
+After `start(runtime)`, `exec(runtime)` runs `QApplication::exec()` and returns its
+exit code as `Result[Int, String]`. Closing the last window normally quits the
+loop. `application_object(runtime)` returns a borrowed handle that can be used
+as a receiver for native slots such as `quit()`. The runtime owns this object
+and rejects attempts to delete or move it.
+
+`exec` blocks the calling Kryndel thread until Qt exits. Signal events captured
+during the loop remain available through `events` or `dispatch_events` afterward.
+Applications that need Kryndel handlers to run while the UI is active can use
+the polling and dispatch API. The smoke test
+[`application_exec_smoke.kry`](../../tests/qt6/application_exec_smoke.kry)
+exercises a timer connected to the application's `quit()` slot.
+
 `dispatch_events(runtime, wait_ms, maximum, handler)` polls the same signal
 subscriptions and calls a `fn(QtSignalEvent) -> Nil` handler on the calling
 Kryndel thread. It returns the number of events delivered as `Result[Int, String]`.

@@ -27,7 +27,7 @@ function Invoke-CheckedCommand {
 
 function Test-KryndelQtAdapter {
     param([string]$Cli, [string]$Adapter)
-    foreach ($test in @('slot_smoke', 'event_dispatch_smoke', 'signal_order_smoke', 'signal_disconnect_smoke', 'charts_graphs_smoke')) {
+    foreach ($test in @('slot_smoke', 'event_dispatch_smoke', 'signal_order_smoke', 'signal_disconnect_smoke', 'charts_graphs_smoke', 'application_exec_smoke')) {
         Invoke-CheckedCommand $Cli @('run', "tests/qt6/$test.kry", $Adapter)
     }
 }

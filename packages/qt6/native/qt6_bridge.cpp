@@ -231,6 +231,12 @@ qint64 registerObject(QObject *object) {
     return id;
 }
 
+bool changesApplicationLifetime(const QString &signature) {
+    if (signature.contains(QChar(u'\0'))) return true;
+    const QByteArray normalized = QMetaObject::normalizedSignature(signature.toUtf8().constData());
+    return normalized == "deleteLater()" || normalized == "setParent(QObject*)" || normalized == "moveToThread(QThread*)";
+}
+
 qint64 registerValue(const QVariant &value) {
     if (!value.isValid()) return 0;
     const qint64 id = nextObjectId++;
@@ -1622,7 +1628,7 @@ QJsonObject handleRequest(const QJsonObject &request) {
         std::vector<QPointer<QObject>> roots;
         for (const auto &entry : objects) {
             QObject *object = entry.second.data();
-            if (object == nullptr) continue;
+            if (object == nullptr || object == application.get()) continue;
             QObject *parent = object->parent();
             if (parent == nullptr || idForObject(parent) == 0) roots.emplace_back(object);
         }
@@ -1630,7 +1636,7 @@ QJsonObject handleRequest(const QJsonObject &request) {
             if (!root.isNull()) delete root.data();
         }
         for (const auto &entry : objects) {
-            if (!entry.second.isNull()) delete entry.second.data();
+            if (!entry.second.isNull() && entry.second.data() != application.get()) delete entry.second.data();
         }
         objects.clear();
         values.clear();
@@ -1644,6 +1650,15 @@ QJsonObject handleRequest(const QJsonObject &request) {
     }
     if (QThread::currentThread() != applicationThread) {
         return failure(QStringLiteral("Qt requests must run on the application thread"));
+    }
+
+    if (operation == QStringLiteral("application_object")) {
+        return success(QJsonObject{{QStringLiteral("object_id"), static_cast<double>(registerObject(application.get()))},
+                                   {QStringLiteral("class"), QString::fromLatin1(application->metaObject()->className())}});
+    }
+
+    if (operation == QStringLiteral("exec")) {
+        return success(QJsonValue(QApplication::exec()));
     }
 
     if (operation == QStringLiteral("value_new")) {
@@ -1974,6 +1989,8 @@ QJsonObject handleRequest(const QJsonObject &request) {
     if (operation == QStringLiteral("call")) {
         const QString signature = request.value(QStringLiteral("method")).toString();
         if (signature.isEmpty()) return failure(QStringLiteral("call requires a method signature"));
+        if (object == application.get() && changesApplicationLifetime(signature))
+            return failure(QStringLiteral("the Qt application lifetime is owned by the runtime"));
         const QJsonValue argsValue = request.value(QStringLiteral("args"));
         if (!argsValue.isUndefined() && !argsValue.isArray()) {
             return failure(QStringLiteral("call field args must be a JSON array"));
@@ -2658,6 +2675,8 @@ QJsonObject handleRequest(const QJsonObject &request) {
         }
         QObject *receiver = objectForId(receiverId);
         if (receiver == nullptr) return failure(QStringLiteral("Qt receiver handle is closed or unknown"));
+        if (receiver == application.get() && changesApplicationLifetime(request.value(QStringLiteral("slot")).toString()))
+            return failure(QStringLiteral("the Qt application lifetime is owned by the runtime"));
         const QJsonValue modeValue = request.value(QStringLiteral("mode"));
         if (!modeValue.isUndefined() && !modeValue.isString()) return failure(QStringLiteral("connect_slot mode must be a string"));
         const QString mode = modeValue.toString(QStringLiteral("auto"));
@@ -2707,6 +2726,7 @@ QJsonObject handleRequest(const QJsonObject &request) {
     }
 
     if (operation == QStringLiteral("delete")) {
+        if (object == application.get()) return failure(QStringLiteral("the Qt application is owned by the runtime"));
         std::vector<qint64> invalidated;
         for (const auto &entry : objects) {
             QObject *candidate = entry.second.data();

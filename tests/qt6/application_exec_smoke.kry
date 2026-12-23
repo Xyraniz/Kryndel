@@ -1,0 +1,52 @@
+import "packages/qt6"
+
+fn main() -> Result[Nil, String] {
+    let args: Array[String] = process_args()
+    if len(args) != 1 { return err("pass the Qt adapter library path") }
+    let runtime: Qt6 = open(args[0])?
+    match exec(runtime) {
+        ok(_) => { return err("exec accepted an unstarted application") }
+        err(_) => {}
+    }
+    start(runtime)?
+    let app: QtObject = application_object(runtime)?
+    if object_id(application_object(runtime)?) != object_id(app) { return err("application handle changed") }
+    match delete(runtime, app) {
+        ok(_) => { return err("deleted the runtime-owned application") }
+        err(_) => {}
+    }
+    match call(runtime, app, "deleteLater()", "[]") {
+        ok(_) => { return err("scheduled deletion of the application") }
+        err(_) => {}
+    }
+    let timer: QtObject = new_default(runtime, "QTimer", 0)?
+    match connect_slot(runtime, timer, "timeout()", app, "deleteLater()", "auto") {
+        ok(_) => { return err("connected a slot that deletes the application") }
+        err(_) => {}
+    }
+    set(runtime, timer, "singleShot", "true")?
+    connect(runtime, timer, "timeout()")?
+    let connection: Int = connect_slot(runtime, timer, "timeout()", app, "quit()", "auto")?
+    let mut iteration: Int = 0
+    while iteration < 2 {
+        call(runtime, timer, "start(int)", "[0]")?
+        if exec(runtime)? != 0 { return err("unexpected application exit code") }
+        let batch: Json = events(runtime, 0, 10)?
+        if json_array_len(batch)? != 1 { return err("timer did not fire in the application loop") }
+        iteration = iteration + 1
+    }
+    if !disconnect_slot(runtime, connection)? { return err("disconnect failed") }
+    let dialog: QtObject = new_default(runtime, "QDialog", 0)?
+    let accept: Int = connect_slot(runtime, timer, "timeout()", dialog, "accept()", "auto")?
+    let exit: Int = connect_slot(runtime, dialog, "finished(int)", app, "exit(int)", "auto")?
+    call(runtime, timer, "start(int)", "[0]")?
+    if exec(runtime)? != 1 { return err("application exit code was not preserved") }
+    disconnect_slot(runtime, accept)?
+    disconnect_slot(runtime, exit)?
+    delete(runtime, dialog)?
+    delete(runtime, timer)?
+    shutdown(runtime)?
+    close(runtime)
+    println("Qt application event loop passed")
+    return ok(nil)
+}

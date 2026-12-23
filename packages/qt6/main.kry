@@ -88,6 +88,17 @@ pub fn start(runtime: Qt6) -> Result[Nil, String] {
     }
 }
 
+pub fn application_object(runtime: Qt6) -> Result[QtObject, String] {
+    let response: Json = request_json(runtime, "{\"op\":\"application_object\"}", 65536)?
+    let id: Int = json_int(json_object_get(response, "object_id")?)?
+    let name: String = json_string(json_object_get(response, "class")?)?
+    return ok(QtObject { object_id: id, class_name: name })
+}
+
+pub fn exec(runtime: Qt6) -> Result[Int, String] {
+    return json_int(request_json(runtime, "{\"op\":\"exec\"}", 65536)?)
+}
+
 pub fn constructors(runtime: Qt6) -> Result[Json, String] {
     return request_json(runtime, "{\"op\":\"constructors\"}", 1048576)
 }
