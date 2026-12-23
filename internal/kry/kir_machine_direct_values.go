@@ -177,6 +177,14 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 			(expression.Name == "array_index_of" && expression.Type != "Option[Int]") {
 			return unsupported()
 		}
+	case "array_sort":
+		if !singleArg() || expression.Type != args[0].Type {
+			return unsupported()
+		}
+		items, ok := container(args[0].Type, "Array", 1)
+		if !ok || !(items[0] == "Int" || items[0] == "String" || strings.HasPrefix(items[0], "UInt")) {
+			return unsupported()
+		}
 	case "array_concat":
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != args[1].Type || expression.Type != args[0].Type {
 			return unsupported()
@@ -887,6 +895,17 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		}
 		machine.emitMoveImmediate(0)
 		return machine.bind(done)
+	case "array_sort":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x89, 0xc7, 0x48, 0x8b, 0x10, 0x31, 0xf6)
+		machine.arrayRuntimeUsed = true
+		if err := machine.emitLabelCall(machine.arraySliceLabel); err != nil {
+			return err
+		}
+		_, items, _ := parseKIRContainerType(expression.Type)
+		return machine.emitArraySort(items[0])
 	case "array_sum":
 		if len(args) != 1 {
 			return fmt.Errorf("direct KIR ELF array_sum expects one argument")

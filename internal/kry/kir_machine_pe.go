@@ -696,6 +696,19 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:array_sort":
+			if len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE array_sort requires one array")
+			}
+			array, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || array == nil || array.Type != expression.Type {
+				return fmt.Errorf("direct PE array_sort requires a matching array")
+			}
+			element, ok := directPEArrayElementType(array.Type)
+			if !ok || !(element == "Int" || element == "String" || directIntegerNumericType(element)) {
+				return fmt.Errorf("direct PE array_sort requires an Int, UInt, or String array")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:array_set":
 			if len(expression.Args) != 3 {
 				return fmt.Errorf("direct PE array_set requires an array, index, and value")
@@ -1942,6 +1955,25 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:array_sort":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			array, err := kirPEExpressionAt(lowerer.arena, expression.Args[0])
+			if err != nil || array == nil {
+				return fmt.Errorf("direct PE array_sort is missing its array")
+			}
+			element, _ := directPEArrayElementType(array.Type)
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x50)
+			machine.windowsStackDepth += 8
+			err = lowerer.emitArrayCopyFromStack()
+			machine.windowsStackDepth -= 8
+			if err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x48, 0x83, 0xc4, 0x08)
+			return machine.emitArraySort(element)
 		case "builtin:array_set":
 			return lowerer.emitArraySet(expression)
 		case "builtin:array_contains", "builtin:array_index_of":

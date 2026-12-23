@@ -32,30 +32,7 @@ func (lowerer *kirPEMachine) emitArraySet(expression *kirPEExpression) error {
 	// Allocate a matching array while the source pointer is on top of the stack.
 	machine.code = append(machine.code, 0x50)
 	machine.windowsStackDepth += 8
-	if err := lowerer.emitArrayAllocFromSource(); err != nil {
-		return err
-	}
-	machine.code = append(machine.code,
-		0x4c, 0x8b, 0x04, 0x24, // r8 = source
-		0x49, 0x8b, 0x08, 0x49, 0x83, 0xc0, 0x08, // length, source data
-		0x4c, 0x8d, 0x48, 0x08, // r9 = destination data
-	)
-	loop, copied := machine.newLabel(), machine.newLabel()
-	if err := machine.bind(loop); err != nil {
-		return err
-	}
-	machine.code = append(machine.code, 0x48, 0x85, 0xc9)
-	if err := machine.emitConditionalJump(0x84, copied); err != nil {
-		return err
-	}
-	machine.code = append(machine.code,
-		0x4d, 0x8b, 0x10, 0x4d, 0x89, 0x11, // copy one word
-		0x49, 0x83, 0xc0, 0x08, 0x49, 0x83, 0xc1, 0x08, 0x48, 0xff, 0xc9,
-	)
-	if err := machine.emitJump(loop); err != nil {
-		return err
-	}
-	if err := machine.bind(copied); err != nil {
+	if err := lowerer.emitArrayCopyFromStack(); err != nil {
 		return err
 	}
 	machine.code = append(machine.code,
@@ -81,4 +58,33 @@ func (lowerer *kirPEMachine) emitArraySet(expression *kirPEExpression) error {
 		return err
 	}
 	return machine.bind(done)
+}
+
+// Copy the array at the top of the stack, leaving the source pointer in place.
+func (lowerer *kirPEMachine) emitArrayCopyFromStack() error {
+	machine := lowerer.machine
+	if err := lowerer.emitArrayAllocFromSource(); err != nil {
+		return err
+	}
+	machine.code = append(machine.code,
+		0x4c, 0x8b, 0x04, 0x24, // r8 = source
+		0x49, 0x8b, 0x08, 0x49, 0x83, 0xc0, 0x08, // length, source data
+		0x4c, 0x8d, 0x48, 0x08, // r9 = destination data
+	)
+	loop, copied := machine.newLabel(), machine.newLabel()
+	if err := machine.bind(loop); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x85, 0xc9)
+	if err := machine.emitConditionalJump(0x84, copied); err != nil {
+		return err
+	}
+	machine.code = append(machine.code,
+		0x4d, 0x8b, 0x10, 0x4d, 0x89, 0x11,
+		0x49, 0x83, 0xc0, 0x08, 0x49, 0x83, 0xc1, 0x08, 0x48, 0xff, 0xc9,
+	)
+	if err := machine.emitJump(loop); err != nil {
+		return err
+	}
+	return machine.bind(copied)
 }

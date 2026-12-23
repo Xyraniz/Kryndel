@@ -214,6 +214,11 @@ Direct PE supports `array_set` for scalar arrays. It returns a new array
 on success and a String error for an out-of-range index. The original array
 remains unchanged.
 
+Both direct backends sort Int, unsigned integer, and String arrays by
+creating a copy and sorting it in place. String ordering uses byte order,
+matching the interpreter. The heap sort uses constant additional storage
+besides the copied array.
+
 The Linux String allocator and its corpus measurements are documented in
 [Linux direct String and array allocation](linux-string-allocation.md).
 
