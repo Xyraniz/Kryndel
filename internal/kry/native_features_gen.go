@@ -395,6 +395,7 @@ var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"ok":                         {},
 	"print":                      {},
 	"println":                    {},
+	"process_args":               {},
 	"replace":                    {},
 	"result_error":               {},
 	"result_unwrap":              {},

@@ -54,6 +54,7 @@ type directMachine struct {
 	intFromStringUsed      bool
 	bytesFromArrayLabel    int
 	processArgsLabel       int
+	processArgsUsed        bool
 	fsJoinPathLabel        int
 	fsAbsolutePathLabel    int
 	fsCreateDirLabel       int
@@ -505,6 +506,7 @@ const (
 	peImportGetFileInformationByHandle
 	peImportCloseHandle
 	peImportGetFullPathNameW
+	peImportGetCommandLineW
 	peImportCount
 )
 

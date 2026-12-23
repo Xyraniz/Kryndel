@@ -132,6 +132,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.processArgsUsed {
+		if err := machine.emitWindowsProcessArgsRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.fsStatUsed {
 		if err := machine.emitWindowsFSStatRuntime(); err != nil {
 			return nil, err
@@ -885,6 +890,11 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:process_args":
+			if len(expression.Args) != 0 || expression.Type != "Array[String]" {
+				return fmt.Errorf("direct PE process_args returns Array[String] and takes no arguments")
+			}
+			return nil
 		case "builtin:fs_is_file", "builtin:fs_is_dir", "builtin:fs_exists", "builtin:fs_file_size", "builtin:fs_file_modified_time":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE filesystem metadata requires one path")
@@ -2773,6 +2783,10 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:process_args":
+			machine := lowerer.machine
+			machine.processArgsUsed = true
+			return machine.emitLabelCall(machine.processArgsLabel)
 		case "builtin:fs_is_file", "builtin:fs_is_dir", "builtin:fs_exists", "builtin:fs_file_size", "builtin:fs_file_modified_time":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err
