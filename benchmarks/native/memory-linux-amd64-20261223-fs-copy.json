@@ -1,0 +1,53 @@
+{
+  "input_mib": 8,
+  "samples": {
+    "stream": [
+      {
+        "peak_rss_kib": 392,
+        "elapsed_seconds": 0.007225
+      },
+      {
+        "peak_rss_kib": 392,
+        "elapsed_seconds": 0.006856
+      },
+      {
+        "peak_rss_kib": 392,
+        "elapsed_seconds": 0.00564
+      },
+      {
+        "peak_rss_kib": 392,
+        "elapsed_seconds": 0.006097
+      },
+      {
+        "peak_rss_kib": 392,
+        "elapsed_seconds": 0.006176
+      }
+    ],
+    "buffered": [
+      {
+        "peak_rss_kib": 16384,
+        "elapsed_seconds": 0.016454
+      },
+      {
+        "peak_rss_kib": 16384,
+        "elapsed_seconds": 0.018913
+      },
+      {
+        "peak_rss_kib": 16384,
+        "elapsed_seconds": 0.02467
+      },
+      {
+        "peak_rss_kib": 16384,
+        "elapsed_seconds": 0.014964
+      },
+      {
+        "peak_rss_kib": 16384,
+        "elapsed_seconds": 0.018967
+      }
+    ]
+  },
+  "median_peak_rss_kib": {
+    "stream": 392,
+    "buffered": 16384
+  }
+}

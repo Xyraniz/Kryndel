@@ -185,3 +185,22 @@ To reproduce with two Linux compiler builds and rustc, run
 ```sh
 bash scripts/benchmark-temp-dir-cache.sh BEFORE_KRY AFTER_KRY 5
 ```
+
+### Streaming Linux file copies
+
+The direct ELF backend copies files through a fixed 64 KiB buffer and
+publishes the destination with the atomic file writer. The buffered comparison
+reads the entire input with fs_read_bytes before calling fs_write_bytes.
+
+On WSL2 Linux amd64, five samples copying an 8 MiB input gave a median peak
+RSS of 392 KiB for streaming and 16,384 KiB for the buffered program. The
+[individual measurements](../benchmarks/native/memory-linux-amd64-20261223-fs-copy.json)
+include elapsed times. Other validation jobs were running during measurement.
+Both programs produced the same SHA-256 output. These results cover this
+workload and do not establish a general comparison with Rust.
+
+To repeat the measurement on Linux with GNU time, run
+
+```sh
+python3 scripts/benchmark-fs-copy-streaming.py /path/to/kry
+```
