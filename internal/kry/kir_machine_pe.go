@@ -1111,6 +1111,11 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
+		case "builtin:datetime_unix_ms":
+			if len(expression.Args) != 0 || expression.Type != "Int" {
+				return fmt.Errorf("direct PE datetime_unix_ms requires no arguments and returns Int")
+			}
+			return nil
 		case "builtin:sleep_ms":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE sleep_ms requires one Int")
@@ -3149,6 +3154,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			machine.windowsStackDepth -= 8
 			machine.fsJoinPathUsed = true
 			return machine.emitLabelCall(machine.fsJoinPathLabel)
+		case "builtin:datetime_unix_ms":
+			return lowerer.machine.emitUnixMilliseconds()
 		case "builtin:sleep_ms":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

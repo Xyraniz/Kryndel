@@ -49,6 +49,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		}
 	}
 	switch expression.Name {
+	case "datetime_unix_ms":
+		if len(args) != 0 || expression.Type != "Int" {
+			return unsupported()
+		}
 	case "sleep_ms":
 		result, ok := container(expression.Type, "Result", 2)
 		if !singleArg() || args[0].Type != "Int" || !ok || result[0] != "Nil" || result[1] != "String" {
@@ -993,6 +997,8 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 	machine := builder.machine
 	args := builder.exprArgs(expression)
 	switch expression.Name {
+	case "datetime_unix_ms":
+		return machine.emitUnixMilliseconds()
 	case "sleep_ms":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

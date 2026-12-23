@@ -539,6 +539,7 @@ const (
 	peImportFindClose
 	peImportGetFileInformationByHandleEx
 	peImportSetFileInformationByHandle
+	peImportGetSystemTimeAsFileTime
 	peImportBCryptGenRandom
 	peImportNtCreateFile
 	peImportCount
