@@ -699,7 +699,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
-		case "builtin:hex_decode":
+		case "builtin:hex_decode", "builtin:base64_decode":
 			success, failure, ok := directPEResultElementTypes(expression.Type)
 			if len(expression.Args) != 1 || !ok || success != "Bytes" || failure != "String" {
 				return fmt.Errorf("direct PE hex_decode requires String and returns Result[Bytes,String]")
@@ -709,13 +709,13 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE hex_decode requires String")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
-		case "builtin:hex_encode":
+		case "builtin:hex_encode", "builtin:base64_encode":
 			if len(expression.Args) != 1 || expression.Type != "String" {
-				return fmt.Errorf("direct PE hex_encode requires Bytes and returns String")
+				return fmt.Errorf("direct PE byte encoding requires Bytes and returns String")
 			}
 			argument, err := kirPEExpressionAt(arena, expression.Args[0])
 			if err != nil || argument == nil || argument.Type != "Bytes" {
-				return fmt.Errorf("direct PE hex_encode requires Bytes")
+				return fmt.Errorf("direct PE byte encoding requires Bytes")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:string_to_bytes", "builtin:bytes_to_string", "builtin:bytes", "builtin:bytes_from_u8", "builtin:u8_array":
@@ -2007,6 +2007,10 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitHexDecode(expression.Args[0])
 		case "builtin:hex_encode":
 			return lowerer.emitHexEncode(expression.Args[0])
+		case "builtin:base64_encode":
+			return lowerer.emitBase64Encode(expression.Args[0])
+		case "builtin:base64_decode":
+			return lowerer.emitBase64Decode(expression.Args[0])
 		case "builtin:string_to_bytes":
 			return lowerer.emitExpr(expression.Args[0])
 		case "builtin:bytes_to_string":
