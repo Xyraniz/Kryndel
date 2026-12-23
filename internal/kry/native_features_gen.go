@@ -356,6 +356,7 @@ var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"err":                        {},
 	"float":                      {},
 	"floor":                      {},
+	"fs_join_path":               {},
 	"hex_decode":                 {},
 	"hex_encode":                 {},
 	"int":                        {},

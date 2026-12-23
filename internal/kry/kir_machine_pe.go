@@ -132,6 +132,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.fsJoinPathUsed {
+		if err := machine.emitWindowsFSJoinPathRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.sha256Used {
 		if err := machine.emitSHA256Runtime(); err != nil {
 			return nil, err
@@ -870,6 +875,21 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_join_path":
+			if len(expression.Args) != 2 || expression.Type != "String" {
+				return fmt.Errorf("direct PE fs_join_path requires String and Array[String]")
+			}
+			for index, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				want := []string{"String", "Array[String]"}[index]
+				if err != nil || argument == nil || argument.Type != want {
+					return fmt.Errorf("direct PE fs_join_path has incompatible types")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:sleep_ms":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE sleep_ms requires one Int")
@@ -2714,6 +2734,20 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_join_path":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x50)
+			machine.windowsStackDepth += 8
+			if err := lowerer.emitExpr(expression.Args[1]); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x48, 0x89, 0xc6, 0x5f)
+			machine.windowsStackDepth -= 8
+			machine.fsJoinPathUsed = true
+			return machine.emitLabelCall(machine.fsJoinPathLabel)
 		case "builtin:sleep_ms":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err
