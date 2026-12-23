@@ -4,7 +4,7 @@ import "fmt"
 
 // The haystack is on the stack and the needle is in RAX.
 func (machine *directMachine) emitStringPredicate(mode string) error {
-	if mode != "contains" && mode != "starts_with" && mode != "ends_with" {
+	if mode != "contains" && mode != "starts_with" && mode != "ends_with" && mode != "index_of" {
 		return fmt.Errorf("direct backend does not lower string predicate %q", mode)
 	}
 	// r8=haystack, r9=needle, r10=haystack length, r11=needle length.
@@ -24,7 +24,7 @@ func (machine *directMachine) emitStringPredicate(mode string) error {
 	innerLabel := machine.newLabel()
 	mismatchLabel := machine.newLabel()
 	outerLabel := innerLabel
-	if mode == "contains" {
+	if mode == "contains" || mode == "index_of" {
 		outerLabel = machine.newLabel()
 		if err := machine.bind(outerLabel); err != nil {
 			return err
@@ -57,7 +57,7 @@ func (machine *directMachine) emitStringPredicate(mode string) error {
 	if err := machine.bind(mismatchLabel); err != nil {
 		return err
 	}
-	if mode == "contains" {
+	if mode == "contains" || mode == "index_of" {
 		machine.code = append(machine.code, 0x48, 0xff, 0xc2)
 		if err := machine.emitJump(outerLabel); err != nil {
 			return err
@@ -70,13 +70,42 @@ func (machine *directMachine) emitStringPredicate(mode string) error {
 	if err := machine.bind(foundLabel); err != nil {
 		return err
 	}
-	machine.emitMoveImmediate(1)
+	if mode == "index_of" {
+		// Count code points before the matching byte offset in RDX.
+		loop, next := machine.newLabel(), machine.newLabel()
+		machine.code = append(machine.code, 0x31, 0xc0, 0x31, 0xc9)
+		if err := machine.bind(loop); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x39, 0xd1)
+		if err := machine.emitConditionalJump(0x83, doneLabel); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x45, 0x0f, 0xb6, 0x5c, 0x08, 0x08, 0x41, 0x83, 0xe3, 0xc0, 0x41, 0x81, 0xfb, 0x80, 0, 0, 0)
+		if err := machine.emitConditionalJump(0x84, next); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0xff, 0xc0)
+		if err := machine.bind(next); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0xff, 0xc1)
+		if err := machine.emitJump(loop); err != nil {
+			return err
+		}
+	} else {
+		machine.emitMoveImmediate(1)
+	}
 	if err := machine.emitJump(doneLabel); err != nil {
 		return err
 	}
 	if err := machine.bind(falseLabel); err != nil {
 		return err
 	}
-	machine.emitMoveImmediate(0)
+	if mode == "index_of" {
+		machine.emitMoveImmediate(^uint64(0))
+	} else {
+		machine.emitMoveImmediate(0)
+	}
 	return machine.bind(doneLabel)
 }

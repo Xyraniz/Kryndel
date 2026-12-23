@@ -700,6 +700,56 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:array_pop":
+			if len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE array_pop requires one array")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil {
+				return fmt.Errorf("direct PE array_pop requires an array")
+			}
+			element, array := directPEArrayElementType(argument.Type)
+			result, option := directPEOptionElementType(expression.Type)
+			if !array || !option || element != result {
+				return fmt.Errorf("direct PE array_pop requires a matching scalar Option")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:array_slice_range":
+			if len(expression.Args) != 3 {
+				return fmt.Errorf("direct PE array_slice_range requires an array and two Int indices")
+			}
+			array, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || array == nil || array.Type != expression.Type {
+				return fmt.Errorf("direct PE array_slice_range requires a matching scalar array")
+			}
+			if _, ok := directPEArrayElementType(array.Type); !ok {
+				return fmt.Errorf("direct PE array_slice_range requires a scalar array")
+			}
+			for index, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil || index > 0 && argument.Type != "Int" {
+					return fmt.Errorf("direct PE array_slice_range requires Int indices")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
+		case "builtin:string_index_of":
+			result, ok := directPEOptionElementType(expression.Type)
+			if len(expression.Args) != 2 || !ok || result != "Int" {
+				return fmt.Errorf("direct PE string_index_of requires two Strings and returns Option[Int]")
+			}
+			for _, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil || argument.Type != "String" {
+					return fmt.Errorf("direct PE string_index_of requires two Strings")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:string_slice":
 			success, failure, ok := directPEResultElementTypes(expression.Type)
 			if len(expression.Args) != 3 || !ok || success != "String" || failure != "String" {
@@ -2073,6 +2123,12 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:array_pop":
+			return lowerer.emitArrayPop(expression.Args[0])
+		case "builtin:array_slice_range":
+			return lowerer.emitArraySliceRange(expression.Args)
+		case "builtin:string_index_of":
+			return lowerer.emitStringIndex(expression.Args)
 		case "builtin:string_slice":
 			return lowerer.emitStringSlice(expression.Args)
 		case "builtin:string_repeat":

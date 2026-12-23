@@ -170,6 +170,24 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if len(args) != 3 || args[0] == nil || args[1] == nil || args[2] == nil || args[0].Type != "String" || args[1].Type != "Int" || args[2].Type != "Int" || !ok || result[0] != "String" || result[1] != "String" {
 			return unsupported()
 		}
+	case "string_index_of":
+		result, ok := container(expression.Type, "Option", 1)
+		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "String" || args[1].Type != "String" || !ok || result[0] != "Int" {
+			return unsupported()
+		}
+	case "array_slice_range":
+		if len(args) != 3 || args[0] == nil || args[1] == nil || args[2] == nil || !strings.HasPrefix(args[0].Type, "Array[") || args[1].Type != "Int" || args[2].Type != "Int" || expression.Type != args[0].Type {
+			return unsupported()
+		}
+	case "array_pop":
+		if !singleArg() {
+			return unsupported()
+		}
+		array, arrayOK := container(args[0].Type, "Array", 1)
+		option, optionOK := container(expression.Type, "Option", 1)
+		if !arrayOK || !optionOK || array[0] != option[0] {
+			return unsupported()
+		}
 	case "crypto_xor", "crypto_constant_time_equal":
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "Bytes" || args[1].Type != "Bytes" {
 			return unsupported()
@@ -856,6 +874,12 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitStringRepeat(args)
 	case "string_slice":
 		return builder.emitStringSlice(args)
+	case "string_index_of":
+		return builder.emitStringIndex(args)
+	case "array_slice_range":
+		return builder.emitArraySliceRange(args)
+	case "array_pop":
+		return builder.emitArrayPop(args[0])
 	case "crypto_xor", "crypto_constant_time_equal":
 		return builder.emitByteCrypto(args, expression.Name == "crypto_xor")
 	case "fs_read_text":

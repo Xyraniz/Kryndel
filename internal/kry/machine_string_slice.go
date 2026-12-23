@@ -1,7 +1,7 @@
 package kry
 
-// Normalize a signed code-point index in RAX to the range 0..R10.
-func (machine *directMachine) emitNormalizeStringIndex() error {
+// Normalize a signed slice index in RAX to the range 0..R10.
+func (machine *directMachine) emitNormalizeSliceIndex() error {
 	nonnegative, bounded := machine.newLabel(), machine.newLabel()
 	machine.code = append(machine.code, 0x48, 0x85, 0xc0)
 	if err := machine.emitConditionalJump(0x89, nonnegative); err != nil {
@@ -52,11 +52,11 @@ func (machine *directMachine) emitStringSliceBounds() error {
 		return err
 	}
 	machine.code = append(machine.code, 0x48, 0x8b, 0x44, 0x24, 0x08)
-	if err := machine.emitNormalizeStringIndex(); err != nil {
+	if err := machine.emitNormalizeSliceIndex(); err != nil {
 		return err
 	}
 	machine.code = append(machine.code, 0x48, 0x89, 0xc6, 0x48, 0x8b, 0x04, 0x24)
-	if err := machine.emitNormalizeStringIndex(); err != nil {
+	if err := machine.emitNormalizeSliceIndex(); err != nil {
 		return err
 	}
 	endReady := machine.newLabel()
