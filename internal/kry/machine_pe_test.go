@@ -404,6 +404,89 @@ println(values[1])`},
 	}
 }
 
+func TestDirectPEArrayCompositionMatchesInterpreter(t *testing.T) {
+	for _, test := range []struct{ name, source string }{
+		{"push and concat", `fn mark(value: String) -> String { println(value); return value }
+let original: Array[String] = ["a", "b"]
+let grown: Array[String] = array_push(original, mark("c"))
+let joined: Array[String] = array_concat(grown, [mark("d"), mark("e")])
+println(len(original))
+println(joined[0])
+println(joined[2])
+println(joined[4])`},
+		{"empty inputs", `let empty: Array[Bool] = []
+let one: Array[Bool] = array_push(empty, true)
+let left: Array[Bool] = array_concat(empty, one)
+let right: Array[Bool] = array_concat(one, empty)
+println(left[0])
+println(right[0])
+println(len(array_concat(empty, empty)))`},
+		{"indices", `let values: Array[UInt8] = [u8(8), u8(9), u8(10)]
+let indices: Array[Int] = array_indices(values)
+println(len(indices))
+println(indices[0])
+println(indices[2])
+let empty: Array[String] = []
+println(len(array_indices(empty)))`},
+		{"nested calls", `fn values() -> Array[Int] { println(1); return [2, 3] }
+fn item() -> Int { println(4); return 5 }
+let result: Array[Int] = array_concat(array_push(values(), item()), array_reverse(values()))
+println(array_sum(result))
+println(result[3])`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			out, diagnostic, nativeOut, nativeErr, status := runDirectPEBuiltinOutcome(t, test.source, DefaultLimits())
+			wantStatus, wantErr := 0, ""
+			if diagnostic != nil {
+				wantStatus, wantErr = 1, "kryndel: "+diagnostic.Message+"\n"
+			}
+			if nativeOut != out || nativeErr != wantErr || status != wantStatus {
+				t.Fatalf("PE output/stderr/status = %q/%q/%d, want %q/%q/%d", nativeOut, nativeErr, status, out, wantErr, wantStatus)
+			}
+		})
+	}
+}
+
+func TestDirectPEArrayCompositionCorpus(t *testing.T) {
+	var source strings.Builder
+	for size := 0; size <= 32; size++ {
+		fmt.Fprintf(&source, "let a%d: Array[Int] = [", size)
+		for i := 0; i < size; i++ {
+			if i != 0 {
+				source.WriteString(", ")
+			}
+			fmt.Fprintf(&source, "%d", i*17-size)
+		}
+		fmt.Fprintf(&source, "]\nlet b%d: Array[Int] = array_push(a%d, %d)\n", size, size, -size)
+		fmt.Fprintf(&source, "let c%d: Array[Int] = array_concat(b%d, a%d)\n", size, size, size)
+		fmt.Fprintf(&source, "let i%d: Array[Int] = array_indices(c%d)\n", size, size)
+		for i := 0; i < 2*size+1; i++ {
+			fmt.Fprintf(&source, "println(c%d[i%d[%d]])\n", size, size, i)
+		}
+	}
+	out, diagnostic, nativeOut, nativeErr, status := runDirectPEBuiltinOutcome(t, source.String(), DefaultLimits())
+	if diagnostic != nil || nativeErr != "" || status != 0 || nativeOut != out {
+		t.Fatalf("composition corpus differs: diagnostic=%v, stderr=%q, status=%d, output lengths=%d/%d", diagnostic, nativeErr, status, len(nativeOut), len(out))
+	}
+}
+
+func TestDirectPEArrayCompositionSizeLimit(t *testing.T) {
+	for _, source := range []string{
+		`println(len(array_push([1, 2, 3, 4], 5)))`,
+		`println(len(array_concat([1, 2, 3], [4, 5])))`,
+	} {
+		limits := DefaultLimits()
+		limits.MaxArrayElements = 4
+		out, diagnostic, nativeOut, nativeErr, status := runDirectPEBuiltinOutcome(t, source, limits)
+		if diagnostic == nil || diagnostic.Message != "array size limit exceeded" {
+			t.Fatalf("interpreter diagnostic = %#v, want array size limit exceeded", diagnostic)
+		}
+		if nativeOut != out || nativeErr != "kryndel: array size limit exceeded\n" || status != 1 {
+			t.Fatalf("PE output/stderr/status = %q/%q/%d, want %q/limit error/1", nativeOut, nativeErr, status, out)
+		}
+	}
+}
+
 func TestDirectPERejectsPrintingScalarArrays(t *testing.T) {
 	for _, source := range []string{
 		`let values: Array[String] = ["x"]

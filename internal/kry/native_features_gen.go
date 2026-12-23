@@ -238,6 +238,9 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"unwrap_or":        {},
 }
 var generatedDirectPEBuiltinCases = map[string]struct{}{
+	"array_concat":  {},
+	"array_indices": {},
+	"array_push":    {},
 	"array_reverse": {},
 	"array_sum":     {},
 	"len":           {},

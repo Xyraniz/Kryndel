@@ -110,7 +110,7 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 	if err := collectKIRPEFunctions(arena, validated.functions); err != nil {
 		return nil, fmt.Errorf("direct PE function setup: %w", err)
 	}
-	lowerer := &kirPEMachine{machine: machine, arena: arena, program: validated, entry: entry, maxWallTimeMS: limits.MaxWallTimeMS}
+	lowerer := &kirPEMachine{machine: machine, arena: arena, program: validated, entry: entry, maxWallTimeMS: limits.MaxWallTimeMS, maxArrayElements: limits.MaxArrayElements}
 	machine.outputLimitLabel = lowerer.runtimeFailureLabel("output limit exceeded")
 	for _, function := range validated.functions {
 		if err := lowerer.collectFunctionParameters(function); err != nil {
@@ -160,16 +160,17 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 }
 
 type kirPEMachine struct {
-	machine       *directMachine
-	arena         *KIRArena
-	program       *kirPEValidatedProgram
-	entry         *kirPEFunction
-	current       *kirPEFunction
-	scopes        []map[kirPEBindingID]machineSlot
-	loops         []machineLoop
-	inFunction    bool
-	maxWallTimeMS int64
-	failures      []kirPERuntimeFailure
+	machine          *directMachine
+	arena            *KIRArena
+	program          *kirPEValidatedProgram
+	entry            *kirPEFunction
+	current          *kirPEFunction
+	scopes           []map[kirPEBindingID]machineSlot
+	loops            []machineLoop
+	inFunction       bool
+	maxWallTimeMS    int64
+	maxArrayElements int
+	failures         []kirPERuntimeFailure
 }
 
 type kirPERuntimeFailure struct {
@@ -710,6 +711,41 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE array_sum requires Array[Int]")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:array_push", "builtin:array_concat", "builtin:array_indices":
+			wantArgs := 2
+			if expression.CallTarget == "builtin:array_indices" {
+				wantArgs = 1
+			}
+			if len(expression.Args) != wantArgs || !expression.Args[0].Present {
+				return fmt.Errorf("direct PE array composition requires a scalar array")
+			}
+			arrayType := arena.Expressions[expression.Args[0].Index].Value.Type
+			elementType, ok := directPEArrayElementType(arrayType)
+			if !ok {
+				return fmt.Errorf("direct PE array composition requires a scalar array")
+			}
+			if expression.CallTarget == "builtin:array_indices" {
+				if expression.Type != "Array[Int]" {
+					return fmt.Errorf("direct PE array_indices must return Array[Int]")
+				}
+			} else {
+				if !expression.Args[1].Present || expression.Type != arrayType {
+					return fmt.Errorf("direct PE array composition requires matching types")
+				}
+				wantType := elementType
+				if expression.CallTarget == "builtin:array_concat" {
+					wantType = arrayType
+				}
+				if arena.Expressions[expression.Args[1].Index].Value.Type != wantType {
+					return fmt.Errorf("direct PE array composition requires matching types")
+				}
+			}
+			for _, argument := range expression.Args {
+				if err := validateKIRDirectPEExpr(arena, argument, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:array_reverse":
 			_, array := directPEArrayElementType(expression.Type)
 			if len(expression.Args) != 1 || !expression.Args[0].Present || !array || arena.Expressions[expression.Args[0].Index].Value.Type != expression.Type {
@@ -1315,6 +1351,130 @@ func (lowerer *kirPEMachine) emitArrayAllocFromSource() error {
 	return nil
 }
 
+// Allocate an array whose length is in RAX. Preserve the length across heap calls.
+func (lowerer *kirPEMachine) emitArrayAllocFromLength() error {
+	machine := lowerer.machine
+	// Reject lengths whose header and elements cannot fit in an address.
+	machine.code = append(machine.code, 0x48, 0xba, 0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x1f, 0x48, 0x39, 0xd0)
+	if err := machine.emitConditionalJump(0x87, machine.trapLabel); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x50)
+	machine.windowsStackDepth += 8
+	defer func() { machine.windowsStackDepth -= 8 }()
+	frame := 32 + (16-machine.windowsStackDepth%16)%16
+	machine.code = append(machine.code, 0x48, 0x83, 0xec, byte(frame))
+	machine.windowsStackDepth += frame
+	defer func() { machine.windowsStackDepth -= frame }()
+	machine.emitPEImportedCall(peImportGetProcessHeap)
+	machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+	if err := machine.emitConditionalJump(0x84, machine.trapLabel); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x89, 0xc1, 0x31, 0xd2, 0x4c, 0x8b, 0x44, 0x24, byte(frame), 0x4e, 0x8d, 0x04, 0xc5, 0x08, 0, 0, 0)
+	machine.emitPEImportedCall(peImportHeapAlloc)
+	machine.code = append(machine.code, 0x48, 0x85, 0xc0)
+	if err := machine.emitConditionalJump(0x84, machine.trapLabel); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x8b, 0x4c, 0x24, byte(frame), 0x48, 0x89, 0x08, 0x48, 0x83, 0xc4, byte(frame+8))
+	return nil
+}
+
+// Copy R8's array into RAX's array, starting at destination index R10.
+// Advance R10 by the number of copied elements.
+func (lowerer *kirPEMachine) emitArrayCopy() error {
+	machine := lowerer.machine
+	machine.code = append(machine.code, 0x49, 0x8b, 0x08, 0x31, 0xd2, 0x48, 0x85, 0xc9)
+	loop, done := machine.newLabel(), machine.newLabel()
+	if err := machine.emitConditionalJump(0x84, done); err != nil {
+		return err
+	}
+	if err := machine.bind(loop); err != nil {
+		return err
+	}
+	machine.code = append(machine.code,
+		0x4d, 0x8b, 0x4c, 0xd0, 0x08, // R9 = source[RDX]
+		0x4e, 0x89, 0x4c, 0xd0, 0x08, // destination[R10] = R9
+		0x48, 0xff, 0xc2, 0x49, 0xff, 0xc2, 0x48, 0xff, 0xc9)
+	if err := machine.emitConditionalJump(0x85, loop); err != nil {
+		return err
+	}
+	return machine.bind(done)
+}
+
+func (lowerer *kirPEMachine) emitArrayComposition(expression *kirPEExpression) error {
+	machine := lowerer.machine
+	if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+		return err
+	}
+	if expression.CallTarget == "builtin:array_indices" {
+		machine.code = append(machine.code, 0x48, 0x8b, 0x00)
+		if err := lowerer.emitArrayAllocFromLength(); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x31, 0xc9, 0x48, 0x83, 0x38, 0x00)
+		loop, done := machine.newLabel(), machine.newLabel()
+		if err := machine.emitConditionalJump(0x84, done); err != nil {
+			return err
+		}
+		if err := machine.bind(loop); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x89, 0x4c, 0xc8, 0x08, 0x48, 0xff, 0xc1, 0x48, 0x3b, 0x08)
+		if err := machine.emitConditionalJump(0x82, loop); err != nil {
+			return err
+		}
+		return machine.bind(done)
+	}
+	machine.code = append(machine.code, 0x50)
+	machine.windowsStackDepth += 8
+	defer func() { machine.windowsStackDepth -= 8 }()
+	if err := lowerer.emitExpr(expression.Args[1]); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x50, 0x48, 0x8b, 0x54, 0x24, 0x08, 0x48, 0x8b, 0x02)
+	machine.windowsStackDepth += 8
+	defer func() { machine.windowsStackDepth -= 8 }()
+	if expression.CallTarget == "builtin:array_push" {
+		machine.code = append(machine.code, 0x48, 0x83, 0xc0, 0x01)
+	} else {
+		machine.code = append(machine.code, 0x48, 0x8b, 0x0c, 0x24, 0x48, 0x03, 0x01)
+	}
+	if err := machine.emitConditionalJump(0x82, machine.trapLabel); err != nil {
+		return err
+	}
+	if lowerer.maxArrayElements < 0 {
+		return machine.emitJump(lowerer.runtimeFailureLabel("array size limit exceeded"))
+	}
+	// RAX contains the resulting length after push or concatenation.
+	machine.code = append(machine.code, 0x48, 0xba)
+	var limit [8]byte
+	binary.LittleEndian.PutUint64(limit[:], uint64(lowerer.maxArrayElements))
+	machine.code = append(machine.code, limit[:]...)
+	machine.code = append(machine.code, 0x48, 0x39, 0xd0)
+	if err := machine.emitConditionalJump(0x87, lowerer.runtimeFailureLabel("array size limit exceeded")); err != nil {
+		return err
+	}
+	if err := lowerer.emitArrayAllocFromLength(); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x4c, 0x8b, 0x44, 0x24, 0x08, 0x45, 0x31, 0xd2)
+	if err := lowerer.emitArrayCopy(); err != nil {
+		return err
+	}
+	if expression.CallTarget == "builtin:array_push" {
+		machine.code = append(machine.code, 0x4c, 0x8b, 0x0c, 0x24, 0x4e, 0x89, 0x4c, 0xd0, 0x08)
+	} else {
+		machine.code = append(machine.code, 0x4c, 0x8b, 0x04, 0x24)
+		if err := lowerer.emitArrayCopy(); err != nil {
+			return err
+		}
+	}
+	machine.code = append(machine.code, 0x48, 0x83, 0xc4, 0x10)
+	return nil
+}
+
 func (lowerer *kirPEMachine) emitScalarConstant(value KIRValue) error {
 	switch value.Kind {
 	case "int":
@@ -1502,6 +1662,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				return err
 			}
 			return machine.bind(done)
+		case "builtin:array_push", "builtin:array_concat", "builtin:array_indices":
+			return lowerer.emitArrayComposition(expression)
 		case "builtin:array_reverse":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE array_reverse expects one argument")

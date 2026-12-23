@@ -21,6 +21,8 @@ The Windows direct PE backend supports arrays of `Int`, `Bool`, `String`,
 `UInt8`, `UInt16`, `UInt32`, and `UInt64`. These arrays can be passed to
 and returned from functions, indexed, measured with `len`, and copied in
 reverse order with `array_reverse`. `array_sum` accepts only `Array[Int]`.
+Use `array_push` and `array_concat` to create new arrays without changing
+their inputs. `array_indices` returns an `Array[Int]` of the valid indices.
 Printing an entire array and nested arrays remain unsupported by this backend.
 
 ## Command contract
