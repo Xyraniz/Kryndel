@@ -160,6 +160,23 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "Array[String]" || args[1].Type != "String" || expression.Type != "String" {
 			return unsupported()
 		}
+	case "string_repeat":
+		result, ok := container(expression.Type, "Result", 2)
+		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "String" || args[1].Type != "Int" || !ok || result[0] != "String" || result[1] != "String" {
+			return unsupported()
+		}
+	case "crypto_xor", "crypto_constant_time_equal":
+		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "Bytes" || args[1].Type != "Bytes" {
+			return unsupported()
+		}
+		if expression.Name == "crypto_xor" {
+			result, ok := container(expression.Type, "Result", 2)
+			if !ok || result[0] != "Bytes" || result[1] != "String" {
+				return unsupported()
+			}
+		} else if expression.Type != "Bool" {
+			return unsupported()
+		}
 	case "fs_write_bytes":
 		if len(args) != 2 || args[0] == nil || args[0].Type != "String" || args[1] == nil || args[1].Type != "Bytes" {
 			return unsupported()
@@ -830,6 +847,10 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return machine.emitHexDecodeELF()
 	case "array_join":
 		return builder.emitArrayJoin(args)
+	case "string_repeat":
+		return builder.emitStringRepeat(args)
+	case "crypto_xor", "crypto_constant_time_equal":
+		return builder.emitByteCrypto(args, expression.Name == "crypto_xor")
 	case "fs_read_text":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

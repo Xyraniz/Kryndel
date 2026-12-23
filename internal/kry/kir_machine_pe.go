@@ -110,7 +110,7 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 	if err := collectKIRPEFunctions(arena, validated.functions); err != nil {
 		return nil, fmt.Errorf("direct PE function setup: %w", err)
 	}
-	lowerer := &kirPEMachine{machine: machine, arena: arena, program: validated, entry: entry, maxWallTimeMS: limits.MaxWallTimeMS, maxArrayElements: limits.MaxArrayElements}
+	lowerer := &kirPEMachine{machine: machine, arena: arena, program: validated, entry: entry, maxWallTimeMS: limits.MaxWallTimeMS, maxArrayElements: limits.MaxArrayElements, maxStringBytes: limits.MaxStringBytes}
 	machine.outputLimitLabel = lowerer.runtimeFailureLabel("output limit exceeded")
 	for _, function := range validated.functions {
 		if err := lowerer.collectFunctionParameters(function); err != nil {
@@ -170,6 +170,7 @@ type kirPEMachine struct {
 	inFunction       bool
 	maxWallTimeMS    int64
 	maxArrayElements int
+	maxStringBytes   int
 	failures         []kirPERuntimeFailure
 }
 
@@ -699,6 +700,46 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:string_repeat":
+			if len(expression.Args) != 2 {
+				return fmt.Errorf("direct PE string_repeat requires String and Int")
+			}
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if !ok || success != "String" || failure != "String" {
+				return fmt.Errorf("direct PE string_repeat requires Result[String,String]")
+			}
+			for index, expected := range []string{"String", "Int"} {
+				argument, err := kirPEExpressionAt(arena, expression.Args[index])
+				if err != nil || argument == nil || argument.Type != expected {
+					return fmt.Errorf("direct PE string_repeat requires String and Int")
+				}
+				if err := validateKIRDirectPEExpr(arena, expression.Args[index], false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
+		case "builtin:crypto_xor", "builtin:crypto_constant_time_equal":
+			if len(expression.Args) != 2 {
+				return fmt.Errorf("direct PE byte crypto requires two Bytes arguments")
+			}
+			if expression.CallTarget == "builtin:crypto_xor" {
+				success, failure, ok := directPEResultElementTypes(expression.Type)
+				if !ok || success != "Bytes" || failure != "String" {
+					return fmt.Errorf("direct PE crypto_xor requires Result[Bytes,String]")
+				}
+			} else if expression.Type != "Bool" {
+				return fmt.Errorf("direct PE byte comparison requires Bool")
+			}
+			for _, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil || argument.Type != "Bytes" {
+					return fmt.Errorf("direct PE byte crypto requires Bytes")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:array_join":
 			if len(expression.Args) != 2 || expression.Type != "String" {
 				return fmt.Errorf("direct PE array_join requires Array[String] and String")
@@ -2017,6 +2058,10 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:string_repeat":
+			return lowerer.emitStringRepeat(expression.Args)
+		case "builtin:crypto_xor", "builtin:crypto_constant_time_equal":
+			return lowerer.emitByteCrypto(expression.Args, expression.CallTarget == "builtin:crypto_xor")
 		case "builtin:array_join":
 			return lowerer.emitArrayJoin(expression.Args)
 		case "builtin:hex_decode":
