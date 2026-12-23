@@ -102,6 +102,9 @@ func (builder *kirDirectBuilder) expandDirectFunctionCalls(statements []*KIRStmt
 				}
 			}
 		}
+		if expression.CallTarget == "builtin:poly_dispatch" {
+			return builder.recordPolyCallSites(expression)
+		}
 		prefix, target, ok := strings.Cut(expression.CallTarget, ":")
 		if !ok || prefix != "function" {
 			return nil

@@ -104,6 +104,9 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 		function.label = machine.newLabel()
 		machine.functionLabels[function.target] = function.label
 	}
+	if err := preparePEPolyHandlers(machine, arena, validated.functions); err != nil {
+		return nil, err
+	}
 	entrySlots, entryNext, err := collectKIRPEBindings(arena, validated.entry, nil, "<entry>")
 	if err != nil {
 		return nil, fmt.Errorf("direct PE entry setup: %w", err)
@@ -130,6 +133,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 	}
 	if machine.rfc3339NanoUsed {
 		if err := machine.emitRFC3339NanoRuntime(); err != nil {
+			return nil, err
+		}
+	}
+	if machine.polyDispatchUsed {
+		if err := machine.emitPolyDispatchRuntime(); err != nil {
 			return nil, err
 		}
 	}
@@ -1110,6 +1118,32 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				want := []string{"String", "Array[String]"}[index]
 				if err != nil || argument == nil || argument.Type != want {
 					return fmt.Errorf("direct PE fs_join_path has incompatible types")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
+		case "builtin:poly_register", "builtin:poly_reorder", "builtin:poly_dispatch":
+			want := []string{"String", "String"}
+			resultType := "Nil"
+			if expression.CallTarget == "builtin:poly_register" {
+				want = append(want, "Int")
+			}
+			if expression.CallTarget == "builtin:poly_reorder" {
+				want = append(want, "String")
+			}
+			if expression.CallTarget == "builtin:poly_dispatch" {
+				resultType = "String"
+			}
+			value, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != len(want) || !ok || value != resultType || failure != "String" {
+				return fmt.Errorf("direct PE polymorphic dispatch has incompatible types")
+			}
+			for index, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil || argument.Type != want[index] {
+					return fmt.Errorf("direct PE polymorphic dispatch requires %s", want[index])
 				}
 				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
 					return err
@@ -2176,7 +2210,7 @@ func (lowerer *kirPEMachine) collectFunctionParameters(function *kirPEFunction) 
 func (lowerer *kirPEMachine) emitEntry() error {
 	machine := lowerer.machine
 	machine.code = append(machine.code, 0x55, 0x48, 0x89, 0xe5)
-	frame := (int(lowerer.entry.nextSlot) + 64 + 15) &^ 15
+	frame := (int(lowerer.entry.nextSlot) + 160 + 15) &^ 15
 	if frame > 0 {
 		machine.code = append(machine.code, 0x48, 0x81, 0xec)
 		var size [4]byte
@@ -2185,6 +2219,7 @@ func (lowerer *kirPEMachine) emitEntry() error {
 	}
 	machine.bufferOffset = lowerer.entry.nextSlot + 1
 	machine.emitOutputCounterInit(lowerer.entry.nextSlot + 32)
+	machine.code = append(machine.code, 0x49, 0xc7, 0x47, 0x88, 0, 0, 0, 0)
 	lowerer.current = lowerer.entry
 	lowerer.scopes = []map[kirPEBindingID]machineSlot{{}}
 	lowerer.loops = nil
@@ -3164,6 +3199,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			machine.windowsStackDepth -= 8
 			machine.fsJoinPathUsed = true
 			return machine.emitLabelCall(machine.fsJoinPathLabel)
+		case "builtin:poly_register", "builtin:poly_reorder", "builtin:poly_dispatch":
+			return lowerer.emitPolyBuiltin(expression)
 		case "builtin:datetime_now":
 			return lowerer.machine.emitDateTimeNow()
 		case "builtin:datetime_unix_ms":

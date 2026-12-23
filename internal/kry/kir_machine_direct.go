@@ -44,6 +44,7 @@ type kirDirectBuilder struct {
 	functionDecls    map[string]*KIRFunction
 	rootFunctionCall map[*KIRExpr]*kirDirectFunction
 	callSiteIDs      map[*KIRExpr]uint32
+	polyCallSiteIDs  map[*KIRExpr]map[string]uint32
 	callSiteFrames   []StackFrame
 	callSiteTable    int
 	callSiteTableSet bool
@@ -122,6 +123,7 @@ func buildDirectKIRELF(mir *ValidatedMIR, limits Limits, sources map[string]*Sou
 		functionDecls:    map[string]*KIRFunction{},
 		rootFunctionCall: map[*KIRExpr]*kirDirectFunction{},
 		callSiteIDs:      map[*KIRExpr]uint32{},
+		polyCallSiteIDs:  map[*KIRExpr]map[string]uint32{},
 		callSiteTable:    -1,
 		failureSites:     map[string]*kirDirectDiagnosticSite{},
 	}
@@ -142,6 +144,7 @@ func buildDirectKIRELF(mir *ValidatedMIR, limits Limits, sources map[string]*Sou
 	if err := builder.prepareFunctions(); err != nil {
 		return nil, err
 	}
+	builder.preparePolyHandlers()
 	if err := builder.allocateBindings(); err != nil {
 		return nil, err
 	}
@@ -267,6 +270,8 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 	binary.LittleEndian.PutUint32(frameBytes[:], uint32(frame))
 	machine.code = append(machine.code, frameBytes[:]...)
 	machine.emitOutputCounterInit(machine.nextSlot + 32)
+	// The shared dispatch list lives in the entry frame alongside other runtime state.
+	machine.code = append(machine.code, 0x49, 0xc7, 0x47, 0x88, 0, 0, 0, 0)
 	// Keep the initial envp address in the entry frame for calls from any
 	// generated function. R15 points at the shared execution state.
 	machine.code = append(machine.code,
@@ -335,6 +340,11 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 	}
 	if machine.rfc3339NanoUsed {
 		if err := machine.emitRFC3339NanoRuntime(); err != nil {
+			return nil, err
+		}
+	}
+	if machine.polyDispatchUsed {
+		if err := machine.emitPolyDispatchRuntime(); err != nil {
 			return nil, err
 		}
 	}

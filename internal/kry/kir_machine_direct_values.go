@@ -49,6 +49,27 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		}
 	}
 	switch expression.Name {
+	case "poly_register", "poly_reorder", "poly_dispatch":
+		want := []string{"String", "String"}
+		if expression.Name == "poly_register" {
+			want = append(want, "Int")
+		}
+		if expression.Name == "poly_reorder" {
+			want = append(want, "String")
+		}
+		result, ok := container(expression.Type, "Result", 2)
+		value := "Nil"
+		if expression.Name == "poly_dispatch" {
+			value = "String"
+		}
+		if len(args) != len(want) || !ok || result[0] != value || result[1] != "String" {
+			return unsupported()
+		}
+		for i, typ := range want {
+			if args[i].Type != typ {
+				return unsupported()
+			}
+		}
 	case "datetime_now":
 		if len(args) != 0 || expression.Type != "String" {
 			return unsupported()
@@ -1001,6 +1022,24 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 	machine := builder.machine
 	args := builder.exprArgs(expression)
 	switch expression.Name {
+	case "poly_register", "poly_reorder":
+		for _, argument := range args {
+			if err := builder.emitExpr(argument); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x50)
+		}
+		machine.code = append(machine.code, 0x5a, 0x5e, 0x5f)
+		operation := byte(0)
+		if expression.Name == "poly_reorder" {
+			operation = 1
+		}
+		if err := machine.emitPolyCall(operation); err != nil {
+			return err
+		}
+		return machine.emitPolyStatusResult(operation == 0)
+	case "poly_dispatch":
+		return builder.emitPolyDispatch(expression)
 	case "datetime_now":
 		return machine.emitDateTimeNow()
 	case "datetime_unix_ms":
