@@ -26,6 +26,8 @@ For a Windows MinGW kit, the verification script builds the adapter, runs the na
 
 Use `-BuildDirectory` to reuse a build directory, `-Ninja` to select a Ninja executable, and `-Jobs` to adjust build parallelism. The verification build uses unoptimized C++ to reduce compilation time. The script requires the same Qt modules as the CMake build.
 
+Add `-VerifyDeployment` to stage a copy with `windeployqt` and run the same smoke tests with the SDK removed from the process search paths. The script adds the offscreen platform plugin for testing and retains the generated `deployment-check-*` directory under the build directory. This checks the adapter's tested runtime paths. Applications using QML still need their own QML import scan and deployment configuration.
+
 ## Kryndel API
 
 ### Connect Qt signals to Qt slots

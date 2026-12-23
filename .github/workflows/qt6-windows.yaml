@@ -56,4 +56,4 @@ jobs:
           .\scripts\verify-qt6-windows.ps1 `
             -QtPrefix "$env:RUNNER_TEMP/kryndel-qt/6.11.0/mingw_64" `
             -Compiler "$env:RUNNER_TEMP/kryndel-qt-tools/Tools/mingw1310_64/bin/g++.exe" `
-            -BuildDirectory "$env:RUNNER_TEMP/kryndel-qt-build" -Jobs 4
+            -BuildDirectory "$env:RUNNER_TEMP/kryndel-qt-build" -Jobs 4 -VerifyDeployment
