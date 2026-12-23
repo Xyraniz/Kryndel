@@ -40,10 +40,32 @@ func directPETypeName(name string, allowNil bool) bool {
 		return true
 	}
 	switch name {
-	case "Int", "Bool", "String", "UInt8", "UInt16", "UInt32", "UInt64", "Array[Int]":
+	case "Int", "Bool", "String", "UInt8", "UInt16", "UInt32", "UInt64":
 		return true
+	}
+	_, ok := directPEArrayElementType(name)
+	return ok
+}
+
+// Arrays contain one machine word per element, including String pointers.
+func directPEArrayElementType(name string) (string, bool) {
+	switch name {
+	case "Array[Int]":
+		return "Int", true
+	case "Array[Bool]":
+		return "Bool", true
+	case "Array[String]":
+		return "String", true
+	case "Array[UInt8]":
+		return "UInt8", true
+	case "Array[UInt16]":
+		return "UInt16", true
+	case "Array[UInt32]":
+		return "UInt32", true
+	case "Array[UInt64]":
+		return "UInt64", true
 	default:
-		return false
+		return "", false
 	}
 }
 

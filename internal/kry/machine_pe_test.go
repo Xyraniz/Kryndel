@@ -353,6 +353,73 @@ println(values[1])`},
 	}
 }
 
+func TestDirectPEScalarArraysMatchInterpreter(t *testing.T) {
+	for _, test := range []struct{ name, source string }{
+		{"strings and calls", `fn mark(value: String) -> String { println(value); return value }
+fn values() -> Array[String] { return [mark("uno"), mark("dos") + "!", mark("ñ")] }
+fn first(values: Array[String]) -> String { return values[0] }
+let mut items: Array[String] = values()
+let reversed: Array[String] = array_reverse(items)
+println(first(reversed))
+println(items[1])
+println(len(reversed))
+items = ["nuevo"]
+println(items[0])
+let empty: Array[String] = []
+println(len(array_reverse(empty)))`},
+		{"constants", `const words: Array[String] = ["hola", "mundo"]
+const flags: Array[Bool] = [true, false]
+println(words[1])
+println(array_reverse(flags)[0])
+println(flags[0])`},
+		{"unsigned", `let small: Array[UInt8] = [u8(0), u8(255)]
+let wide: Array[UInt64] = [u64(1), u64(9223372036854775807) + u64(1)]
+let medium: Array[UInt16] = [u16(65535)]
+let large: Array[UInt32] = [u32(4294967295)]
+println(array_reverse(small)[0])
+println(wide[1])
+println(len(wide))
+println(medium[0])
+println(large[0])`},
+		{"string values", `let values: Array[String] = ["", "áéí", "a" + "b"]
+println(array_reverse(values)[0])
+println(values[1])
+println(len(values[0]))
+println(len(values[1]))`},
+		{"negative index", `let values: Array[String] = ["x"]
+println(values[-1])`},
+		{"out of bounds", `let values: Array[Bool] = [true]
+println(values[1])`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			out, diagnostic, nativeOut, nativeErr, status := runDirectPEBuiltinOutcome(t, test.source, DefaultLimits())
+			wantStatus, wantErr := 0, ""
+			if diagnostic != nil {
+				wantStatus, wantErr = 1, "kryndel: "+diagnostic.Message+"\n"
+			}
+			if nativeOut != out || nativeErr != wantErr || status != wantStatus {
+				t.Fatalf("PE output/stderr/status = %q/%q/%d, want %q/%q/%d", nativeOut, nativeErr, status, out, wantErr, wantStatus)
+			}
+		})
+	}
+}
+
+func TestDirectPERejectsPrintingScalarArrays(t *testing.T) {
+	for _, source := range []string{
+		`let values: Array[String] = ["x"]
+println(values)`,
+		`let values: Array[Bool] = [true]
+println(values)`,
+		`let values: Array[UInt8] = [u8(1)]
+println(values)`,
+	} {
+		program, checker := testProgram(t, source)
+		if _, err := BuildDirectPE(program, checker, NativeTarget{OS: "windows", Arch: "amd64"}); err == nil || !strings.Contains(err.Error(), "direct PE print supports scalar and String values only") {
+			t.Fatalf("expected array output rejection for %q, got %v", source, err)
+		}
+	}
+}
+
 func TestDirectPEArrayReverseCorpusMatchesInterpreter(t *testing.T) {
 	var source strings.Builder
 	for size := 0; size <= 64; size += 4 {

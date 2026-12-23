@@ -17,6 +17,12 @@ On Windows, Linux/amd64 native builds use `x86_64-linux-gnu-gcc` and Linux/arm64
 
 Darwin amd64 and arm64 builds use `--format=macho` with the generated-C AOT subset and require a matching native macOS host. Cross-compiling Mach-O is not configured.
 
+The Windows direct PE backend supports arrays of `Int`, `Bool`, `String`,
+`UInt8`, `UInt16`, `UInt32`, and `UInt64`. These arrays can be passed to
+and returned from functions, indexed, measured with `len`, and copied in
+reverse order with `array_reverse`. `array_sum` accepts only `Array[Int]`.
+Printing an entire array and nested arrays remain unsupported by this backend.
+
 ## Command contract
 
 | Invocation | Behavior | Success code |

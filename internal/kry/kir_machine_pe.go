@@ -591,12 +591,13 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 	case "int", "bool", "string":
 		return nil
 	case "array":
-		if expression.Type != "Array[Int]" {
-			return fmt.Errorf("direct PE arrays support Int elements only")
+		elementType, ok := directPEArrayElementType(expression.Type)
+		if !ok {
+			return fmt.Errorf("direct PE array type %s is not supported", expression.Type)
 		}
 		for _, item := range expression.Items {
-			if !item.Present || arena.Expressions[item.Index].Value.Type != "Int" {
-				return fmt.Errorf("direct PE arrays require Int elements")
+			if !item.Present || arena.Expressions[item.Index].Value.Type != elementType {
+				return fmt.Errorf("direct PE array requires %s elements", elementType)
 			}
 			if err := validateKIRDirectPEExpr(arena, item, false, functions); err != nil {
 				return err
@@ -604,8 +605,12 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		}
 		return nil
 	case "index":
-		if !expression.Base.Present || !expression.Left.Present || expression.Type != "Int" || arena.Expressions[expression.Base.Index].Value.Type != "Array[Int]" || arena.Expressions[expression.Left.Index].Value.Type != "Int" {
-			return fmt.Errorf("direct PE indexing supports Array[Int] and Int indices only")
+		if !expression.Base.Present || !expression.Left.Present {
+			return fmt.Errorf("direct PE indexing requires an array and an Int index")
+		}
+		elementType, ok := directPEArrayElementType(arena.Expressions[expression.Base.Index].Value.Type)
+		if !ok || expression.Type != elementType || arena.Expressions[expression.Left.Index].Value.Type != "Int" {
+			return fmt.Errorf("direct PE indexing requires a scalar array and a matching element type")
 		}
 		if err := validateKIRDirectPEExpr(arena, expression.Base, false, functions); err != nil {
 			return err
@@ -630,7 +635,12 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		}
 		return validateKIRDirectPEExpr(arena, expression.Operand, false, functions)
 	case "binary":
-		if expression.Type == "Array[Int]" || expression.Left.Present && arena.Expressions[expression.Left.Index].Value.Type == "Array[Int]" {
+		_, resultArray := directPEArrayElementType(expression.Type)
+		leftArray := false
+		if expression.Left.Present {
+			_, leftArray = directPEArrayElementType(arena.Expressions[expression.Left.Index].Value.Type)
+		}
+		if resultArray || leftArray {
 			return fmt.Errorf("direct PE array binary operations are not supported")
 		}
 		if expression.Type == "String" && expression.Operator != "+" || expression.Type == "Nil" {
@@ -687,11 +697,12 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		switch expression.CallTarget {
 		case "builtin:len":
 			if len(expression.Args) != 1 || !expression.Args[0].Present || expression.Type != "Int" {
-				return fmt.Errorf("direct PE len requires one String or Array[Int]")
+				return fmt.Errorf("direct PE len requires one String or scalar array")
 			}
 			argumentType := arena.Expressions[expression.Args[0].Index].Value.Type
-			if argumentType != "String" && argumentType != "Array[Int]" {
-				return fmt.Errorf("direct PE len supports String and Array[Int] only")
+			_, array := directPEArrayElementType(argumentType)
+			if argumentType != "String" && !array {
+				return fmt.Errorf("direct PE len supports String and scalar arrays only")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:array_sum":
@@ -700,8 +711,9 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:array_reverse":
-			if len(expression.Args) != 1 || !expression.Args[0].Present || expression.Type != "Array[Int]" || arena.Expressions[expression.Args[0].Index].Value.Type != "Array[Int]" {
-				return fmt.Errorf("direct PE array_reverse requires Array[Int]")
+			_, array := directPEArrayElementType(expression.Type)
+			if len(expression.Args) != 1 || !expression.Args[0].Present || !array || arena.Expressions[expression.Args[0].Index].Value.Type != expression.Type {
+				return fmt.Errorf("direct PE array_reverse requires a matching scalar array")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:u8", "builtin:u16", "builtin:u32", "builtin:u64":
@@ -741,7 +753,10 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			if !allowOutput || len(expression.Args) != 1 {
 				return fmt.Errorf("only statement-form print(value) and println(value) are supported")
 			}
-			if !expression.Args[0].Present || arena.Expressions[expression.Args[0].Index].Value.Type == "Array[Int]" {
+			if !expression.Args[0].Present {
+				return fmt.Errorf("direct PE print supports scalar and String values only")
+			}
+			if _, array := directPEArrayElementType(arena.Expressions[expression.Args[0].Index].Value.Type); array {
 				return fmt.Errorf("direct PE print supports scalar and String values only")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
@@ -1240,7 +1255,7 @@ func (lowerer *kirPEMachine) emitStringConversion(ref MIRRef) error {
 	}
 }
 
-func (lowerer *kirPEMachine) emitIntArrayAlloc(count int) error {
+func (lowerer *kirPEMachine) emitArrayAlloc(count int) error {
 	machine := lowerer.machine
 	frame := 32 + (16-machine.windowsStackDepth%16)%16
 	machine.code = append(machine.code, 0x48, 0x83, 0xec, byte(frame))
@@ -1267,7 +1282,7 @@ func (lowerer *kirPEMachine) emitIntArrayAlloc(count int) error {
 	return nil
 }
 
-func (lowerer *kirPEMachine) emitIntArrayStore(index int) {
+func (lowerer *kirPEMachine) emitArrayStore(index int) {
 	machine := lowerer.machine
 	machine.code = append(machine.code, 0x48, 0x8b, 0x0c, 0x24, 0x48, 0xba)
 	var offset [8]byte
@@ -1277,7 +1292,7 @@ func (lowerer *kirPEMachine) emitIntArrayStore(index int) {
 }
 
 // The source pointer is on the stack while the Windows heap calls run.
-func (lowerer *kirPEMachine) emitIntArrayAllocFromSource() error {
+func (lowerer *kirPEMachine) emitArrayAllocFromSource() error {
 	machine := lowerer.machine
 	frame := 32 + (16-machine.windowsStackDepth%16)%16
 	machine.code = append(machine.code, 0x48, 0x83, 0xec, byte(frame))
@@ -1300,6 +1315,27 @@ func (lowerer *kirPEMachine) emitIntArrayAllocFromSource() error {
 	return nil
 }
 
+func (lowerer *kirPEMachine) emitScalarConstant(value KIRValue) error {
+	switch value.Kind {
+	case "int":
+		lowerer.machine.emitMoveImmediate(uint64(value.Int))
+	case "uint":
+		lowerer.machine.emitMoveImmediate(value.UInt)
+		lowerer.machine.emitUIntMask(value.UIntBits)
+	case "bool":
+		if value.Bool {
+			lowerer.machine.emitMoveImmediate(1)
+		} else {
+			lowerer.machine.emitMoveImmediate(0)
+		}
+	case "string":
+		lowerer.machine.emitStringAddress(value.String)
+	default:
+		return fmt.Errorf("direct PE does not support constant kind %s", value.Kind)
+	}
+	return nil
+}
+
 func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 	expression, err := kirPEExpressionAt(lowerer.arena, ref)
 	if err != nil {
@@ -1314,39 +1350,23 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 		}
 		constant := lowerer.arena.Values[expression.Const.Index].Value
 		switch constant.Kind {
-		case "int":
-			lowerer.machine.emitMoveImmediate(uint64(constant.Int))
-			return nil
-		case "uint":
-			lowerer.machine.emitMoveImmediate(constant.UInt)
-			lowerer.machine.emitUIntMask(constant.UIntBits)
-			return nil
-		case "bool":
-			if constant.Bool {
-				lowerer.machine.emitMoveImmediate(1)
-			} else {
-				lowerer.machine.emitMoveImmediate(0)
-			}
-			return nil
-		case "string":
-			lowerer.machine.emitStringAddress(constant.String)
-			return nil
+		case "int", "uint", "bool", "string":
+			return lowerer.emitScalarConstant(constant)
 		case "array":
 			items, err := lowerer.arena.indexList(lowerer.arena.ValueRefs, lowerer.arena.Values[expression.Const.Index].Array)
 			if err != nil {
 				return err
 			}
-			if err := lowerer.emitIntArrayAlloc(len(items)); err != nil {
+			if err := lowerer.emitArrayAlloc(len(items)); err != nil {
 				return err
 			}
 			lowerer.machine.code = append(lowerer.machine.code, 0x50)
 			for index, item := range items {
 				value := lowerer.arena.Values[item].Value
-				if value.Kind != "int" {
-					return fmt.Errorf("direct PE constant arrays require Int elements")
+				if err := lowerer.emitScalarConstant(value); err != nil {
+					return err
 				}
-				lowerer.machine.emitMoveImmediate(uint64(value.Int))
-				lowerer.emitIntArrayStore(index)
+				lowerer.emitArrayStore(index)
 			}
 			lowerer.machine.code = append(lowerer.machine.code, 0x58)
 			return nil
@@ -1367,7 +1387,7 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 		lowerer.machine.emitStringAddress(expression.String)
 		return nil
 	case "array":
-		if err := lowerer.emitIntArrayAlloc(len(expression.Items)); err != nil {
+		if err := lowerer.emitArrayAlloc(len(expression.Items)); err != nil {
 			return err
 		}
 		lowerer.machine.code = append(lowerer.machine.code, 0x50)
@@ -1377,7 +1397,7 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			if err := lowerer.emitExpr(item); err != nil {
 				return err
 			}
-			lowerer.emitIntArrayStore(index)
+			lowerer.emitArrayStore(index)
 		}
 		lowerer.machine.code = append(lowerer.machine.code, 0x58)
 		return nil
@@ -1452,7 +1472,7 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			if err != nil {
 				return err
 			}
-			if argument.Type == "Array[Int]" {
+			if _, array := directPEArrayElementType(argument.Type); array {
 				lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x8b, 0x00)
 				return nil
 			}
@@ -1493,7 +1513,7 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			machine.code = append(machine.code, 0x50)
 			machine.windowsStackDepth += 8
 			defer func() { machine.windowsStackDepth -= 8 }()
-			if err := lowerer.emitIntArrayAllocFromSource(); err != nil {
+			if err := lowerer.emitArrayAllocFromSource(); err != nil {
 				return err
 			}
 			// RAX holds the new array. Read the source backwards into it.
