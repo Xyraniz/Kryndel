@@ -58,7 +58,23 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 			return unsupported()
 		}
 	case "int":
-		if !singleArg() || !(integer(args[0].Type) || args[0].Type == "Bool" || args[0].Type == "String") || expression.Type != "Int" {
+		if !singleArg() || !(integer(args[0].Type) || args[0].Type == "Float" || args[0].Type == "Bool" || args[0].Type == "String") || expression.Type != "Int" {
+			return unsupported()
+		}
+	case "float":
+		if !singleArg() || (args[0].Type != "Int" && args[0].Type != "Float") || expression.Type != "Float" {
+			return unsupported()
+		}
+	case "sqrt":
+		if !singleArg() || (args[0].Type != "Int" && args[0].Type != "Float") || expression.Type != "Float" {
+			return unsupported()
+		}
+	case "floor", "ceil", "round", "trunc":
+		if !singleArg() || args[0].Type != "Float" || expression.Type != "Int" {
+			return unsupported()
+		}
+	case "is_nan", "is_finite":
+		if !singleArg() || args[0].Type != "Float" || expression.Type != "Bool" {
 			return unsupported()
 		}
 	case "bool":
@@ -70,7 +86,7 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		_, result := container(args[0].Type, "Result", 2)
 		_, mapping := container(args[0].Type, "Map", 2)
 		_, set := container(args[0].Type, "Set", 1)
-		if !integer(args[0].Type) && args[0].Type != "Bool" && args[0].Type != "String" && args[0].Type != "Bytes" && !array && !option && !result && !mapping && !set {
+		if !integer(args[0].Type) && args[0].Type != "Float" && args[0].Type != "Bool" && args[0].Type != "String" && args[0].Type != "Bytes" && !array && !option && !result && !mapping && !set {
 			return unsupported()
 		}
 	case "u8", "u16", "u32", "u64":
@@ -87,7 +103,7 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 			return unsupported()
 		}
 		for _, argument := range args {
-			if argument.Type != "Int" {
+			if argument.Type != "Int" && !(expression.Name == "sign" && argument.Type == "Float") {
 				return unsupported()
 			}
 		}
@@ -96,7 +112,7 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if expression.Name == "abs" {
 			want = 1
 		}
-		if len(args) != want || !directIntegerNumericType(args[0].Type) || expression.Type != args[0].Type {
+		if len(args) != want || !(directIntegerNumericType(args[0].Type) || args[0].Type == "Float") || expression.Type != args[0].Type {
 			return unsupported()
 		}
 		for _, argument := range args {
@@ -516,9 +532,9 @@ func directKIRUnarySupportedWithOperand(expression *KIRExpr, operandNode *KIRExp
 	case "!":
 		return operand == "Bool" && expression.Type == "Bool"
 	case "+":
-		return (operand == "Int" || strings.HasPrefix(operand, "UInt")) && expression.Type == operand
+		return (operand == "Int" || operand == "Float" || strings.HasPrefix(operand, "UInt")) && expression.Type == operand
 	case "-":
-		return operand == "Int" && expression.Type == "Int"
+		return (operand == "Int" || operand == "Float") && expression.Type == operand
 	case "~":
 		return strings.HasPrefix(operand, "UInt") && expression.Type == operand
 	default:
@@ -550,8 +566,10 @@ func directKIRBinarySupportedWithOperands(expression, leftNode, rightNode *KIREx
 		if left == "String" {
 			return expression.Type == "String"
 		}
-		return left == "Int" && expression.Type == "Int" || strings.HasPrefix(left, "UInt") && expression.Type == left
-	case "-", "*", "/", "%":
+		return left == "Int" && expression.Type == "Int" || left == "Float" && expression.Type == "Float" || strings.HasPrefix(left, "UInt") && expression.Type == left
+	case "-", "*", "/":
+		return left == "Int" && expression.Type == "Int" || left == "Float" && expression.Type == "Float" || strings.HasPrefix(left, "UInt") && expression.Type == left
+	case "%":
 		return left == "Int" && expression.Type == "Int" || strings.HasPrefix(left, "UInt") && expression.Type == left
 	case "&", "|", "^":
 		return strings.HasPrefix(left, "UInt") && expression.Type == left
@@ -560,13 +578,13 @@ func directKIRBinarySupportedWithOperands(expression, leftNode, rightNode *KIREx
 			return false
 		}
 		switch left {
-		case "Int", "Bool", "Nil", "String", "Bytes", "UInt8", "UInt16", "UInt32", "UInt64":
+		case "Int", "Float", "Bool", "Nil", "String", "Bytes", "UInt8", "UInt16", "UInt32", "UInt64":
 			return true
 		default:
 			return false
 		}
 	case "<", "<=", ">", ">=":
-		return (left == "Int" || strings.HasPrefix(left, "UInt")) && expression.Type == "Bool"
+		return (left == "Int" || left == "Float" || strings.HasPrefix(left, "UInt")) && expression.Type == "Bool"
 	default:
 		return false
 	}
@@ -860,6 +878,32 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitStringCast(expression)
 	case "int":
 		return builder.emitIntCast(expression)
+	case "float", "sqrt":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		if args[0].Type == "Int" {
+			machine.emitFloatFromInt()
+		}
+		if expression.Name == "sqrt" {
+			return machine.emitFloatSqrt(builder.diag(expression, CatRuntime, "sqrt domain error"))
+		}
+		return nil
+	case "floor", "ceil", "round", "trunc":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		return machine.emitFloatRounding(expression.Name, builder.diag(expression, CatRuntime, "rounded value is outside Int range"))
+	case "is_nan", "is_finite":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		value := uint64(0)
+		if expression.Name == "is_finite" {
+			value = 1
+		}
+		machine.emitMoveImmediate(value)
+		return nil
 	case "bool":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
@@ -872,6 +916,9 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
 		}
+		if args[0].Type == "Float" {
+			return machine.emitFloatSign()
+		}
 		machine.emitIntegerSign()
 		return nil
 	case "clamp":
@@ -881,6 +928,10 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return err
 		}
 		if expression.Name == "abs" {
+			if expression.Type == "Float" {
+				machine.emitFloatAbs()
+				return nil
+			}
 			failure := 0
 			if expression.Type == "Int" {
 				failure = builder.diag(expression, CatRuntime, "minimum Int cannot be represented by abs")
@@ -890,6 +941,9 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		machine.code = append(machine.code, 0x50)
 		if err := builder.emitExpr(args[1]); err != nil {
 			return err
+		}
+		if expression.Type == "Float" {
+			return machine.emitFloatMinMax(expression.Name)
 		}
 		return machine.emitIntegerMinMax(expression.Name, expression.Type)
 	case "assert":
@@ -1580,6 +1634,11 @@ func (builder *kirDirectBuilder) emitIntCast(expression *KIRExpr) error {
 	switch typ.Kind {
 	case TyInt, TyBool:
 		return builder.emitExpr(argument)
+	case TyFloat:
+		if err := builder.emitExpr(argument); err != nil {
+			return err
+		}
+		return builder.machine.emitIntFromFloat(builder.diag(expression, CatRuntime, "float is outside Int range"))
 	case TyUInt:
 		if err := builder.emitExpr(argument); err != nil {
 			return err

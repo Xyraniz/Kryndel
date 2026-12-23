@@ -1085,6 +1085,8 @@ func (builder *kirDirectBuilder) emitExpr(expression *KIRExpr) error {
 			}
 			machine.emitUIntMask(machineBits(typ))
 		}
+	case "float":
+		machine.emitMoveImmediate(math.Float64bits(expression.Float))
 	case "bool":
 		if expression.Bool {
 			machine.emitMoveImmediate(1)
@@ -1122,6 +1124,10 @@ func (builder *kirDirectBuilder) emitExpr(expression *KIRExpr) error {
 		case "!":
 			machine.code = append(machine.code, 0x48, 0x85, 0xc0, 0x0f, 0x94, 0xc0, 0x48, 0x0f, 0xb6, 0xc0)
 		case "-":
+			if expression.Type == "Float" {
+				machine.emitFloatNegate()
+				break
+			}
 			failure := builder.diag(expression, CatRuntime, "negation overflow")
 			machine.code = append(machine.code, 0x48, 0xf7, 0xd8)
 			operandType, err := builder.machineType(builder.exprOperand(expression).Type)
@@ -1195,6 +1201,16 @@ func (builder *kirDirectBuilder) emitBinary(expression *KIRExpr) error {
 		return err
 	}
 	machine.code = append(machine.code, 0x48, 0x89, 0xc1, 0x58) // rcx=right, rax=left
+	if builder.exprLeft(expression).Type == "Float" {
+		zero, finite := machine.trapLabel, machine.trapLabel
+		if operator == "/" {
+			zero = builder.diag(expression, CatRuntime, "floating division by zero")
+		}
+		if operator == "+" || operator == "-" || operator == "*" || operator == "/" {
+			finite = builder.diag(expression, CatRuntime, "floating-point result must be finite")
+		}
+		return machine.emitFloatBinary(operator, zero, finite)
+	}
 	if operator == "+" {
 		name, arguments, composite := parseKIRContainerType(builder.exprLeft(expression).Type)
 		if composite && name == "Array" && len(arguments) == 1 && builder.exprRight(expression).Type == builder.exprLeft(expression).Type && expression.Type == builder.exprLeft(expression).Type {

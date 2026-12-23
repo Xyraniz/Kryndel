@@ -148,7 +148,7 @@ func splitDirectKIRType(encoded string) (name string, arguments []string, compos
 
 func directKIRTypeSupported(encoded string, source kirExecMetadataProvider) bool {
 	switch encoded {
-	case "Int", "UInt8", "UInt16", "UInt32", "UInt64", "Bool", "String", "Bytes", "Json", "Nil":
+	case "Int", "UInt8", "UInt16", "UInt32", "UInt64", "Bool", "Float", "String", "Bytes", "Json", "Nil":
 		return true
 	}
 	name, arguments, composite, ok := splitDirectKIRType(encoded)

@@ -245,7 +245,7 @@ func TestDirectPELowersValidatedKIRWithoutAST(t *testing.T) {
 }
 
 func TestDirectPEKIRUnsupportedDiagnosticsDoNotNeedAST(t *testing.T) {
-	program, checker := testProgram(t, "let mut value: Float = 1.5\nprintln(value == 1.5)\n")
+	program, checker := testProgram(t, "fn value() -> Float { return 1.5 }\nprintln(value())\n")
 	limits := checker.Env.Lim
 	encoded, err := EmitKIR(program, checker, NativeTarget{OS: "windows", Arch: "amd64"})
 	if err != nil {
@@ -257,7 +257,7 @@ func TestDirectPEKIRUnsupportedDiagnosticsDoNotNeedAST(t *testing.T) {
 	}
 	program, checker = nil, nil
 	_, err = lowerDirectPEKIR(document, limits)
-	if err == nil || !strings.Contains(err.Error(), "direct PE dynamic subset") || !strings.Contains(err.Error(), "unsupported or incomplete type") {
+	if err == nil || !strings.Contains(err.Error(), "direct PE dynamic subset") || !strings.Contains(err.Error(), "print supports") {
 		t.Fatalf("KIR unsupported diagnostic = %v", err)
 	}
 }

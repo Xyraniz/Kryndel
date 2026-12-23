@@ -349,7 +349,7 @@ func TestLanguageCapabilityMatrixCoversGeneratedItemsAndTargets(t *testing.T) {
 		caot, direct string
 		selfHosted   string
 	}{
-		{key: "expression/ExFloat/linux-x64", caot: "supported", direct: "unsupported", selfHosted: "unsupported"},
+		{key: "expression/ExFloat/linux-x64", caot: "supported", direct: "partial", selfHosted: "unsupported"},
 		{key: "statement/StMatch/linux-x64", caot: "supported", direct: "unsupported", selfHosted: "partial"},
 		{key: "pattern/PatResult/linux-x64", caot: "supported", direct: "unsupported", selfHosted: "unsupported"},
 		{key: "unary_operator/MINUS/linux-x64", caot: "supported", direct: "partial", selfHosted: "partial"},
@@ -437,11 +437,11 @@ func TestNativeBuildPreflightsGeneratedSyntaxCapabilities(t *testing.T) {
 	}
 }
 
-func TestDirectPERejectsUnsupportedFloatFeatureClearly(t *testing.T) {
+func TestDirectPERejectsUnsupportedFloatOutputClearly(t *testing.T) {
 	p, c := testProgram(t, "fn value() -> Float { return 1.5 }\nprintln(value())\n")
 	_, err := BuildDirectPE(p, c, NativeTarget{OS: "windows", Arch: "amd64"})
-	if err == nil || !strings.Contains(err.Error(), "direct PE dynamic subset") || !strings.Contains(err.Error(), "return type Float") {
-		t.Fatalf("direct PE should clearly reject dynamic Float values, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "direct PE dynamic subset") || !strings.Contains(err.Error(), "print supports") {
+		t.Fatalf("direct PE should clearly reject unsupported Float output, got %v", err)
 	}
 }
 

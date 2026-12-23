@@ -3,6 +3,9 @@ package kry
 // emitTruthValue converts the value in RAX to a normalized Bool. Strings,
 // Bytes and arrays store their length in the first word of the object.
 func (machine *directMachine) emitTruthValue(typeName string) {
+	if typeName == "Float" {
+		machine.code = append(machine.code, 0x48, 0xd1, 0xe0) // discard the sign of zero
+	}
 	if typeName == "String" || typeName == "Bytes" {
 		machine.code = append(machine.code, 0x48, 0x8b, 0x00) // mov rax, [rax]
 	} else {

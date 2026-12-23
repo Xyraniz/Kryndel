@@ -294,7 +294,7 @@ func validateDirectKIRValueArena(view *kirExecArenaView, metadata KIRMetadata, s
 			}
 		} else {
 			switch expression.Kind {
-			case "int", "bool", "string", "nil", "var", "unary", "binary", "array", "map", "set", "index", "field":
+			case "int", "float", "bool", "string", "nil", "var", "unary", "binary", "array", "map", "set", "index", "field":
 				if expression.Kind == "field" {
 					base := executor.exprBase(expression)
 					if base == nil {
@@ -335,7 +335,7 @@ func validateDirectKIRValueArena(view *kirExecArenaView, metadata KIRMetadata, s
 				}
 				switch expression.Name {
 				case "print", "println", "len", "abs", "min", "max", "array_push", "array_contains", "array_index_of", "array_sort", "array_sum", "array_min", "array_max", "array_concat", "array_get", "array_indices", "array_set", "array_slice", "array_take", "array_drop", "array_reverse", "map_get", "map_contains_key", "map_insert", "map_remove", "process_args", "some", "none", "ok", "err", "is_some", "is_none", "is_ok", "is_err", "unwrap_or", "result_unwrap", "result_error", "assert", "assert_eq", "u8", "u16", "u32", "u64", "int", "str", "string_chars", "substring", "contains", "starts_with", "ends_with", "bytes", "bytes_from_u8", "u8_array", "string_to_bytes", "bytes_to_string", "hex_encode", "hex_decode", "base64_encode", "base64_decode", "base64url_encode", "base64url_decode", "fs_read_text", "fs_write_bytes":
-				case "array_join", "crypto_xor", "crypto_constant_time_equal", "string_repeat", "string_slice", "string_index_of", "byte_at", "codepoints", "string_lines", "trim", "split", "replace", "string_to_upper", "string_to_lower", "string_pad_start", "string_pad_end", "string_format", "sign", "clamp", "bool", "map_keys", "map_values", "array_zip", "set_contains", "set_insert", "set_remove", "set_len", "set_to_array", "array_slice_range", "array_pop":
+				case "array_join", "crypto_xor", "crypto_constant_time_equal", "string_repeat", "string_slice", "string_index_of", "byte_at", "codepoints", "string_lines", "trim", "split", "replace", "string_to_upper", "string_to_lower", "string_pad_start", "string_pad_end", "string_format", "sign", "clamp", "bool", "float", "sqrt", "floor", "ceil", "round", "trunc", "is_nan", "is_finite", "map_keys", "map_values", "array_zip", "set_contains", "set_insert", "set_remove", "set_len", "set_to_array", "array_slice_range", "array_pop":
 				default:
 					return fmt.Errorf("%w: direct KIR ELF does not lower builtin %q", errKIRSubsetUnsupported, expression.Name)
 				}

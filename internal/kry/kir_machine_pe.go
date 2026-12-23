@@ -3,6 +3,7 @@ package kry
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -590,7 +591,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		return fmt.Errorf("expression type %s is not supported", expression.Type)
 	}
 	switch expression.Kind {
-	case "int", "bool", "string":
+	case "int", "float", "bool", "string":
 		return nil
 	case "set":
 		element, ok := directPESetElementType(expression.Type)
@@ -1296,7 +1297,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			_, _, result := directPEResultElementTypes(argument.Type)
 			_, _, mapping := directPEMapTypes(argument.Type)
 			_, set := directPESetElementType(argument.Type)
-			if !directIntegerNumericType(argument.Type) && argument.Type != "Bool" && argument.Type != "String" && argument.Type != "Bytes" && !array && !option && !result && !mapping && !set {
+			if !directIntegerNumericType(argument.Type) && argument.Type != "Float" && argument.Type != "Bool" && argument.Type != "String" && argument.Type != "Bytes" && !array && !option && !result && !mapping && !set {
 				return fmt.Errorf("direct PE bool does not support %s", argument.Type)
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
@@ -1305,8 +1306,30 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE int requires one argument")
 			}
 			argument, err := kirPEExpressionAt(arena, expression.Args[0])
-			if err != nil || argument == nil || !(directIntegerNumericType(argument.Type) || argument.Type == "Bool" || argument.Type == "String") {
-				return fmt.Errorf("direct PE int requires an Int, UInt, Bool, or String")
+			if err != nil || argument == nil || !(directIntegerNumericType(argument.Type) || argument.Type == "Float" || argument.Type == "Bool" || argument.Type == "String") {
+				return fmt.Errorf("direct PE int requires a numeric, Bool, or String argument")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:float", "builtin:sqrt":
+			if len(expression.Args) != 1 || expression.Type != "Float" {
+				return fmt.Errorf("direct PE float/sqrt requires one argument")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || (argument.Type != "Int" && argument.Type != "Float") {
+				return fmt.Errorf("direct PE float/sqrt requires an Int or Float")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:floor", "builtin:ceil", "builtin:round", "builtin:trunc", "builtin:is_nan", "builtin:is_finite":
+			if len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE Float operation requires one argument")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			want := "Int"
+			if expression.CallTarget == "builtin:is_nan" || expression.CallTarget == "builtin:is_finite" {
+				want = "Bool"
+			}
+			if err != nil || argument == nil || argument.Type != "Float" || expression.Type != want {
+				return fmt.Errorf("direct PE Float operation has incompatible types")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:assert", "builtin:assert_eq":
@@ -1359,7 +1382,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			}
 			for _, ref := range expression.Args {
 				argument, err := kirPEExpressionAt(arena, ref)
-				if err != nil || argument == nil || argument.Type != "Int" {
+				if err != nil || argument == nil || (argument.Type != "Int" && !(expression.CallTarget == "builtin:sign" && argument.Type == "Float")) {
 					return fmt.Errorf("direct PE sign/clamp requires Int operands")
 				}
 				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
@@ -1372,13 +1395,13 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			if expression.CallTarget == "builtin:abs" {
 				want = 1
 			}
-			if len(expression.Args) != want || !directIntegerNumericType(expression.Type) {
-				return fmt.Errorf("direct PE abs/min/max requires matching integer operands")
+			if len(expression.Args) != want || !(directIntegerNumericType(expression.Type) || expression.Type == "Float") {
+				return fmt.Errorf("direct PE abs/min/max requires matching numeric operands")
 			}
 			for _, argument := range expression.Args {
 				checked, err := kirPEExpressionAt(arena, argument)
 				if err != nil || checked == nil || checked.Type != expression.Type {
-					return fmt.Errorf("direct PE abs/min/max requires matching integer operands")
+					return fmt.Errorf("direct PE abs/min/max requires matching numeric operands")
 				}
 				if err := validateKIRDirectPEExpr(arena, argument, false, functions); err != nil {
 					return err
@@ -2267,6 +2290,8 @@ func (lowerer *kirPEMachine) emitScalarConstant(value KIRValue) error {
 	switch value.Kind {
 	case "int":
 		lowerer.machine.emitMoveImmediate(uint64(value.Int))
+	case "float":
+		lowerer.machine.emitMoveImmediate(math.Float64bits(value.Float))
 	case "uint":
 		lowerer.machine.emitMoveImmediate(value.UInt)
 		lowerer.machine.emitUIntMask(value.UIntBits)
@@ -2298,7 +2323,7 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 		}
 		constant := lowerer.arena.Values[expression.Const.Index].Value
 		switch constant.Kind {
-		case "int", "uint", "bool", "string":
+		case "int", "uint", "float", "bool", "string":
 			return lowerer.emitScalarConstant(constant)
 		case "array":
 			items, err := lowerer.arena.indexList(lowerer.arena.ValueRefs, lowerer.arena.Values[expression.Const.Index].Array)
@@ -2323,6 +2348,9 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 	switch expression.Kind {
 	case "int":
 		lowerer.machine.emitMoveImmediate(uint64(expression.Int))
+		return nil
+	case "float":
+		lowerer.machine.emitMoveImmediate(math.Float64bits(expression.Float))
 		return nil
 	case "bool":
 		if expression.Bool {
@@ -2389,6 +2417,10 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 		case "+":
 			return nil
 		case "-":
+			if expression.Type == "Float" {
+				lowerer.machine.emitFloatNegate()
+				return nil
+			}
 			lowerer.machine.code = append(lowerer.machine.code, 0x48, 0xf7, 0xd8)
 			if expression.Type == "Int" {
 				if err := lowerer.machine.emitConditionalJump(0x80, lowerer.runtimeFailureLabel("negation overflow")); err != nil {
@@ -2556,6 +2588,35 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			}
 			lowerer.machine.emitTruthValue(argument.Type)
 			return nil
+		case "builtin:float", "builtin:sqrt":
+			argument, err := kirPEExpressionAt(lowerer.arena, expression.Args[0])
+			if err != nil || argument == nil {
+				return fmt.Errorf("direct PE float/sqrt is missing its argument")
+			}
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			if argument.Type == "Int" {
+				lowerer.machine.emitFloatFromInt()
+			}
+			if expression.CallTarget == "builtin:sqrt" {
+				return lowerer.machine.emitFloatSqrt(lowerer.runtimeFailureLabel("sqrt domain error"))
+			}
+			return nil
+		case "builtin:floor", "builtin:ceil", "builtin:round", "builtin:trunc", "builtin:is_nan", "builtin:is_finite":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			name := strings.TrimPrefix(expression.CallTarget, "builtin:")
+			if name == "is_nan" || name == "is_finite" {
+				value := uint64(0)
+				if name == "is_finite" {
+					value = 1
+				}
+				lowerer.machine.emitMoveImmediate(value)
+				return nil
+			}
+			return lowerer.machine.emitFloatRounding(name, lowerer.runtimeFailureLabel("rounded value is outside Int range"))
 		case "builtin:int":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE int expects one argument")
@@ -2568,6 +2629,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				return err
 			}
 			switch argument.Type {
+			case "Float":
+				return lowerer.machine.emitIntFromFloat(lowerer.runtimeFailureLabel("float is outside Int range"))
 			case "String":
 				return lowerer.machine.emitDecimalInt(lowerer.runtimeFailureLabel("String must be a complete decimal String"))
 			case "UInt64":
@@ -2643,6 +2706,13 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err
 			}
+			argument, err := kirPEExpressionAt(lowerer.arena, expression.Args[0])
+			if err != nil || argument == nil {
+				return fmt.Errorf("direct PE sign is missing its argument")
+			}
+			if argument.Type == "Float" {
+				return lowerer.machine.emitFloatSign()
+			}
 			lowerer.machine.emitIntegerSign()
 			return nil
 		case "builtin:clamp":
@@ -2660,6 +2730,10 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			}
 			machine := lowerer.machine
 			if expression.CallTarget == "builtin:abs" {
+				if expression.Type == "Float" {
+					machine.emitFloatAbs()
+					return nil
+				}
 				failure := 0
 				if expression.Type == "Int" {
 					failure = lowerer.runtimeFailureLabel("minimum Int cannot be represented by abs")
@@ -2672,6 +2746,9 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			machine.windowsStackDepth -= 8
 			if err != nil {
 				return err
+			}
+			if expression.Type == "Float" {
+				return machine.emitFloatMinMax(strings.TrimPrefix(expression.CallTarget, "builtin:"))
 			}
 			return machine.emitIntegerMinMax(strings.TrimPrefix(expression.CallTarget, "builtin:"), expression.Type)
 		case "builtin:len":
@@ -2865,6 +2942,16 @@ func (lowerer *kirPEMachine) emitBinary(expression *kirPEExpression) error {
 	leftExpression, err := kirPEExpressionAt(lowerer.arena, expression.Left)
 	if err != nil {
 		return err
+	}
+	if leftExpression.Type == "Float" {
+		zero, finite := lowerer.machine.trapLabel, lowerer.machine.trapLabel
+		if expression.Operator == "/" {
+			zero = lowerer.runtimeFailureLabel("floating division by zero")
+		}
+		if expression.Operator == "+" || expression.Operator == "-" || expression.Operator == "*" || expression.Operator == "/" {
+			finite = lowerer.runtimeFailureLabel("floating-point result must be finite")
+		}
+		return lowerer.machine.emitFloatBinary(expression.Operator, zero, finite)
 	}
 	if (leftExpression.Type == "String" || leftExpression.Type == "Bytes") && (expression.Operator == "==" || expression.Operator == "!=") {
 		return lowerer.machine.emitStringEqualInline(expression.Operator == "!=")
