@@ -132,6 +132,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.envGetUsed {
+		if err := machine.emitWindowsEnvGetRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.fsJoinPathUsed {
 		if err := machine.emitWindowsFSJoinPathRuntime(); err != nil {
 			return nil, err
@@ -875,6 +880,16 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:env_get":
+			result, ok := directPEOptionElementType(expression.Type)
+			if len(expression.Args) != 1 || !ok || result != "String" {
+				return fmt.Errorf("direct PE env_get requires String and returns Option[String]")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "String" {
+				return fmt.Errorf("direct PE env_get requires String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:fs_join_path":
 			if len(expression.Args) != 2 || expression.Type != "String" {
 				return fmt.Errorf("direct PE fs_join_path requires String and Array[String]")
@@ -2734,6 +2749,22 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:env_get":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+			machine.envGetUsed, machine.boxRuntimeUsed = true, true
+			if err := machine.emitLabelCall(machine.envGetLabel); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x48, 0x83, 0xf8, 0xff)
+			if err := machine.emitConditionalJump(0x84, lowerer.runtimeFailureLabel("environment name cannot contain NUL")); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x48, 0x83, 0xf8, 0xfe)
+			return machine.emitConditionalJump(0x84, lowerer.runtimeFailureLabel("environment value is not valid UTF-8"))
 		case "builtin:fs_join_path":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

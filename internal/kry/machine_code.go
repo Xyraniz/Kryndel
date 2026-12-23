@@ -494,6 +494,13 @@ const (
 	peImportGetTickCount64
 	peImportSwitchToThread
 	peImportSleep
+	peImportHeapFree
+	peImportMultiByteToWideChar
+	peImportWideCharToMultiByte
+	peImportGetEnvironmentVariableW
+	peImportSetLastError
+	peImportGetLastError
+	peImportCount
 )
 
 // emitPEImportedCall emits a RIP-relative indirect call through the PE IAT.

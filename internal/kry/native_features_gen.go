@@ -363,6 +363,7 @@ var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"crypto_sha512":              {},
 	"crypto_xor":                 {},
 	"ends_with":                  {},
+	"env_get":                    {},
 	"err":                        {},
 	"float":                      {},
 	"floor":                      {},
