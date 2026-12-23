@@ -274,8 +274,10 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 		0x49, 0x89, 0x47, 0xa8, // [r15-88] = &argv[argc+1]
 	)
 	builder.emitZeroDynamicCallState()
-	// The most recent immutable array reversal is shared across calls.
-	machine.code = append(machine.code, 0x31, 0xc0, 0x49, 0x89, 0x47, 0xa0, 0x49, 0x89, 0x47, 0x98)
+	// The immutable reversal and temporary directory strings are shared
+	// across calls. RAX is zero for the initial cache entries.
+	machine.code = append(machine.code, 0x31, 0xc0, 0x49, 0x89, 0x47, 0xa0, 0x49, 0x89, 0x47, 0x98,
+		0x49, 0x89, 0x47, directFSTempDirCacheDisplacement)
 	builder.emitZeroSlot(builder.instructionSlot)
 	if builder.limits.MaxWallTimeMS > 0 {
 		builder.emitContextQword(0xf0, directELFWallTimeCheckInterval) // countdown at [r15-16]

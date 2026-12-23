@@ -14,7 +14,7 @@ func TestDirectELFFSTempDir(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("generated ELF execution requires Linux/amd64")
 	}
-	program, checker := testProgram(t, "println(fs_temp_dir())\n")
+	program, checker := testProgram(t, "fn temp() -> String { return fs_temp_dir() }\nprintln(temp())\nlet xs: Array[Int] = [1, 2, 3]\nassert_eq(len(array_reverse(xs)), 3)\nprintln(temp())\n")
 	image, err := BuildDirectELF(program, checker, NativeTarget{OS: "linux", Arch: "amd64"})
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestDirectELFFSTempDir(t *testing.T) {
 		cmd.Env = tc.env
 		out, err := cmd.CombinedOutput()
 		cancel()
-		if err != nil || string(out) != tc.want+"\n" {
+		if err != nil || string(out) != tc.want+"\n"+tc.want+"\n" {
 			t.Fatalf("env %q: output %q error %v, want %q", tc.env, out, err, tc.want)
 		}
 	}

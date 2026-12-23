@@ -156,3 +156,32 @@ bash scripts/benchmark-array-reverse-reuse.sh BEFORE_KRY AFTER_KRY 5
 
 The script checks program output across both native builds and Rust before
 collecting each sample. These measurements cover this corpus only.
+
+
+### Reusing the Linux temporary directory
+
+The direct ELF backend caches the immutable temporary-directory string in the
+execution context. The first call reads the process entry environment and
+subsequent calls reuse the same string. An absent or empty TMPDIR still yields
+/tmp. The direct backend currently has no operation that changes its environment.
+
+On WSL2 Linux amd64, the one-million-call corpus used TMPDIR=/tmp. Five samples
+produced these medians.
+
+| Backend | Peak RSS | Elapsed |
+| --- | ---: | ---: |
+| Direct ELF before | 15,616 KiB | 0.34 s |
+| Direct ELF after | 7,840 KiB | 0.05 s |
+| Rust | 7,844 KiB | 0.04 s |
+
+The [individual samples](../benchmarks/native/memory-linux-amd64-20261223-temp-dir-cache.csv)
+include executable sizes. Rust used opt-level 3 with default symbol settings.
+Other validation jobs were running during measurement. GNU time rounds elapsed
+seconds to hundredths. The measurements cover this corpus only and do not
+establish a general advantage over Rust.
+
+To reproduce with two Linux compiler builds and rustc, run
+
+```sh
+bash scripts/benchmark-temp-dir-cache.sh BEFORE_KRY AFTER_KRY 5
+```

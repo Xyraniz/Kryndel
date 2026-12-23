@@ -1,5 +1,9 @@
 package kry
 
+// The native process environment is fixed after entry in the direct backend.
+// Keep the immutable TMPDIR string in the shared execution context.
+const directFSTempDirCacheDisplacement byte = 0x90
+
 // Return os.TempDir's Linux value from the entry environment. An empty or
 // missing TMPDIR uses /tmp. The original bytes are retained.
 func (m *directMachine) emitFSTempDirRuntime() error {
@@ -23,6 +27,11 @@ func (m *directMachine) emitFSTempDirRuntime() error {
 		}
 	}
 	entry, next, length, ready, fallback, done := m.newLabel(), m.newLabel(), m.newLabel(), m.newLabel(), m.newLabel(), m.newLabel()
+	miss := m.newLabel()
+	m.code = append(m.code, 0x49, 0x8b, 0x47, directFSTempDirCacheDisplacement, 0x48, 0x85, 0xc0)
+	cond(0x84, miss)
+	m.code = append(m.code, 0xc3)
+	bind(miss)
 	m.code = append(m.code, 0x53, 0x41, 0x54, 0x41, 0x55, 0x4d, 0x8b, 0x6f, 0xa8)
 	bind(entry)
 	m.code = append(m.code, 0x4d, 0x8b, 0x65, 0, 0x4d, 0x85, 0xe4)
@@ -51,6 +60,7 @@ func (m *directMachine) emitFSTempDirRuntime() error {
 	bind(fallback)
 	m.emitStringAddress("/tmp")
 	bind(done)
+	m.code = append(m.code, 0x49, 0x89, 0x47, directFSTempDirCacheDisplacement)
 	m.code = append(m.code, 0x41, 0x5d, 0x41, 0x5c, 0x5b, 0xc3)
 	return emitErr
 }
