@@ -27,7 +27,7 @@ func main() {
 	directELFExprKinds, err := kirLanguageKinds("kir_machine_direct.go", "emitExpr", "Kind", map[string]string{
 		"int": "ExInt", "float": "ExFloat", "bool": "ExBool", "string": "ExString", "nil": "ExNil", "struct": "ExStruct",
 		"field": "ExField", "array": "ExArray", "map": "ExMap", "set": "ExSet", "index": "ExIndex", "var": "ExVar",
-		"unary": "ExUnary", "binary": "ExBinary", "call": "ExCall",
+		"unary": "ExUnary", "binary": "ExBinary", "call": "ExCall", "enum": "ExEnum",
 	})
 	if err != nil {
 		fail(err)
@@ -61,7 +61,7 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	directELFTypes := []string{"TyStruct"}
+	directELFTypes := []string{"TyStruct", "TyEnum"}
 	for _, name := range append(directELFPrimitiveTypes, directELFContainerTypes...) {
 		if kind := languageTypeForSourceName(name); kind != "" {
 			directELFTypes = append(directELFTypes, kind)
@@ -81,7 +81,7 @@ func main() {
 	}
 	directPEExprKinds, err := kirLanguageKinds("kir_machine_pe.go", "validateKIRDirectPEExpr", "Kind", map[string]string{
 		"int": "ExInt", "float": "ExFloat", "bool": "ExBool", "string": "ExString", "var": "ExVar",
-		"nil": "ExNil", "unary": "ExUnary", "binary": "ExBinary", "call": "ExCall", "array": "ExArray", "map": "ExMap", "set": "ExSet", "index": "ExIndex",
+		"nil": "ExNil", "unary": "ExUnary", "binary": "ExBinary", "call": "ExCall", "array": "ExArray", "map": "ExMap", "set": "ExSet", "index": "ExIndex", "enum": "ExEnum", "struct": "ExStruct", "field": "ExField",
 	})
 	if err != nil {
 		fail(err)
@@ -139,7 +139,7 @@ func main() {
 		fail(err)
 	}
 	directPETypeNames = append(directPETypeNames, directPESetTypes...)
-	directPETypes := []string{"TyFloat", "TyNil"}
+	directPETypes := []string{"TyFloat", "TyNil", "TyEnum", "TyStruct"}
 	for _, name := range directPETypeNames {
 		if kind := languageTypeForSourceName(name); kind != "" {
 			directPETypes = append(directPETypes, kind)
@@ -224,13 +224,13 @@ func main() {
 	}{
 		{"generatedDirectELFExprKinds", directELFExprKinds},
 		{"generatedDirectELFStmtKinds", directELFStmtKinds},
-		{"generatedDirectELFPatternKinds", directPatternKinds},
+		{"generatedDirectELFPatternKinds", append(append([]string{}, directPatternKinds...), "PatEnum")},
 		{"generatedDirectELFUnaryOperators", directELFUnaryOperators},
 		{"generatedDirectELFBinaryOperators", directELFBinaryOperators},
 		{"generatedDirectELFTypes", directELFTypes},
 		{"generatedDirectPEExprKinds", directPEExprKinds},
 		{"generatedDirectPEStmtKinds", directPEStmtKinds},
-		{"generatedDirectPEPatternKinds", directPatternKinds},
+		{"generatedDirectPEPatternKinds", append(append([]string{}, directPatternKinds...), "PatEnum")},
 		{"generatedDirectPEUnaryOperators", directPEUnaryOperators},
 		{"generatedDirectPEBinaryOperators", directPEBinaryOperators},
 		{"generatedDirectPETypes", directPETypes},

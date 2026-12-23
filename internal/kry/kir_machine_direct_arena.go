@@ -323,6 +323,13 @@ func validateDirectKIRValueArena(view *kirExecArenaView, metadata KIRMetadata, s
 					}
 					seen[name] = true
 				}
+			case "enum":
+				if expression.Type != expression.EnumType {
+					return fmt.Errorf("invalid KIR executable: enum type does not match its declaration")
+				}
+				if _, ok := directKIREnumOrdinal(findKIREnum(metadata, expression.EnumType), expression.EnumVariant); !ok {
+					return fmt.Errorf("invalid KIR executable: unknown enum variant %q", expression.EnumVariant)
+				}
 			case "call":
 				if functionCall {
 					break
@@ -345,7 +352,7 @@ func validateDirectKIRValueArena(view *kirExecArenaView, metadata KIRMetadata, s
 			if expression.Kind == "unary" && !directKIRUnarySupportedWithOperand(expression, executor.exprOperand(expression)) {
 				return fmt.Errorf("%w: direct KIR ELF does not lower unary operator %q for %s", errKIRSubsetUnsupported, expression.Operator, expression.Type)
 			}
-			if expression.Kind == "binary" && !directKIRBinarySupportedWithOperands(expression, executor.exprLeft(expression), executor.exprRight(expression)) {
+			if expression.Kind == "binary" && !directKIRBinarySupportedWithOperands(expression, executor.exprLeft(expression), executor.exprRight(expression), metadata) {
 				return fmt.Errorf("%w: direct KIR ELF does not lower binary operator %q for %s", errKIRSubsetUnsupported, expression.Operator, expression.Type)
 			}
 		}
@@ -482,7 +489,10 @@ func validateDirectKIRValueArena(view *kirExecArenaView, metadata KIRMetadata, s
 						return fmt.Errorf("%w: direct KIR ELF print/println requires exactly one argument", errKIRSubsetUnsupported)
 					}
 					argument := args[0]
-					if argument == nil || (argument.Type != "Int" && !strings.HasPrefix(argument.Type, "UInt") && argument.Type != "Bool" && argument.Type != "String") {
+					if argument == nil {
+						return fmt.Errorf("%w: native print has a missing argument", errKIRSubsetUnsupported)
+					}
+					if argument.Type != "Int" && !strings.HasPrefix(argument.Type, "UInt") && argument.Type != "Bool" && argument.Type != "String" && findKIREnum(metadata, argument.Type) == nil {
 						return fmt.Errorf("%w: native print does not support %s values", errKIRSubsetUnsupported, argument.Type)
 					}
 				}
@@ -518,7 +528,11 @@ func validateDirectKIRValueArena(view *kirExecArenaView, metadata KIRMetadata, s
 					if arm == nil {
 						return fmt.Errorf("invalid KIR executable: missing match arm")
 					}
-					if err := validateNativeMatchBinding(arm.Pattern, scrutinee.Type); err != nil {
+					if arm.Pattern != nil && arm.Pattern.Kind == "enum" {
+						if _, ok := directKIREnumPatternOrdinal(arm.Pattern, scrutinee.Type, metadata); !ok {
+							return fmt.Errorf("invalid KIR executable: invalid enum match pattern")
+						}
+					} else if err := validateNativeMatchBinding(arm.Pattern, scrutinee.Type); err != nil {
 						return err
 					}
 					if err := validateBlock(executor.armBody(arm)); err != nil {

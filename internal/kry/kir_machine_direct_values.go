@@ -35,7 +35,7 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		return encoded == "Int" || strings.HasPrefix(encoded, "UInt")
 	}
 	supportedPrint := func(encoded string) bool {
-		return encoded == "Int" || encoded == "Bool" || encoded == "String" || encoded == "UInt8" || encoded == "UInt16" || encoded == "UInt32" || encoded == "UInt64"
+		return encoded == "Int" || encoded == "Bool" || encoded == "String" || encoded == "UInt8" || encoded == "UInt16" || encoded == "UInt32" || encoded == "UInt64" || findKIREnum(document, encoded) != nil
 	}
 	supportedEqual := func(encoded string) bool {
 		return supportedPrint(encoded) || encoded == "Nil"
@@ -542,7 +542,7 @@ func directKIRUnarySupportedWithOperand(expression *KIRExpr, operandNode *KIRExp
 	}
 }
 
-func directKIRBinarySupportedWithOperands(expression, leftNode, rightNode *KIRExpr) bool {
+func directKIRBinarySupportedWithOperands(expression, leftNode, rightNode *KIRExpr, metadata kirExecMetadataProvider) bool {
 	if expression == nil || leftNode == nil || rightNode == nil {
 		return false
 	}
@@ -576,6 +576,9 @@ func directKIRBinarySupportedWithOperands(expression, leftNode, rightNode *KIREx
 	case "==", "!=":
 		if expression.Type != "Bool" {
 			return false
+		}
+		if findKIREnum(metadata, left) != nil {
+			return true
 		}
 		switch left {
 		case "Int", "Float", "Bool", "Nil", "String", "Bytes", "UInt8", "UInt16", "UInt32", "UInt64":
@@ -1601,6 +1604,12 @@ func (builder *kirDirectBuilder) emitStringCast(expression *KIRExpr) error {
 	if typ.Kind == TyNil {
 		builder.machine.emitStringAddress("nil")
 		return nil
+	}
+	if typ.Kind == TyEnum {
+		if err := builder.emitExpr(argument); err != nil {
+			return err
+		}
+		return builder.machine.emitEnumDisplay(builder.enums[argument.Type])
 	}
 	kind := uint64(0)
 	switch typ.Kind {

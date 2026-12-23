@@ -1019,7 +1019,13 @@ func (builder *kirDirectBuilder) emitPrint(expression *KIRExpr) error {
 	case "String":
 		err = machine.emitStringOutput(lineFeed)
 	default:
-		err = fmt.Errorf("direct KIR ELF cannot print %s", builder.exprArgs(expression)[0].Type)
+		if declaration := builder.enums[builder.exprArgs(expression)[0].Type]; declaration != nil {
+			if err = machine.emitEnumDisplay(declaration); err == nil {
+				err = machine.emitStringOutput(lineFeed)
+			}
+		} else {
+			err = fmt.Errorf("direct KIR ELF cannot print %s", builder.exprArgs(expression)[0].Type)
+		}
 	}
 	machine.outputLimitLabel, machine.trapLabel = oldLimit, oldTrap
 	return err
@@ -1110,6 +1116,12 @@ func (builder *kirDirectBuilder) emitExpr(expression *KIRExpr) error {
 		machine.emitStringAddress(expression.String)
 	case "nil":
 		machine.emitMoveImmediate(0)
+	case "enum":
+		ordinal, ok := directKIREnumOrdinal(builder.enums[expression.EnumType], expression.EnumVariant)
+		if !ok {
+			return fmt.Errorf("invalid direct ELF enum variant %q", expression.EnumVariant)
+		}
+		machine.emitMoveImmediate(ordinal)
 	case "struct":
 		return builder.emitStructLiteral(expression)
 	case "field":

@@ -317,8 +317,8 @@ func validateKIRDirectPE(arena *KIRArena) (*kirPEValidatedProgram, error) {
 	if arena.Target.OS != "windows" || arena.Target.Arch != "amd64" {
 		return nil, fmt.Errorf("direct PE backend requires windows-amd64")
 	}
-	if len(arena.Imports) != 0 || len(arena.Structs) != 0 || len(arena.Enums) != 0 {
-		return nil, fmt.Errorf("module imports, structs, and enums are not supported")
+	if len(arena.Imports) != 0 {
+		return nil, fmt.Errorf("module imports are not supported")
 	}
 	functionIndexes, err := arena.indexList(arena.FunctionRefs, arena.TopFunctions)
 	if err != nil {
@@ -388,7 +388,7 @@ func validateKIRDirectPE(arena *KIRArena) (*kirPEValidatedProgram, error) {
 		if len(function.Params) > directPEWindowsMaxArgs {
 			return nil, fmt.Errorf("function '%s' has %d parameters; Win64 direct PE currently supports at most %d", function.Name, len(function.Params), directPEWindowsMaxArgs)
 		}
-		if !directPETypeName(function.Return, true) {
+		if !directPETypeNameInArena(function.Return, true, arena) {
 			return nil, fmt.Errorf("function '%s' has unsupported return type %s", function.Name, function.Return)
 		}
 		for _, parameterIndex := range function.Params {
@@ -403,7 +403,7 @@ func validateKIRDirectPE(arena *KIRArena) (*kirPEValidatedProgram, error) {
 			if binding == nil {
 				return nil, fmt.Errorf("function '%s' has incomplete parameter binding metadata", function.Name)
 			}
-			if !directPETypeName(parameter.Type, false) || binding.Type != parameter.Type {
+			if !directPETypeNameInArena(parameter.Type, false, arena) || binding.Type != parameter.Type {
 				return nil, fmt.Errorf("function '%s' parameter '%s' has unsupported type %s", function.Name, parameter.Name, parameter.Type)
 			}
 		}
@@ -484,7 +484,7 @@ func validateKIRDirectPEStatements(arena *KIRArena, statements MIRNodeRefList, i
 			if err != nil {
 				return err
 			}
-			if init == nil || binding == nil || binding.Name != statement.Name || binding.Mutable != statement.Mutable || binding.Type == "" || !directPETypeName(binding.Type, false) || init.Type != binding.Type {
+			if init == nil || binding == nil || binding.Name != statement.Name || binding.Mutable != statement.Mutable || binding.Type == "" || !directPETypeNameInArena(binding.Type, false, arena) || init.Type != binding.Type {
 				return fmt.Errorf("binding '%s' has an unsupported or incomplete type", statement.Name)
 			}
 			if err := validateKIRDirectPEExpr(arena, statement.Init, false, functions); err != nil {
@@ -506,7 +506,7 @@ func validateKIRDirectPEStatements(arena *KIRArena, statements MIRNodeRefList, i
 			if err != nil {
 				return err
 			}
-			if target.Kind != "var" || targetBinding == nil || value.Type == "" || !directPETypeName(value.Type, false) || targetBinding.Type != value.Type {
+			if target.Kind != "var" || targetBinding == nil || value.Type == "" || !directPETypeNameInArena(value.Type, false, arena) || targetBinding.Type != value.Type {
 				return fmt.Errorf("assignment requires a scalar or String binding")
 			}
 			if err := validateKIRDirectPEExpr(arena, statement.Value, false, functions); err != nil {
@@ -572,7 +572,11 @@ func validateKIRDirectPEStatements(arena *KIRArena, statements MIRNodeRefList, i
 				if err != nil {
 					return err
 				}
-				if err := validateNativeMatchBinding(pattern, scrutinee.Type); err != nil {
+				if pattern.Kind == "enum" {
+					if _, ok := directKIREnumPatternOrdinal(pattern, scrutinee.Type, kirMetadataFromArena(arena)); !ok {
+						return fmt.Errorf("invalid direct PE enum match pattern")
+					}
+				} else if err := validateNativeMatchBinding(pattern, scrutinee.Type); err != nil {
 					return err
 				}
 				if err := validateKIRDirectPEStatements(arena, body, inFunction, inLoop, functions); err != nil {
@@ -611,12 +615,48 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 	if expression.Type == "" {
 		return fmt.Errorf("expression is missing checked type metadata")
 	}
-	if expression.Type != "Nil" && !directPETypeName(expression.Type, false) {
+	if expression.Type != "Nil" && !directPETypeNameInArena(expression.Type, false, arena) {
 		return fmt.Errorf("expression type %s is not supported", expression.Type)
 	}
 	switch expression.Kind {
 	case "int", "float", "bool", "string":
 		return nil
+	case "enum":
+		if expression.Type != expression.EnumType {
+			return fmt.Errorf("direct PE enum type does not match its declaration")
+		}
+		if _, ok := directKIREnumOrdinal(findKIREnum(kirMetadataFromArena(arena), expression.EnumType), expression.EnumVariant); !ok {
+			return fmt.Errorf("direct PE enum variant is unknown")
+		}
+		return nil
+	case "struct":
+		structure := directKIRStruct(kirMetadataFromArena(arena), expression.StructName)
+		if structure == nil || expression.Type != expression.StructName || expression.StructType != expression.StructName || len(expression.GenericArguments) != 0 || len(expression.Fields) != len(expression.Values) || len(expression.Fields) != len(structure.Fields) {
+			return fmt.Errorf("direct PE requires a non-generic struct literal with complete fields")
+		}
+		seen := make(map[string]bool, len(expression.Fields))
+		for index, name := range expression.Fields {
+			field, _, ok := directKIRStructField(kirMetadataFromArena(arena), expression.StructName, name)
+			value, err := kirPEExpressionAt(arena, expression.Values[index])
+			if !ok || seen[name] || err != nil || value == nil || value.Type != field.Type {
+				return fmt.Errorf("direct PE struct field %q has an invalid value", name)
+			}
+			seen[name] = true
+			if err := validateKIRDirectPEExpr(arena, expression.Values[index], false, functions); err != nil {
+				return err
+			}
+		}
+		return nil
+	case "field":
+		base, err := kirPEExpressionAt(arena, expression.Base)
+		if err != nil || base == nil {
+			return fmt.Errorf("direct PE struct field has no base")
+		}
+		field, _, ok := directKIRStructField(kirMetadataFromArena(arena), base.Type, expression.Field)
+		if !ok || field.Type != expression.Type {
+			return fmt.Errorf("direct PE struct field %q does not match %s", expression.Field, base.Type)
+		}
+		return validateKIRDirectPEExpr(arena, expression.Base, false, functions)
 	case "set":
 		element, ok := directPESetElementType(expression.Type)
 		if !ok {
@@ -697,6 +737,12 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		}
 		return validateKIRDirectPEExpr(arena, expression.Operand, false, functions)
 	case "binary":
+		if expression.Left.Present && directKIRStruct(kirMetadataFromArena(arena), arena.Expressions[expression.Left.Index].Value.Type) != nil {
+			return fmt.Errorf("direct PE does not support struct binary operations")
+		}
+		if expression.Left.Present && findKIREnum(kirMetadataFromArena(arena), arena.Expressions[expression.Left.Index].Value.Type) != nil && expression.Operator != "==" && expression.Operator != "!=" {
+			return fmt.Errorf("direct PE enum supports only equality")
+		}
 		_, resultArray := directPEArrayElementType(expression.Type)
 		leftArray := false
 		if expression.Left.Present {
@@ -1540,7 +1586,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE str supports Int, UInt, Bool, and String values")
 			}
 			argumentType := arena.Expressions[argument.Index].Value.Type
-			if argumentType != "Int" && argumentType != "Bool" && argumentType != "String" && !strings.HasPrefix(argumentType, "UInt") {
+			if argumentType != "Int" && argumentType != "Bool" && argumentType != "String" && !strings.HasPrefix(argumentType, "UInt") && findKIREnum(kirMetadataFromArena(arena), argumentType) == nil {
 				return fmt.Errorf("direct PE str supports Int, UInt, Bool, and String values")
 			}
 			return validateKIRDirectPEExpr(arena, argument, false, functions)
@@ -1552,7 +1598,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE print supports scalar and String values only")
 			}
 			argumentType := arena.Expressions[expression.Args[0].Index].Value.Type
-			if !(directIntegerNumericType(argumentType) || argumentType == "Bool" || argumentType == "String") {
+			if !(directIntegerNumericType(argumentType) || argumentType == "Bool" || argumentType == "String" || findKIREnum(kirMetadataFromArena(arena), argumentType) != nil) {
 				return fmt.Errorf("direct PE print supports scalar and String values only")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
@@ -1583,7 +1629,7 @@ func collectKIRPEBindings(arena *KIRArena, statements MIRNodeRefList, params []M
 		if _, duplicate := slots[kirPEBindingKey(binding)]; duplicate {
 			return nil, 0, fmt.Errorf("function '%s' has duplicate parameter binding metadata", function)
 		}
-		slots[kirPEBindingKey(binding)] = machineSlot{offset: int32((index + 1) * 8), typ: kirPEType(parameter.Type)}
+		slots[kirPEBindingKey(binding)] = machineSlot{offset: int32((index + 1) * 8), typ: kirPETypeInArena(parameter.Type, arena)}
 	}
 	if err := collectKIRPEBlock(arena, statements, []map[kirPEBindingID]bool{{}}, &next, slots); err != nil {
 		return nil, 0, err
@@ -1614,7 +1660,7 @@ func collectKIRPEBlock(arena *KIRArena, statements MIRNodeRefList, scopes []map[
 			}
 			current[key] = true
 			*next += 8
-			slot := machineSlot{offset: *next, typ: kirPEType(binding.Type)}
+			slot := machineSlot{offset: *next, typ: kirPETypeInArena(binding.Type, arena)}
 			slots[key] = slot
 		case "if":
 			if err := collectKIRPEBlock(arena, statement.Then, append(scopes, map[kirPEBindingID]bool{}), next, slots); err != nil {
@@ -1641,7 +1687,7 @@ func collectKIRPEBlock(arena *KIRArena, statements MIRNodeRefList, scopes []map[
 				if pattern.ResolvedBinding != nil {
 					key := kirPEBindingKey(pattern.ResolvedBinding)
 					*next += 8
-					slots[key] = machineSlot{offset: *next, typ: kirPEType(pattern.ResolvedBinding.Type)}
+					slots[key] = machineSlot{offset: *next, typ: kirPETypeInArena(pattern.ResolvedBinding.Type, arena)}
 					scope[key] = true
 				}
 				if err := collectKIRPEBlock(arena, body, append(scopes, scope), next, slots); err != nil {
@@ -1679,6 +1725,21 @@ func kirPEType(name string) *Type {
 		return typ
 	}
 	return nil
+}
+
+func directPETypeNameInArena(name string, allowNil bool, arena *KIRArena) bool {
+	metadata := kirMetadataFromArena(arena)
+	return directPETypeName(name, allowNil) || findKIREnum(metadata, name) != nil || directKIRStruct(metadata, name) != nil
+}
+
+func kirPETypeInArena(name string, arena *KIRArena) *Type {
+	if findKIREnum(kirMetadataFromArena(arena), name) != nil {
+		return TInt
+	}
+	if directKIRStruct(kirMetadataFromArena(arena), name) != nil {
+		return &Type{Kind: TyStruct, Name: name}
+	}
+	return kirPEType(name)
 }
 
 func (lowerer *kirPEMachine) collectFunctionParameters(function *kirPEFunction) error {
@@ -2010,6 +2071,12 @@ func (lowerer *kirPEMachine) emitOutput(ref MIRRef) error {
 	case "Bool":
 		return lowerer.emitBooleanOutput(newline)
 	default:
+		if declaration := findKIREnum(kirMetadataFromArena(lowerer.arena), argumentView.Type); declaration != nil {
+			if err := lowerer.machine.emitEnumDisplay(declaration); err != nil {
+				return err
+			}
+			return lowerer.machine.emitStringOutput(newline)
+		}
 		return lowerer.machine.emitInteger(strings.HasPrefix(argumentView.Type, "UInt"), newline)
 	}
 }
@@ -2069,6 +2136,9 @@ func (lowerer *kirPEMachine) emitStringConversion(ref MIRRef) error {
 	case "Int":
 		return lowerer.machine.emitPEStringFromInteger(false)
 	default:
+		if declaration := findKIREnum(kirMetadataFromArena(lowerer.arena), argument.Type); declaration != nil {
+			return lowerer.machine.emitEnumDisplay(declaration)
+		}
 		if strings.HasPrefix(argument.Type, "UInt") {
 			return lowerer.machine.emitPEStringFromInteger(true)
 		}
@@ -2398,6 +2468,17 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 	case "nil":
 		lowerer.machine.emitMoveImmediate(0)
 		return nil
+	case "enum":
+		ordinal, ok := directKIREnumOrdinal(findKIREnum(kirMetadataFromArena(lowerer.arena), expression.EnumType), expression.EnumVariant)
+		if !ok {
+			return fmt.Errorf("invalid direct PE enum variant %q", expression.EnumVariant)
+		}
+		lowerer.machine.emitMoveImmediate(ordinal)
+		return nil
+	case "struct":
+		return lowerer.emitStructLiteral(expression)
+	case "field":
+		return lowerer.emitStructField(expression)
 	case "int":
 		lowerer.machine.emitMoveImmediate(uint64(expression.Int))
 		return nil

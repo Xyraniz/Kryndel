@@ -391,6 +391,7 @@ var generatedDirectELFExprKinds = map[string]struct{}{
 	"ExBinary": {},
 	"ExBool":   {},
 	"ExCall":   {},
+	"ExEnum":   {},
 	"ExField":  {},
 	"ExFloat":  {},
 	"ExIndex":  {},
@@ -424,6 +425,7 @@ var generatedDirectELFPatternKinds = map[string]struct{}{
 	"PatResult":   {},
 	"PatString":   {},
 	"PatWildcard": {},
+	"PatEnum":     {},
 }
 var generatedDirectELFUnaryOperators = map[string]struct{}{
 	"BANG":   {},
@@ -455,6 +457,7 @@ var generatedDirectELFTypes = map[string]struct{}{
 	"TyArray":  {},
 	"TyBool":   {},
 	"TyBytes":  {},
+	"TyEnum":   {},
 	"TyFloat":  {},
 	"TyInt":    {},
 	"TyJSON":   {},
@@ -472,6 +475,8 @@ var generatedDirectPEExprKinds = map[string]struct{}{
 	"ExBinary": {},
 	"ExBool":   {},
 	"ExCall":   {},
+	"ExEnum":   {},
+	"ExField":  {},
 	"ExFloat":  {},
 	"ExIndex":  {},
 	"ExInt":    {},
@@ -479,6 +484,7 @@ var generatedDirectPEExprKinds = map[string]struct{}{
 	"ExNil":    {},
 	"ExSet":    {},
 	"ExString": {},
+	"ExStruct": {},
 	"ExUnary":  {},
 	"ExVar":    {},
 }
@@ -502,6 +508,7 @@ var generatedDirectPEPatternKinds = map[string]struct{}{
 	"PatResult":   {},
 	"PatString":   {},
 	"PatWildcard": {},
+	"PatEnum":     {},
 }
 var generatedDirectPEUnaryOperators = map[string]struct{}{
 	"BANG":   {},
@@ -533,6 +540,7 @@ var generatedDirectPETypes = map[string]struct{}{
 	"TyArray":  {},
 	"TyBool":   {},
 	"TyBytes":  {},
+	"TyEnum":   {},
 	"TyFloat":  {},
 	"TyInt":    {},
 	"TyMap":    {},
@@ -541,6 +549,7 @@ var generatedDirectPETypes = map[string]struct{}{
 	"TyResult": {},
 	"TySet":    {},
 	"TyString": {},
+	"TyStruct": {},
 	"TyUInt":   {},
 }
 var generatedInterpreterBuiltinCases = map[string]struct{}{

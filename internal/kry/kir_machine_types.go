@@ -156,7 +156,7 @@ func directKIRTypeSupported(encoded string, source kirExecMetadataProvider) bool
 		return false
 	}
 	if !composite {
-		return directKIRStruct(source, name) != nil
+		return directKIRStruct(source, name) != nil || findKIREnum(source, name) != nil
 	}
 	switch name {
 	case "Array", "Option", "Set":

@@ -118,7 +118,18 @@ func (builder *kirDirectBuilder) emitMatch(statement *KIRStmt) error {
 	for _, arm := range builder.stmtArms(statement) {
 		next := machine.newLabel()
 		machine.code = append(machine.code, 0x48, 0x8b, 0x04, 0x24)
-		if err := machine.emitMatchMismatch(arm.Pattern, scrutinee.Type, next); err != nil {
+		if arm.Pattern.Kind == "enum" {
+			ordinal, ok := directKIREnumOrdinal(builder.enums[scrutinee.Type], arm.Pattern.Variant)
+			if !ok {
+				return fmt.Errorf("invalid direct ELF enum match variant %q", arm.Pattern.Variant)
+			}
+			machine.code = append(machine.code, 0x48, 0x89, 0xc1)
+			machine.emitMoveImmediate(ordinal)
+			machine.code = append(machine.code, 0x48, 0x39, 0xc1)
+			if err := machine.emitConditionalJump(0x85, next); err != nil {
+				return err
+			}
+		} else if err := machine.emitMatchMismatch(arm.Pattern, scrutinee.Type, next); err != nil {
 			return err
 		}
 		if arm.Pattern.Binding != "" {
@@ -190,7 +201,18 @@ func (lowerer *kirPEMachine) emitMatch(statement *kirPEStatement) error {
 		}
 		next := machine.newLabel()
 		machine.code = append(machine.code, 0x48, 0x8b, 0x04, 0x24)
-		if err := machine.emitMatchMismatch(pattern, scrutinee.Type, next); err != nil {
+		if pattern.Kind == "enum" {
+			ordinal, ok := directKIREnumPatternOrdinal(pattern, scrutinee.Type, kirMetadataFromArena(lowerer.arena))
+			if !ok {
+				return fmt.Errorf("invalid direct PE enum match variant %q", pattern.Variant)
+			}
+			machine.code = append(machine.code, 0x48, 0x89, 0xc1)
+			machine.emitMoveImmediate(ordinal)
+			machine.code = append(machine.code, 0x48, 0x39, 0xc1)
+			if err := machine.emitConditionalJump(0x85, next); err != nil {
+				return err
+			}
+		} else if err := machine.emitMatchMismatch(pattern, scrutinee.Type, next); err != nil {
 			return err
 		}
 		lowerer.scopes = append(lowerer.scopes, map[kirPEBindingID]machineSlot{})
