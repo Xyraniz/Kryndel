@@ -805,6 +805,18 @@ func (x *ExecContext) contextFailure(src *Source, line, col int) *Diagnostic {
 		return nil
 	}
 }
+
+// At a blocking or execution boundary the deadline may already have passed
+// before the context's timer goroutine has published cancellation.
+func (x *ExecContext) boundaryFailure(src *Source, line, col int) *Diagnostic {
+	if diagnostic := x.contextFailure(src, line, col); diagnostic != nil {
+		return diagnostic
+	}
+	if deadline, ok := x.Ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		return Diag(CatResource, src, line, col, "wall-clock execution limit exceeded")
+	}
+	return nil
+}
 func (x *ExecContext) account(n int64, src *Source, line, col int) *Diagnostic {
 	if n < 0 || n > x.Lim.MaxMemoryBytes {
 		return Diag(CatResource, src, line, col, "memory budget exceeded")
@@ -1227,7 +1239,7 @@ func (r *Runtime) run() (result *Diagnostic) {
 		if r.debugAbort != nil && x.Diag == r.debugAbort {
 			return nil
 		}
-		if d := r.Ctx.contextFailure(s.Tok.Source, s.Tok.Line, s.Tok.Column); d != nil {
+		if d := r.Ctx.boundaryFailure(s.Tok.Source, s.Tok.Line, s.Tok.Column); d != nil {
 			return d
 		}
 		if x.Diag != nil {
@@ -1256,7 +1268,7 @@ func (r *Runtime) run() (result *Diagnostic) {
 				}
 				return d
 			}
-			if d := r.Ctx.contextFailure(f.Tok.Source, f.Tok.Line, f.Tok.Column); d != nil {
+			if d := r.Ctx.boundaryFailure(f.Tok.Source, f.Tok.Line, f.Tok.Column); d != nil {
 				return d
 			}
 			if v.Kind == VResult && !v.OK {

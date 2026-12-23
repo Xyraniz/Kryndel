@@ -362,7 +362,7 @@ func executeKIRArenaWithOptions(arena *KIRArena, limits Limits, sources map[stri
 			var value Value
 			value, diagnostic = executor.invokeKIR(call, main, scope, nil, nil)
 			if diagnostic == nil {
-				diagnostic = executor.context.contextFailure(executor.source(main.Source), main.Line, main.Column)
+				diagnostic = executor.context.boundaryFailure(executor.source(main.Source), main.Line, main.Column)
 			}
 			if diagnostic == nil && value.Kind == VResult && !value.OK {
 				diagnostic = executor.fail(CatRuntime, main.Source, main.Line, main.Column, "main returned error: %s", executor.displayValue(*value.Inner))
@@ -539,7 +539,7 @@ func executeKIRWithOptions(document *KIRDocument, limits Limits, sources map[str
 			var value Value
 			value, diagnostic = executor.invokeKIR(call, main, scope, nil, nil)
 			if diagnostic == nil {
-				diagnostic = executor.context.contextFailure(executor.source(main.Source), main.Line, main.Column)
+				diagnostic = executor.context.boundaryFailure(executor.source(main.Source), main.Line, main.Column)
 			}
 			if diagnostic == nil && value.Kind == VResult && !value.OK {
 				diagnostic = executor.fail(CatRuntime, main.Source, main.Line, main.Column, "main returned error: %s", executor.displayValue(*value.Inner))
@@ -2635,7 +2635,7 @@ func (executor *kirExecutor) execBlock(scope *kirExecScope, statements []*KIRStm
 			break
 		}
 		if topLevel {
-			if diagnostic := executor.context.contextFailure(executor.source(statement.Source), statement.Line, statement.Column); diagnostic != nil {
+			if diagnostic := executor.context.boundaryFailure(executor.source(statement.Source), statement.Line, statement.Column); diagnostic != nil {
 				resultDiagnostic = diagnostic
 				break
 			}
@@ -3544,7 +3544,7 @@ func (executor *kirExecutor) spawnKIRWorker(expression *KIRExpr, name string) (V
 		call := &KIRExpr{Kind: "call", Name: function.Name, Source: expression.Source, Line: expression.Line, Column: expression.Column, Type: function.Return, CallTarget: "function:" + executor.targetForKIRFunction(function)}
 		value, diagnostic := worker.invokeKIR(call, function, global, nil, nil)
 		if diagnostic == nil {
-			diagnostic = ctx.contextFailure(worker.source(expression.Source), expression.Line, expression.Column)
+			diagnostic = ctx.boundaryFailure(worker.source(expression.Source), expression.Line, expression.Column)
 		}
 		if resourceDiagnostic := worker.builtins.closeResources(nil); resourceDiagnostic != nil {
 			diagnostic = resourceDiagnostic

@@ -13,7 +13,7 @@
   "bootstrap_wall_ms": 3550000,
   "command": "scripts/bootstrap-stage3.sh",
   "sha256": {
-    "stage0-host-kry-linux-amd64": "069aa0ad7fadae19c41660afa1b08d53ccf619db37b5317d9d3060dff6506f72",
+    "stage0-host-kry-linux-amd64": "c1bd4e08e7727b910ad92d8e66094f5a13e132deec2f3d1c51937314e3c4ee33",
     "source-compiler.kir": "a86bb37e614bebf61207ff97aa820b2205d88ba51f1fd83fb2fd652e98cc23c7",
     "stage1-source-kir-compiler.elf": "20db3049d5e09ecfd6c17f8857d7ae1a9cea4e861261be82069b981e34c02eae",
     "source_kir_compiler.kry": "456dc141b73bbf081a9c79d308eb355dc0840908741ea7ff71138a2bed3dd746",
