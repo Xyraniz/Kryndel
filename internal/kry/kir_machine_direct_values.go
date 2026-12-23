@@ -282,7 +282,7 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if len(args) != 0 || expression.Type != "String" {
 			return unsupported()
 		}
-	case "fs_create_dir", "fs_remove_file":
+	case "fs_create_dir", "fs_create_dir_all", "fs_remove_file":
 		result, ok := container(expression.Type, "Result", 2)
 		if !singleArg() || args[0].Type != "String" || !ok || result[0] != "Nil" || result[1] != "String" {
 			return unsupported()
@@ -1205,6 +1205,14 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		machine.hostRuntimeUsed, machine.fsRemoveFileUsed, machine.fsAbsolutePathUsed = true, true, true
 		machine.fsJoinPathUsed, machine.boxRuntimeUsed, machine.stringConcatUsed = true, true, true
 		return machine.emitLabelCall(machine.fsRemoveFileLabel)
+	case "fs_create_dir_all":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+		machine.hostRuntimeUsed, machine.fsCreateDirAllUsed, machine.fsAbsolutePathUsed = true, true, true
+		machine.fsJoinPathUsed, machine.boxRuntimeUsed, machine.stringConcatUsed = true, true, true
+		return machine.emitLabelCall(machine.fsCreateDirAllLabel)
 	case "fs_create_dir":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

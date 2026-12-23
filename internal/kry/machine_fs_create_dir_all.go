@@ -1,0 +1,121 @@
+package kry
+
+// Create each missing directory in a cleaned absolute path. A failed mkdir
+// is followed by lstat to accommodate a concurrent directory creation.
+func (m *directMachine) emitFSCreateDirAllRuntime() error {
+	if err := m.bind(m.fsCreateDirAllLabel); err != nil {
+		return err
+	}
+	var emitErr error
+	bind := func(label int) {
+		if emitErr == nil {
+			emitErr = m.bind(label)
+		}
+	}
+	jump := func(label int) {
+		if emitErr == nil {
+			emitErr = m.emitJump(label)
+		}
+	}
+	cond := func(op byte, label int) {
+		if emitErr == nil {
+			emitErr = m.emitConditionalJump(op, label)
+		}
+	}
+	call := func(label int) {
+		if emitErr == nil {
+			emitErr = m.emitLabelCall(label)
+		}
+	}
+	resolved, scan, slash, boundary := m.newLabel(), m.newLabel(), m.newLabel(), m.newLabel()
+	copyByte, skipByte, advanceSlash := m.newLabel(), m.newLabel(), m.newLabel()
+	makeDir, checkRace, advance, success := m.newLabel(), m.newLabel(), m.newLabel(), m.newLabel()
+	notDir, tooLong, failed := m.newLabel(), m.newLabel(), m.newLabel()
+	call(m.fsAbsolutePathLabel)
+	m.code = append(m.code, 0x48, 0x83, 0x38, 0)
+	cond(0x84, resolved)
+	m.code = append(m.code, 0xc3)
+	bind(resolved)
+	// r12 is the full path, r14 its length, and rbx the current prefix length.
+	// The first 4096 bytes hold the path and the remaining space holds stat.
+	m.code = append(m.code, 0x53, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56,
+		0x4c, 0x8b, 0x60, 8, 0x4d, 0x8b, 0x34, 0x24, 0x31, 0xdb,
+		0x48, 0x81, 0xec, 0x90, 0x10, 0, 0)
+	// Match os.MkdirAll's fast path for an existing directory or file.
+	m.code = append(m.code, 0x49, 0x81, 0xfe, 0, 0x10, 0, 0)
+	cond(0x83, scan)
+	m.code = append(m.code, 0x4c, 0x89, 0xf3, 0x49, 0x8d, 0x74, 0x24, 8,
+		0x48, 0x89, 0xe7, 0x4c, 0x89, 0xf1, 0xf3, 0xa4, 0xc6, 0x07, 0,
+		0x48, 0x89, 0xe7, 0x48, 0x8d, 0xb4, 0x24, 0, 0x10, 0, 0,
+		0xb8, 4, 0, 0, 0, 0x0f, 0x05, 0x48, 0x85, 0xc0)
+	needsParents := m.newLabel()
+	cond(0x88, needsParents)
+	m.code = append(m.code, 0x8b, 0x84, 0x24, 0x18, 0x10, 0, 0, 0x25, 0, 0xf0, 0, 0, 0x3d, 0, 0x40, 0, 0)
+	cond(0x84, success)
+	jump(notDir)
+	bind(needsParents)
+	m.code = append(m.code, 0x31, 0xdb)
+	bind(scan)
+	m.code = append(m.code, 0x4c, 0x39, 0xf3)
+	cond(0x83, boundary)
+	m.code = append(m.code, 0x41, 0x8a, 0x44, 0x1c, 8, 0x3c, '/')
+	cond(0x84, slash)
+	m.code = append(m.code, 0x48, 0x81, 0xfb, 0, 0x10, 0, 0)
+	cond(0x83, skipByte)
+	bind(copyByte)
+	m.code = append(m.code, 0x88, 0x04, 0x1c)
+	bind(skipByte)
+	m.code = append(m.code, 0x48, 0xff, 0xc3)
+	jump(scan)
+	bind(slash)
+	m.code = append(m.code, 0x48, 0x85, 0xdb)
+	cond(0x84, advanceSlash) // leading slash
+	bind(boundary)
+	m.code = append(m.code, 0x48, 0x81, 0xfb, 0, 0x10, 0, 0)
+	cond(0x83, tooLong)
+	m.code = append(m.code, 0xc6, 0x04, 0x1c, 0,
+		0x48, 0x89, 0xe7, 0x48, 0x8d, 0xb4, 0x24, 0, 0x10, 0, 0,
+		0xb8, 4, 0, 0, 0, 0x0f, 0x05, 0x48, 0x85, 0xc0)
+	cond(0x88, makeDir)
+	m.code = append(m.code, 0x8b, 0x84, 0x24, 0x18, 0x10, 0, 0, 0x25, 0, 0xf0, 0, 0, 0x3d, 0, 0x40, 0, 0)
+	cond(0x85, notDir)
+	jump(advance)
+	bind(makeDir)
+	m.code = append(m.code, 0x48, 0x89, 0xe7, 0xbe, 0xed, 1, 0, 0,
+		0xb8, 83, 0, 0, 0, 0x0f, 0x05, 0x48, 0x85, 0xc0)
+	cond(0x89, advance)
+	m.code = append(m.code, 0x48, 0xf7, 0xd8, 0x49, 0x89, 0xc5)
+	bind(checkRace)
+	m.code = append(m.code, 0x48, 0x89, 0xe7, 0x48, 0x8d, 0xb4, 0x24, 0, 0x10, 0, 0,
+		0xb8, 6, 0, 0, 0, 0x0f, 0x05, 0x48, 0x85, 0xc0)
+	cond(0x88, failed)
+	m.code = append(m.code, 0x8b, 0x84, 0x24, 0x18, 0x10, 0, 0, 0x25, 0, 0xf0, 0, 0, 0x3d, 0, 0x40, 0, 0)
+	cond(0x85, failed)
+	bind(advance)
+	m.code = append(m.code, 0x4c, 0x39, 0xf3)
+	cond(0x83, success)
+	bind(advanceSlash)
+	m.code = append(m.code, 0xc6, 0x04, 0x1c, '/', 0x48, 0xff, 0xc3)
+	jump(scan)
+	bind(notDir)
+	m.code = append(m.code, 0x41, 0xbd, 20, 0, 0, 0)
+	jump(failed)
+	bind(tooLong)
+	m.code = append(m.code, 0x41, 0xbd, 36, 0, 0, 0)
+	bind(failed)
+	// Report the failing prefix, as os.MkdirAll does for a missing parent.
+	m.code = append(m.code, 0x49, 0x8d, 0x7c, 0x24, 8, 0x48, 0x89, 0xde)
+	call(m.stringAllocLabel)
+	m.code = append(m.code, 0x49, 0x89, 0xc4, 0x48, 0x81, 0xc4, 0x90, 0x10, 0, 0)
+	m.emitStringAddress("mkdir ")
+	m.code = append(m.code, 0x48, 0x89, 0xc7)
+	call(m.fsPathErrorLabel)
+	m.code = append(m.code, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c, 0x5b, 0xc3)
+	bind(success)
+	m.code = append(m.code, 0x48, 0x81, 0xc4, 0x90, 0x10, 0, 0, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c, 0x5b, 0x31, 0xc0)
+	if err := m.emitBoxCall(0); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0xc3)
+	return emitErr
+}
