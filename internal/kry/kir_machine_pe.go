@@ -700,6 +700,21 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:string_slice":
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 3 || !ok || success != "String" || failure != "String" {
+				return fmt.Errorf("direct PE string_slice requires String, Int, Int and returns Result[String,String]")
+			}
+			for index, expected := range []string{"String", "Int", "Int"} {
+				argument, err := kirPEExpressionAt(arena, expression.Args[index])
+				if err != nil || argument == nil || argument.Type != expected {
+					return fmt.Errorf("direct PE string_slice requires String, Int, Int")
+				}
+				if err := validateKIRDirectPEExpr(arena, expression.Args[index], false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:string_repeat":
 			if len(expression.Args) != 2 {
 				return fmt.Errorf("direct PE string_repeat requires String and Int")
@@ -2058,6 +2073,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:string_slice":
+			return lowerer.emitStringSlice(expression.Args)
 		case "builtin:string_repeat":
 			return lowerer.emitStringRepeat(expression.Args)
 		case "builtin:crypto_xor", "builtin:crypto_constant_time_equal":
