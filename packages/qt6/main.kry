@@ -252,6 +252,12 @@ pub fn connect(runtime: Qt6, object: QtObject, signature: String) -> Result[Nil,
     }
 }
 
+pub fn disconnect(runtime: Qt6, object: QtObject, signature: String) -> Result[Bool, String] {
+    let quoted: String = quote_string(signature)?
+    let request: String = "{\"op\":\"disconnect\",\"object_id\":" + str(object.object_id) + ",\"signal\":" + quoted + "}"
+    return json_bool(request_json(runtime, request, 65536)?)
+}
+
 pub fn connect_slot(runtime: Qt6, sender: QtObject, signal: String, receiver: QtObject, slot: String, mode: String) -> Result[Int, String] {
     let quoted_signal: String = quote_string(signal)?
     let quoted_slot: String = quote_string(slot)?

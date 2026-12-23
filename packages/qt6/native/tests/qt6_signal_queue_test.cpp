@@ -8,14 +8,15 @@
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     kry_qt6::SignalQueue queue;
+    kry_qt6::SignalHub hub;
     QObject first, second;
     QTimer timer;
     auto signal = [](QObject &object, const char *name) {
         return object.metaObject()->method(object.metaObject()->indexOfSignal(name));
     };
-    kry_qt6::SignalCapture a(&first, signal(first, "objectNameChanged(QString)"), 1, queue);
-    kry_qt6::SignalCapture b(&second, signal(second, "objectNameChanged(QString)"), 2, queue);
-    kry_qt6::SignalCapture c(&timer, signal(timer, "timeout()"), 3, queue);
+    kry_qt6::SignalCapture a(&first, signal(first, "objectNameChanged(QString)"), 1, queue, hub);
+    kry_qt6::SignalCapture b(&second, signal(second, "objectNameChanged(QString)"), 2, queue, hub);
+    kry_qt6::SignalCapture c(&timer, signal(timer, "timeout()"), 3, queue, hub);
     auto require = [](bool ok, const char *message) {
         if (!ok) std::fprintf(stderr, "%s\n", message);
         return ok;
@@ -44,7 +45,7 @@ int main(int argc, char **argv) {
     queue.remove(1);
     auto remaining = queue.take(10);
     if (!require(remaining.size() == 1 && remaining[0].objectId == 2, "remove affected another object")) return 1;
-    kry_qt6::SignalCapture pointerCapture(&first, signal(first, "destroyed(QObject*)"), 4, queue);
+    kry_qt6::SignalCapture pointerCapture(&first, signal(first, "destroyed(QObject*)"), 4, queue, hub);
     if (!require(pointerCapture.valid(), "pointer capture failed")) return 1;
     auto *target = new QObject;
     QMetaObject::invokeMethod(&first, "destroyed", Qt::DirectConnection, Q_ARG(QObject *, target));
@@ -53,7 +54,7 @@ int main(int argc, char **argv) {
     if (!require(pointer.size() == 1 && pointer[0].arguments[0].value<QObject *>() == nullptr,
                  "deleted signal argument remained live")) return 1;
     auto *dying = new QObject;
-    kry_qt6::SignalCapture destroyedCapture(dying, signal(*dying, "destroyed(QObject*)"), 5, queue);
+    kry_qt6::SignalCapture destroyedCapture(dying, signal(*dying, "destroyed(QObject*)"), 5, queue, hub);
     delete dying;
     auto destroyed = queue.take(1);
     if (!require(destroyed.size() == 1 && destroyed[0].arguments[0].value<QObject *>() == nullptr,
@@ -78,5 +79,46 @@ int main(int argc, char **argv) {
         if (!require(workerId >= 0 && workerId < 4 && parts[1].toInt() == next[workerId]++,
                      "per-thread emission order changed")) return 1;
     }
+    kry_qt6::SignalCapture sameId(&timer, signal(timer, "timeout()"), 1, queue, hub);
+    first.setObjectName("remove signature");
+    QMetaObject::invokeMethod(&timer, "timeout", Qt::DirectConnection);
+    queue.remove(1, "objectNameChanged(QString)");
+    auto filtered = queue.take(10);
+    if (!require(filtered.size() == 2 && filtered[0].signature == "timeout()" &&
+                 filtered[1].signature == "timeout()", "signature removal affected other signals")) return 1;
+    QObject racingSender;
+    std::atomic_bool running{true};
+    std::atomic_bool started{false};
+    std::thread emitter([&] {
+        started.store(true);
+        while (running.load()) {
+            QMetaObject::invokeMethod(&racingSender, "objectNameChanged", Qt::DirectConnection, Q_ARG(QString, "race"));
+        }
+    });
+    while (!started.load()) std::this_thread::yield();
+    for (int i = 0; i < 500; ++i) {
+        {
+            kry_qt6::SignalCapture temporary(&racingSender, signal(racingSender, "objectNameChanged(QString)"), 9, queue, hub);
+            if (!temporary.valid()) { running.store(false); emitter.join(); return 1; }
+        }
+        queue.remove(9);
+    }
+    running.store(false);
+    emitter.join();
+    if (!require(queue.take(1).empty(), "disconnected capture appended a late event")) return 1;
+    while (!hub.full()) {
+        kry_qt6::SignalCapture capture(&racingSender, signal(racingSender, "objectNameChanged(QString)"), 9, queue, hub);
+        if (!require(capture.valid(), "capture before hub rollover failed")) return 1;
+        if (hub.full()) {
+            racingSender.setObjectName("last");
+            auto last = queue.take(1);
+            if (!require(last.size() == 1 && last[0].objectId == 9, "last hub index failed")) return 1;
+        }
+    }
+    kry_qt6::SignalHub nextHub;
+    kry_qt6::SignalCapture rolledCapture(&racingSender, signal(racingSender, "objectNameChanged(QString)"), 10, queue, nextHub);
+    racingSender.setObjectName("next");
+    auto rolled = queue.take(1);
+    if (!require(rolledCapture.valid() && rolled.size() == 1 && rolled[0].objectId == 10, "hub rollover failed")) return 1;
     return 0;
 }

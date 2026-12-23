@@ -1,0 +1,39 @@
+import "packages/qt6"
+
+fn main() -> Result[Nil, String] {
+    let args: Array[String] = process_args()
+    if len(args) != 1 { return err("pass the Qt adapter library path") }
+    let runtime: Qt6 = open(args[0])?
+    start(runtime)?
+    let first: QtObject = new_default(runtime, "QObject", 0)?
+    let second: QtObject = new_default(runtime, "QObject", 0)?
+    connect(runtime, first, "objectNameChanged(QString)")?
+    connect(runtime, first, "objectNameChanged(QString)")?
+    connect(runtime, second, "objectNameChanged(QString)")?
+    set(runtime, first, "objectName", "\"discard\"")?
+    set(runtime, second, "objectName", "\"keep\"")?
+    if !disconnect(runtime, first, "objectNameChanged(QString)")? { return err("disconnect failed") }
+    if disconnect(runtime, first, "objectNameChanged(QString)")? { return err("unexpected subscription") }
+    let batch: Json = events(runtime, 0, 10)?
+    if json_array_len(batch)? != 1 { return err("disconnect removed the wrong events") }
+    let event: Json = json_array_get(batch, 0)?
+    if json_int(json_object_get(event, "object_id")?)? != object_id(second) { return err("wrong object survived") }
+    connect(runtime, first, "objectNameChanged(QString)")?
+    set(runtime, first, "objectName", "\"reconnected\"")?
+    if json_array_len(events(runtime, 0, 10)?)? != 1 { return err("reconnect failed") }
+    match disconnect(runtime, first, "missing()") {
+        ok(_) => { return err("unknown signal accepted") }
+        err(_) => {}
+    }
+    let timer: QtObject = new_default(runtime, "QTimer", 0)?
+    connect(runtime, timer, "objectNameChanged(QString)")?
+    connect(runtime, timer, "timeout()")?
+    if !disconnect(runtime, timer, "objectNameChanged(QString)")? { return err("first timer signal was not removed") }
+    if !disconnect(runtime, timer, "timeout()")? { return err("another signal was removed too") }
+    delete(runtime, timer)?
+    delete(runtime, first)?
+    delete(runtime, second)?
+    close(runtime)
+    println("Qt signal disconnect passed")
+    return ok(nil)
+}

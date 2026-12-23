@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Qt polling subscriptions
+
+`disconnect` removes polling subscriptions for an object and signal, including their pending events.
+
 ## Unreleased — Qt signal ordering
 
 Qt signal polling now delivers events in capture order across subscriptions and preserves pending events when a batch is limited.

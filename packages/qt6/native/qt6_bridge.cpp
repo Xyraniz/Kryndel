@@ -192,6 +192,7 @@ char *applicationArgv[] = {applicationName, nullptr};
 std::map<qint64, QPointer<QObject>> objects;
 std::map<qint64, QVariant> values;
 kry_qt6::SignalQueue signalQueue;
+std::vector<std::unique_ptr<kry_qt6::SignalHub>> signalHubs;
 std::map<qint64, std::vector<std::unique_ptr<kry_qt6::SignalCapture>>> subscriptions;
 std::map<qint64, SlotConnection> slotConnections;
 qint64 nextObjectId = 1;
@@ -2679,13 +2680,27 @@ QJsonObject handleRequest(const QJsonObject &request) {
         return success(static_cast<double>(connectionId));
     }
 
-    if (operation == QStringLiteral("connect")) {
+    if (operation == QStringLiteral("connect") || operation == QStringLiteral("disconnect")) {
         QString rawSignature = request.value(QStringLiteral("signal")).toString();
-        if (rawSignature.isEmpty() || hasNul(rawSignature)) return failure(QStringLiteral("connect requires a signal signature without NUL characters"));
+        if (rawSignature.isEmpty() || hasNul(rawSignature)) return failure(QStringLiteral("signal signature must be non-empty and contain no NUL characters"));
         QByteArray signature = QMetaObject::normalizedSignature(rawSignature.toUtf8().constData());
         const int signalIndex = object->metaObject()->indexOfSignal(signature.constData());
         if (signalIndex < 0) return failure(QStringLiteral("signal %1 does not exist on %2").arg(rawSignature, QString::fromLatin1(object->metaObject()->className())));
-        auto subscription = std::make_unique<kry_qt6::SignalCapture>(object, object->metaObject()->method(signalIndex), id, signalQueue);
+        if (operation == QStringLiteral("disconnect")) {
+            auto group = subscriptions.find(id);
+            if (group == subscriptions.end()) return success(false);
+            auto &captures = group->second;
+            const auto previous = captures.size();
+            captures.erase(std::remove_if(captures.begin(), captures.end(), [&signature](const auto &capture) {
+                return capture->matches(signature);
+            }), captures.end());
+            const bool removed = captures.size() != previous;
+            if (captures.empty()) subscriptions.erase(group);
+            if (removed) signalQueue.remove(id, signature);
+            return success(removed);
+        }
+        if (signalHubs.empty() || signalHubs.back()->full()) signalHubs.push_back(std::make_unique<kry_qt6::SignalHub>());
+        auto subscription = std::make_unique<kry_qt6::SignalCapture>(object, object->metaObject()->method(signalIndex), id, signalQueue, *signalHubs.back());
         if (!subscription->valid()) return failure(QStringLiteral("Qt cannot capture signal %1").arg(rawSignature));
         subscriptions[id].push_back(std::move(subscription));
         return success();
