@@ -755,6 +755,27 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
+		case "builtin:array_zip":
+			if len(expression.Args) != 2 {
+				return fmt.Errorf("direct PE array_zip requires two arrays")
+			}
+			left, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || left == nil {
+				return fmt.Errorf("direct PE array_zip is missing its first array")
+			}
+			if _, ok := directPEArrayElementType(left.Type); !ok || expression.Type != "Array["+left.Type+"]" {
+				return fmt.Errorf("direct PE array_zip requires matching arrays")
+			}
+			for _, ref := range expression.Args {
+				arg, err := kirPEExpressionAt(arena, ref)
+				if err != nil || arg == nil || arg.Type != left.Type {
+					return fmt.Errorf("direct PE array_zip requires matching arrays")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:string_format":
 			if len(expression.Args) != 2 || expression.Type != "String" {
 				return fmt.Errorf("direct PE string_format requires a String and Array[String]")
@@ -2357,6 +2378,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				return err
 			}
 			return machine.emitMapProjection(expression.CallTarget == "builtin:map_values")
+		case "builtin:array_zip":
+			return lowerer.emitArrayZip(expression.Args)
 		case "builtin:string_format":
 			return lowerer.emitStringFormat(expression.Args)
 		case "builtin:string_pad_start", "builtin:string_pad_end":

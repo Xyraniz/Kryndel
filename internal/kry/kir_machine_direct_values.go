@@ -302,6 +302,13 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !ok || !(items[0] == "Int" || items[0] == "String" || strings.HasPrefix(items[0], "UInt")) {
 			return unsupported()
 		}
+	case "array_zip":
+		if len(args) != 2 || args[0].Type != args[1].Type || expression.Type != "Array["+args[0].Type+"]" {
+			return unsupported()
+		}
+		if _, ok := container(args[0].Type, "Array", 1); !ok {
+			return unsupported()
+		}
 	case "array_concat":
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != args[1].Type || expression.Type != args[0].Type {
 			return unsupported()
@@ -1120,6 +1127,8 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		}
 		machine.emitMoveImmediate(0)
 		return machine.bind(done)
+	case "array_zip":
+		return builder.emitArrayZip(args)
 	case "array_sort":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
