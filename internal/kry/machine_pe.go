@@ -263,36 +263,47 @@ func buildDirectStaticPE(output [][]byte, gui bool, limits Limits) ([]byte, erro
 }
 
 // The .idata section contains the descriptor, ILT/IAT entries, and import names.
-func peImportData(idataRVA uint32) (data []byte, iat [peImportCount]uint32) {
-	names := [...]string{"GetStdHandle", "WriteFile", "ExitProcess", "GetProcessHeap", "HeapAlloc", "GetTickCount64", "SwitchToThread", "Sleep", "HeapFree", "MultiByteToWideChar", "WideCharToMultiByte", "GetEnvironmentVariableW", "SetLastError", "GetLastError", "GetFileAttributesW", "CreateFileW", "GetFileInformationByHandle", "CloseHandle", "GetFullPathNameW", "GetCommandLineW", "ReadFile", "HeapReAlloc", "CreateDirectoryW", "DeleteFileW", "RemoveDirectoryW", "MoveFileExW", "GetModuleHandleW", "GetProcAddress", "GetTempPathW"}
-	data = make([]byte, 40)
-	dllName := uint32(len(data))
-	data = append(data, "KERNEL32.dll\x00"...)
-	for len(data)%8 != 0 {
-		data = append(data, 0)
+func peImportData(idataRVA uint32, withBcrypt bool) (data []byte, iat [peImportCount]uint32) {
+	kernel := [...]string{"GetStdHandle", "WriteFile", "ExitProcess", "GetProcessHeap", "HeapAlloc", "GetTickCount64", "SwitchToThread", "Sleep", "HeapFree", "MultiByteToWideChar", "WideCharToMultiByte", "GetEnvironmentVariableW", "SetLastError", "GetLastError", "GetFileAttributesW", "CreateFileW", "GetFileInformationByHandle", "CloseHandle", "GetFullPathNameW", "GetCommandLineW", "ReadFile", "HeapReAlloc", "CreateDirectoryW", "DeleteFileW", "RemoveDirectoryW", "MoveFileExW", "GetModuleHandleW", "GetProcAddress", "GetTempPathW"}
+	descriptors := 40 // one descriptor followed by the null terminator
+	if withBcrypt {
+		descriptors += 20
 	}
-	ilt := uint32(len(data))
-	data = append(data, make([]byte, (len(names)+1)*8)...)
-	iatStart := uint32(len(data))
-	data = append(data, make([]byte, (len(names)+1)*8)...)
-	for i, name := range names {
-		nameRVA := idataRVA + uint32(len(data))
-		pePut64(data, int(ilt)+8*i, uint64(nameRVA))
-		pePut64(data, int(iatStart)+8*i, uint64(nameRVA))
-		iat[i] = idataRVA + iatStart + uint32(8*i)
-		data = append(data, 0, 0) // import by name, hint 0
-		data = append(data, name...)
+	data = make([]byte, descriptors)
+	addModule := func(descriptor int, dll string, first int, names []string) {
+		dllName := uint32(len(data))
+		data = append(data, dll...)
 		data = append(data, 0)
-		if len(data)%2 != 0 {
+		for len(data)%8 != 0 {
 			data = append(data, 0)
 		}
+		ilt := uint32(len(data))
+		data = append(data, make([]byte, (len(names)+1)*8)...)
+		iatStart := uint32(len(data))
+		data = append(data, make([]byte, (len(names)+1)*8)...)
+		for i, name := range names {
+			nameRVA := idataRVA + uint32(len(data))
+			pePut64(data, int(ilt)+8*i, uint64(nameRVA))
+			pePut64(data, int(iatStart)+8*i, uint64(nameRVA))
+			iat[first+i] = idataRVA + iatStart + uint32(8*i)
+			data = append(data, 0, 0)
+			data = append(data, name...)
+			data = append(data, 0)
+			if len(data)%2 != 0 {
+				data = append(data, 0)
+			}
+		}
+		for len(data)%8 != 0 {
+			data = append(data, 0)
+		}
+		pePut32(data, descriptor, idataRVA+ilt)
+		pePut32(data, descriptor+12, idataRVA+dllName)
+		pePut32(data, descriptor+16, idataRVA+iatStart)
 	}
-	for len(data)%8 != 0 {
-		data = append(data, 0)
+	addModule(0, "KERNEL32.dll", 0, kernel[:])
+	if withBcrypt {
+		addModule(20, "bcrypt.dll", peImportBCryptGenRandom, []string{"BCryptGenRandom"})
 	}
-	pePut32(data, 0, idataRVA+ilt)
-	pePut32(data, 12, idataRVA+dllName)
-	pePut32(data, 16, idataRVA+iatStart)
 	return data, iat
 }
 
@@ -325,7 +336,14 @@ func buildDirectDynamicPE(code, rdata []byte, dataRefs []machineDataRef, importR
 		return nil, fmt.Errorf("direct PE import section exceeds the 32-bit RVA range")
 	}
 	idataRVA := uint32(idataRVA64)
-	idata, iat := peImportData(idataRVA)
+	withBcrypt := false
+	for _, ref := range importRefs {
+		if ref.importIndex == peImportBCryptGenRandom {
+			withBcrypt = true
+			break
+		}
+	}
+	idata, iat := peImportData(idataRVA, withBcrypt)
 
 	code = append([]byte(nil), code...)
 	for _, ref := range dataRefs {
@@ -408,7 +426,11 @@ func buildDirectDynamicPE(code, rdata []byte, dataRefs []machineDataRef, importR
 	pePut64(image, opt+96, 0x1000)
 	pePut32(image, opt+108, 16)
 	pePut32(image, opt+112+8, idataRVA)
-	pePut32(image, opt+112+12, 40)
+	if withBcrypt {
+		pePut32(image, opt+112+12, 60)
+	} else {
+		pePut32(image, opt+112+12, 40)
+	}
 	pePut32(image, opt+112+8*3, pdataRVA)
 	pePut32(image, opt+112+8*3+4, tableSize)
 	pePut32(image, opt+112+8*12, iat[0])

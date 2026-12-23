@@ -133,6 +133,16 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.fsTempFileUsed {
+		if err := machine.emitWindowsTempFileRuntime(); err != nil {
+			return nil, err
+		}
+	}
+	if machine.randomBytesUsed {
+		if err := machine.emitWindowsRandomBytesRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.fsAbsolutePathUsed || machine.fsTempDirUsed {
 		if err := machine.emitWindowsFSPathRuntime(); err != nil {
 			return nil, err
@@ -911,6 +921,26 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_temp_file":
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 1 || !ok || success != "String" || failure != "String" {
+				return fmt.Errorf("direct PE fs_temp_file requires String and returns Result[String,String]")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "String" {
+				return fmt.Errorf("direct PE fs_temp_file requires String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:crypto_random_bytes":
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 1 || !ok || success != "Bytes" || failure != "String" {
+				return fmt.Errorf("direct PE crypto_random_bytes requires Int and returns Result[Bytes,String]")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "Int" {
+				return fmt.Errorf("direct PE crypto_random_bytes requires Int")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:fs_temp_dir":
 			if len(expression.Args) != 0 || expression.Type != "String" {
 				return fmt.Errorf("direct PE fs_temp_dir takes no arguments and returns String")
@@ -2862,6 +2892,22 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_temp_file":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+			machine.fsTempFileUsed, machine.fsTempDirUsed = true, true
+			return machine.emitLabelCall(machine.fsTempFileLabel)
+		case "builtin:crypto_random_bytes":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+			machine.randomBytesUsed = true
+			return machine.emitLabelCall(machine.randomBytesLabel)
 		case "builtin:fs_temp_dir":
 			machine := lowerer.machine
 			machine.fsTempDirUsed = true

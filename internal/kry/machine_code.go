@@ -516,6 +516,7 @@ const (
 	peImportGetModuleHandleW
 	peImportGetProcAddress
 	peImportGetTempPathW
+	peImportBCryptGenRandom
 	peImportCount
 )
 
