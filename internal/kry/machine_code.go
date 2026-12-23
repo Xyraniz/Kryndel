@@ -520,7 +520,10 @@ const (
 	peImportFindFirstFileW
 	peImportFindNextFileW
 	peImportFindClose
+	peImportGetFileInformationByHandleEx
+	peImportSetFileInformationByHandle
 	peImportBCryptGenRandom
+	peImportNtCreateFile
 	peImportCount
 )
 

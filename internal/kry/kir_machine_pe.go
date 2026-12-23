@@ -133,6 +133,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.fsRemoveAllUsed {
+		if err := machine.emitWindowsFSRemoveAllRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.fsReadDirUsed {
 		if err := machine.emitWindowsFSReadDirRuntime(); err != nil {
 			return nil, err
@@ -964,6 +969,16 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			argument, err := kirPEExpressionAt(arena, expression.Args[0])
 			if err != nil || argument == nil || argument.Type != "String" {
 				return fmt.Errorf("direct PE fs_absolute_path requires String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:fs_remove_dir_all":
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 1 || !ok || success != "Nil" || failure != "String" {
+				return fmt.Errorf("direct PE directory removal requires a path and returns Result[Nil,String]")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "String" {
+				return fmt.Errorf("direct PE directory removal requires String")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:fs_read_dir":
@@ -2963,6 +2978,14 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			machine.code = append(machine.code, 0x48, 0x89, 0xc7)
 			machine.fsAbsolutePathUsed = true
 			return machine.emitLabelCall(machine.fsAbsolutePathLabel)
+		case "builtin:fs_remove_dir_all":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+			machine.fsRemoveAllUsed = true
+			return machine.emitLabelCall(machine.fsRemoveAllLabel)
 		case "builtin:fs_read_dir":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err
