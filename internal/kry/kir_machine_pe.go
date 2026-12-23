@@ -1090,6 +1090,19 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
+		case "builtin:bool":
+			if len(expression.Args) != 1 || expression.Type != "Bool" {
+				return fmt.Errorf("direct PE bool requires one argument")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil {
+				return fmt.Errorf("direct PE bool is missing its argument")
+			}
+			_, array := directPEArrayElementType(argument.Type)
+			if !directIntegerNumericType(argument.Type) && argument.Type != "Bool" && argument.Type != "String" && argument.Type != "Bytes" && !array {
+				return fmt.Errorf("direct PE bool requires an integer, Bool, String, Bytes, or Array")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:int":
 			if len(expression.Args) != 1 || expression.Type != "Int" {
 				return fmt.Errorf("direct PE int requires one argument")
@@ -2304,6 +2317,16 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 		case "builtin:some", "builtin:none", "builtin:is_some", "builtin:is_none", "builtin:unwrap_or",
 			"builtin:array_get", "builtin:array_min", "builtin:array_max":
 			return lowerer.emitOptionBuiltin(expression)
+		case "builtin:bool":
+			argument, err := kirPEExpressionAt(lowerer.arena, expression.Args[0])
+			if err != nil || argument == nil {
+				return fmt.Errorf("direct PE bool is missing its argument")
+			}
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			lowerer.machine.emitTruthValue(argument.Type)
+			return nil
 		case "builtin:int":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE int expects one argument")

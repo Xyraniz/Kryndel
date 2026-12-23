@@ -52,7 +52,7 @@ func BuiltinCapabilityMatrix() []BuiltinCapability {
 
 func directBuiltinHasLimitedTypes(name string) bool {
 	switch name {
-	case "len", "print", "println", "str", "abs", "min", "max", "sign", "clamp":
+	case "len", "print", "println", "str", "bool", "abs", "min", "max", "sign", "clamp":
 		return true
 	default:
 		return false

@@ -61,6 +61,14 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || !(integer(args[0].Type) || args[0].Type == "Bool" || args[0].Type == "String") || expression.Type != "Int" {
 			return unsupported()
 		}
+	case "bool":
+		if !singleArg() || expression.Type != "Bool" {
+			return unsupported()
+		}
+		_, array := container(args[0].Type, "Array", 1)
+		if !integer(args[0].Type) && args[0].Type != "Bool" && args[0].Type != "String" && args[0].Type != "Bytes" && !array {
+			return unsupported()
+		}
 	case "u8", "u16", "u32", "u64":
 		expectedType := map[string]string{"u8": "UInt8", "u16": "UInt16", "u32": "UInt32", "u64": "UInt64"}[expression.Name]
 		if !singleArg() || !integer(args[0].Type) || expression.Type != expectedType {
@@ -770,6 +778,12 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitStringCast(expression)
 	case "int":
 		return builder.emitIntCast(expression)
+	case "bool":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.emitTruthValue(args[0].Type)
+		return nil
 	case "u8", "u16", "u32", "u64":
 		return builder.emitUnsignedCast(expression)
 	case "sign":

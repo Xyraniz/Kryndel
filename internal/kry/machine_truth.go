@@ -1,0 +1,15 @@
+package kry
+
+// emitTruthValue converts the value in RAX to a normalized Bool. Strings,
+// Bytes and arrays store their length in the first word of the object.
+func (machine *directMachine) emitTruthValue(typeName string) {
+	if typeName == "String" || typeName == "Bytes" {
+		machine.code = append(machine.code, 0x48, 0x8b, 0x00) // mov rax, [rax]
+	} else {
+		name, _, container := parseKIRContainerType(typeName)
+		if container && name == "Array" {
+			machine.code = append(machine.code, 0x48, 0x8b, 0x00)
+		}
+	}
+	machine.code = append(machine.code, 0x48, 0x85, 0xc0, 0x0f, 0x95, 0xc0, 0x48, 0x0f, 0xb6, 0xc0)
+}
