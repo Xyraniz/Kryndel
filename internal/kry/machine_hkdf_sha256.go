@@ -1,0 +1,122 @@
+package kry
+
+// HKDF uses a single reusable message buffer for expansion. The output and
+// message storage are allocated once, independently of the number of blocks.
+func (m *directMachine) emitHKDFSHA256Runtime() error {
+	if err := m.bind(m.hkdfSHA256Label); err != nil {
+		return err
+	}
+	invalid, loop, subsequent, messageReady := m.newLabel(), m.newLabel(), m.newLabel(), m.newLabel()
+	countReady, done := m.newLabel(), m.newLabel()
+	m.code = append(m.code,
+		0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x53, 0x55,
+		0x48, 0x83, 0xec, 32,
+		0x49, 0x89, 0xfc, 0x49, 0x89, 0xf5, 0x49, 0x89, 0xd6, 0x49, 0x89, 0xcf,
+		0x49, 0x83, 0xff, 1,
+	)
+	if err := m.emitConditionalJump(0x8c, invalid); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x49, 0x81, 0xff, 0xe0, 0x1f, 0, 0)
+	if err := m.emitConditionalJump(0x8f, invalid); err != nil {
+		return err
+	}
+	// Extract PRK = HMAC(salt, IKM). An empty salt has the same HMAC
+	// padding as the RFC's 32-byte zero salt.
+	m.code = append(m.code, 0x4c, 0x89, 0xef, 0x4c, 0x89, 0xe6)
+	if err := m.emitLabelCall(m.hmacSHA256Label); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0x89, 0x04, 0x24, 0x4c, 0x89, 0xf8, 0x48, 0x83, 0xc0, 8)
+	if err := m.emitELFHeapAllocCall(); err != nil {
+		return err
+	}
+	m.code = append(m.code,
+		0x48, 0x89, 0xc3, 0x4c, 0x89, 0x3b, // output object
+		0x49, 0x8b, 0x06, 0x48, 0x89, 0x44, 0x24, 16, // info length
+		0x48, 0x83, 0xc0, 41,
+	)
+	if err := m.emitConditionalJump(0x82, m.trapLabel); err != nil {
+		return err
+	}
+	if err := m.emitELFHeapAllocCall(); err != nil {
+		return err
+	}
+	m.code = append(m.code,
+		0x48, 0x89, 0x44, 0x24, 8, 0x48, 0x8d, 0x78, 40,
+		0x49, 0x8d, 0x76, 8, 0x49, 0x8b, 0x0e, 0xf3, 0xa4,
+		0x45, 0x31, 0xe4, 0x41, 0xbd, 1, 0, 0, 0,
+	)
+	if err := m.bind(loop); err != nil {
+		return err
+	}
+	m.code = append(m.code,
+		0x4c, 0x8b, 0x54, 0x24, 8, 0x48, 0x8b, 0x44, 0x24, 16,
+		0x45, 0x88, 0x6c, 0x02, 40, // counter follows info
+		0x49, 0x83, 0xfd, 1,
+	)
+	if err := m.emitConditionalJump(0x85, subsequent); err != nil {
+		return err
+	}
+	// First block has no previous digest.
+	m.code = append(m.code, 0x49, 0x8d, 0x72, 32, 0x48, 0xff, 0xc0)
+	if err := m.emitJump(messageReady); err != nil {
+		return err
+	}
+	if err := m.bind(subsequent); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x4c, 0x89, 0xd6, 0x48, 0x83, 0xc0, 33)
+	if err := m.bind(messageReady); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0x89, 0x06, 0x48, 0x8b, 0x3c, 0x24)
+	if err := m.emitLabelCall(m.hmacSHA256Label); err != nil {
+		return err
+	}
+	m.code = append(m.code,
+		0x49, 0x89, 0xc6, // digest
+		0x4c, 0x89, 0xf9, 0x4c, 0x29, 0xe1, 0x48, 0x83, 0xf9, 32,
+	)
+	if err := m.emitConditionalJump(0x86, countReady); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0xb9, 32, 0, 0, 0)
+	if err := m.bind(countReady); err != nil {
+		return err
+	}
+	m.code = append(m.code,
+		0x4a, 0x8d, 0x7c, 0x23, 8, 0x49, 0x8d, 0x76, 8, 0xf3, 0xa4,
+		0x49, 0x83, 0xc4, 32, 0x4d, 0x39, 0xfc,
+	)
+	if err := m.emitConditionalJump(0x83, done); err != nil {
+		return err
+	}
+	// Preserve the previous digest in the reusable message buffer.
+	m.code = append(m.code,
+		0x48, 0x8b, 0x7c, 0x24, 8, 0x48, 0x83, 0xc7, 8,
+		0x49, 0x8d, 0x76, 8, 0xb9, 4, 0, 0, 0, 0xf3, 0x48, 0xa5,
+		0x49, 0xff, 0xc5,
+	)
+	if err := m.emitJump(loop); err != nil {
+		return err
+	}
+	if err := m.bind(done); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0x89, 0xd8, 0x48, 0x83, 0xc4, 32, 0x5d, 0x5b, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c)
+	if err := m.emitBoxCall(0); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0xc3)
+	if err := m.bind(invalid); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0x83, 0xc4, 32, 0x5d, 0x5b, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c)
+	m.emitStringAddress("HKDF length must be between 1 and 8160")
+	if err := m.emitBoxCall(1); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0xc3)
+	return nil
+}

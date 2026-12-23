@@ -277,6 +277,13 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "Int" || !ok || result[0] != "Bytes" || result[1] != "String" {
 			return unsupported()
 		}
+	case "crypto_hkdf_sha256":
+		result, ok := container(expression.Type, "Result", 2)
+		if len(args) != 4 || args[0] == nil || args[1] == nil || args[2] == nil || args[3] == nil ||
+			args[0].Type != "Bytes" || args[1].Type != "Bytes" || args[2].Type != "Bytes" || args[3].Type != "Int" ||
+			!ok || result[0] != "Bytes" || result[1] != "String" {
+			return unsupported()
+		}
 	case "byte_at":
 		result, ok := container(expression.Type, "Result", 2)
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "String" || args[1].Type != "Int" || !ok || result[0] != "Int" || result[1] != "String" {
@@ -1153,6 +1160,20 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		machine.randomBytesUsed = true
 		machine.boxRuntimeUsed = true
 		return machine.emitLabelCall(machine.randomBytesLabel)
+	case "crypto_hkdf_sha256":
+		for _, argument := range args {
+			if err := builder.emitExpr(argument); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x50)
+		}
+		machine.code = append(machine.code, 0x59, 0x5a, 0x5e, 0x5f)
+		machine.hostRuntimeUsed = true
+		machine.sha256Used = true
+		machine.hmacSHA256Used = true
+		machine.hkdfSHA256Used = true
+		machine.boxRuntimeUsed = true
+		return machine.emitLabelCall(machine.hkdfSHA256Label)
 	case "byte_at":
 		return builder.emitStringByteAt(args)
 	case "string_index_of":

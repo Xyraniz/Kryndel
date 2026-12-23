@@ -222,6 +222,7 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"codepoints":                 {},
 	"contains":                   {},
 	"crypto_constant_time_equal": {},
+	"crypto_hkdf_sha256":         {},
 	"crypto_hmac_sha256":         {},
 	"crypto_random_bytes":        {},
 	"crypto_sha256":              {},
