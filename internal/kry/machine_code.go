@@ -1022,6 +1022,9 @@ func (m *directMachine) emitELFHeapAllocCall() error {
 }
 
 func (m *directMachine) emitELFHeapAllocRuntime() error {
+	if m.windowsABI {
+		return m.emitPEHeapAllocRuntime()
+	}
 	if err := m.bind(m.heapAllocLabel); err != nil {
 		return err
 	}
@@ -1070,6 +1073,9 @@ func (m *directMachine) emitELFHeapAllocRuntime() error {
 }
 
 func (m *directMachine) emitBoxAllocRuntime() error {
+	if m.windowsABI {
+		return m.emitPEBoxAllocRuntime()
+	}
 	if err := m.bind(m.boxAllocLabel); err != nil {
 		return err
 	}

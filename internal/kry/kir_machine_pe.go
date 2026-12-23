@@ -127,6 +127,34 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 	if err := machine.emitJump(machine.endLabel); err != nil {
 		return nil, err
 	}
+	if machine.sha256Used {
+		if err := machine.emitStringAllocRuntime(); err != nil {
+			return nil, err
+		}
+		if err := machine.emitSHA256Runtime(); err != nil {
+			return nil, err
+		}
+	}
+	if machine.hmacSHA256Used {
+		if err := machine.emitHMACSHA256Runtime(); err != nil {
+			return nil, err
+		}
+	}
+	if machine.hkdfSHA256Used {
+		if err := machine.emitHKDFSHA256Runtime(); err != nil {
+			return nil, err
+		}
+	}
+	if machine.boxRuntimeUsed {
+		if err := machine.emitBoxAllocRuntime(); err != nil {
+			return nil, err
+		}
+	}
+	if machine.heapAllocUsed {
+		if err := machine.emitELFHeapAllocRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if err := machine.bind(machine.endLabel); err != nil {
 		return nil, err
 	}
@@ -1041,6 +1069,35 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 					return fmt.Errorf("direct PE string_repeat requires String and Int")
 				}
 				if err := validateKIRDirectPEExpr(arena, expression.Args[index], false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
+		case "builtin:crypto_sha256", "builtin:crypto_hmac_sha256", "builtin:crypto_hkdf_sha256":
+			expected := []string{"Bytes"}
+			if expression.CallTarget == "builtin:crypto_hmac_sha256" {
+				expected = []string{"Bytes", "Bytes"}
+			}
+			if expression.CallTarget == "builtin:crypto_hkdf_sha256" {
+				expected = []string{"Bytes", "Bytes", "Bytes", "Int"}
+			}
+			if len(expression.Args) != len(expected) {
+				return fmt.Errorf("direct PE crypto argument count mismatch")
+			}
+			if expression.CallTarget == "builtin:crypto_hkdf_sha256" {
+				success, failure, ok := directPEResultElementTypes(expression.Type)
+				if !ok || success != "Bytes" || failure != "String" {
+					return fmt.Errorf("direct PE HKDF requires Result[Bytes,String]")
+				}
+			} else if expression.Type != "Bytes" {
+				return fmt.Errorf("direct PE crypto requires Bytes result")
+			}
+			for index, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil || argument.Type != expected[index] {
+					return fmt.Errorf("direct PE crypto requires %s", expected[index])
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
 					return err
 				}
 			}
@@ -2675,6 +2732,33 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitStringSliceMode(expression.Args, true)
 		case "builtin:string_repeat":
 			return lowerer.emitStringRepeat(expression.Args)
+		case "builtin:crypto_sha256", "builtin:crypto_hmac_sha256", "builtin:crypto_hkdf_sha256":
+			machine := lowerer.machine
+			for index, argument := range expression.Args {
+				if err := lowerer.emitExpr(argument); err != nil {
+					return err
+				}
+				if index < len(expression.Args)-1 {
+					machine.code = append(machine.code, 0x50)
+					machine.windowsStackDepth += 8
+				}
+			}
+			switch expression.CallTarget {
+			case "builtin:crypto_sha256":
+				machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+				machine.sha256Used = true
+				return machine.emitLabelCall(machine.sha256Label)
+			case "builtin:crypto_hmac_sha256":
+				machine.code = append(machine.code, 0x48, 0x89, 0xc6, 0x5f)
+				machine.windowsStackDepth -= 8
+				machine.sha256Used, machine.hmacSHA256Used = true, true
+				return machine.emitLabelCall(machine.hmacSHA256Label)
+			default:
+				machine.code = append(machine.code, 0x48, 0x89, 0xc1, 0x5a, 0x5e, 0x5f)
+				machine.windowsStackDepth -= 24
+				machine.sha256Used, machine.hmacSHA256Used, machine.hkdfSHA256Used, machine.boxRuntimeUsed = true, true, true, true
+				return machine.emitLabelCall(machine.hkdfSHA256Label)
+			}
 		case "builtin:crypto_xor", "builtin:crypto_constant_time_equal":
 			return lowerer.emitByteCrypto(expression.Args, expression.CallTarget == "builtin:crypto_xor")
 		case "builtin:array_join":

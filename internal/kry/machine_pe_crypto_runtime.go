@@ -1,0 +1,43 @@
+// Windows adapters for the shared internal x86-64 object runtime.
+package kry
+
+// The internal allocator accepts a byte size in RAX and preserves the
+// registers used by its callers. Win64 imports require aligned shadow space.
+func (m *directMachine) emitPEHeapAllocRuntime() error {
+	if err := m.bind(m.heapAllocLabel); err != nil {
+		return err
+	}
+	m.code = append(m.code,
+		0x53, 0x48, 0x89, 0xe3,
+		0x51, 0x52, 0x56, 0x57, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53, 0x50,
+		0x48, 0x83, 0xe4, 0xf0, 0x48, 0x83, 0xec, 0x20,
+	)
+	m.emitPEImportedCall(peImportGetProcessHeap)
+	m.code = append(m.code, 0x48, 0x85, 0xc0)
+	if err := m.emitConditionalJump(0x84, m.trapLabel); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x48, 0x89, 0xc1, 0x31, 0xd2, 0x4c, 0x8b, 0x43, 0xb8)
+	m.emitPEImportedCall(peImportHeapAlloc)
+	m.code = append(m.code, 0x48, 0x85, 0xc0)
+	if err := m.emitConditionalJump(0x84, m.trapLabel); err != nil {
+		return err
+	}
+	m.code = append(m.code,
+		0x48, 0x8d, 0x63, 0xc0,
+		0x41, 0x5b, 0x41, 0x5a, 0x41, 0x59, 0x41, 0x58, 0x5f, 0x5e, 0x5a, 0x59, 0x5b, 0xc3,
+	)
+	return nil
+}
+
+func (m *directMachine) emitPEBoxAllocRuntime() error {
+	if err := m.bind(m.boxAllocLabel); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x56, 0x57, 0xb8, 16, 0, 0, 0)
+	if err := m.emitELFHeapAllocCall(); err != nil {
+		return err
+	}
+	m.code = append(m.code, 0x59, 0x48, 0x89, 0x48, 0x08, 0x59, 0x48, 0x89, 0x08, 0xc3)
+	return nil
+}
