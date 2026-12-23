@@ -58,6 +58,8 @@ Use `kry --help` for global limits, JSON diagnostics, restricted execution, emit
 
 See [debugger commands](docs/debugger.md) for interactive breakpoints, stepping, stack, and variable inspection.
 
+See [performance and memory](docs/performance.md) for the resource goals, benchmark commands, and measurement limits.
+
 Start a project and run its generated entry point:
 
 ```bash

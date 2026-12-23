@@ -30,6 +30,8 @@ type kirExecBinding struct {
 
 type kirExecScope struct {
 	parent           *kirExecScope
+	firstKey         *KIRBinding
+	firstBinding     *kirExecBinding
 	names            map[string]string
 	values           map[kirExecBindingKey]*kirExecBinding
 	defers           [][]*KIRStmt
@@ -59,13 +61,34 @@ func newKIRExecScope(parent *kirExecScope) *kirExecScope {
 	return scope
 }
 
-// Most loop bodies have no declarations. Allocate binding tables only when
-// the scope actually receives a binding or a closure capture.
-func (scope *kirExecScope) ensureBindings() {
-	if scope.names == nil {
-		scope.names = make(map[string]string)
-		scope.values = make(map[kirExecBindingKey]*kirExecBinding)
+// Function scopes often contain only one binding. Promote to tables when a
+// second binding is added, keeping the original cell for mutable captures.
+func (scope *kirExecScope) addBinding(key *KIRBinding, binding *kirExecBinding) {
+	if scope.firstBinding == nil && scope.values == nil {
+		scope.firstKey, scope.firstBinding = key, binding
+		return
 	}
+	if scope.values == nil {
+		scope.names = make(map[string]string, 2)
+		scope.values = make(map[kirExecBindingKey]*kirExecBinding, 2)
+		scope.names[scope.firstKey.Name] = kirBindingIdentity(scope.firstKey)
+		scope.values[kirExecKey(scope.firstKey)] = scope.firstBinding
+		scope.firstKey, scope.firstBinding = nil, nil
+	}
+	scope.names[key.Name] = kirBindingIdentity(key)
+	scope.values[kirExecKey(key)] = binding
+}
+
+// bindings returns the cells in this scope for debugging and worker snapshots.
+func (scope *kirExecScope) bindings() []*kirExecBinding {
+	if scope.firstBinding != nil {
+		return []*kirExecBinding{scope.firstBinding}
+	}
+	bindings := make([]*kirExecBinding, 0, len(scope.values))
+	for _, binding := range scope.values {
+		bindings = append(bindings, binding)
+	}
+	return bindings
 }
 
 func (scope *kirExecScope) find(binding *KIRBinding) (*kirExecBinding, bool) {
@@ -76,6 +99,9 @@ func (scope *kirExecScope) find(binding *KIRBinding) (*kirExecBinding, bool) {
 func (scope *kirExecScope) findScope(binding *KIRBinding) (*kirExecBinding, *kirExecScope, bool) {
 	key := kirExecKey(binding)
 	for current := scope; current != nil; current = current.parent {
+		if current.firstKey != nil && kirExecKey(current.firstKey) == key {
+			return current.firstBinding, current, true
+		}
 		if value, ok := current.values[key]; ok {
 			return value, current, true
 		}
@@ -83,7 +109,9 @@ func (scope *kirExecScope) findScope(binding *KIRBinding) (*kirExecBinding, *kir
 	return nil, nil, false
 }
 
-func (scope *kirExecScope) local(name string) bool { return scope.names[name] != "" }
+func (scope *kirExecScope) local(name string) bool {
+	return (scope.firstKey != nil && scope.firstKey.Name == name) || scope.names[name] != ""
+}
 
 func (scope *kirExecScope) typeParameter(name string) (string, bool) {
 	for current := scope; current != nil; current = current.parent {
@@ -119,14 +147,14 @@ func (scope *kirExecScope) define(binding *KIRBinding, value Value) error {
 	if scope.local(binding.Name) {
 		return fmt.Errorf("binding '%s' is already defined in this scope", binding.Name)
 	}
-	identity := kirBindingIdentity(binding)
 	key := kirExecKey(binding)
+	if scope.firstKey != nil && kirExecKey(scope.firstKey) == key {
+		return fmt.Errorf("binding '%s' has a duplicate identity", binding.Name)
+	}
 	if _, exists := scope.values[key]; exists {
 		return fmt.Errorf("binding '%s' has a duplicate identity", binding.Name)
 	}
-	scope.ensureBindings()
-	scope.names[binding.Name] = identity
-	scope.values[key] = &kirExecBinding{meta: binding, value: cloneValue(value)}
+	scope.addBinding(binding, &kirExecBinding{meta: binding, value: cloneValue(value)})
 	return nil
 }
 
@@ -2557,7 +2585,7 @@ func (executor *kirExecutor) debugKIRStatement(scope *kirExecScope, statement *K
 	}
 	seen := make(map[string]struct{})
 	for current := scope; current != nil; current = current.parent {
-		for _, binding := range current.values {
+		for _, binding := range current.bindings() {
 			if binding == nil || binding.meta == nil {
 				continue
 			}
@@ -3251,13 +3279,10 @@ func (executor *kirExecutor) makeKIRClosure(function *KIRFunction, scope *kirExe
 			copy.value = cloneValue(binding.value)
 			cell = &copy
 		}
-		identity := kirBindingIdentity(capture.Binding)
 		if environment.local(capture.Binding.Name) {
 			return nilVal(), executor.fail(CatArtifact, source, line, column, "KIR lambda has duplicate capture '%s'", capture.Binding.Name)
 		}
-		environment.ensureBindings()
-		environment.names[capture.Binding.Name] = identity
-		environment.values[kirExecKey(capture.Binding)] = cell
+		environment.addBinding(capture.Binding, cell)
 	}
 	identity := &FunctionValue{}
 	executor.registerKIRClosure(identity, &kirClosure{function: function, environment: environment})
@@ -3521,7 +3546,7 @@ func (executor *kirExecutor) spawnKIRWorker(expression *KIRExpr, name string) (V
 	thread := &Thread{Done: make(chan struct{}), Cancel: cancel}
 	runtime.Threads = append(runtime.Threads, thread)
 	global := newKIRExecScope(nil)
-	for _, binding := range executor.global.values {
+	for _, binding := range executor.global.bindings() {
 		if binding == nil || binding.meta == nil || !kirExecWorkerSharedType(binding.meta.Type) {
 			continue
 		}

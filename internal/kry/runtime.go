@@ -1294,8 +1294,9 @@ func (r *Runtime) runValidatedMIR(repl bool) *Diagnostic {
 	r.Ctx = result.Context
 	if result.Global != nil {
 		r.kirScope = result.Global
-		r.Global.Values = make(map[string]RunBinding, len(result.Global.values))
-		for _, binding := range result.Global.values {
+		bindings := result.Global.bindings()
+		r.Global.Values = make(map[string]RunBinding, len(bindings))
+		for _, binding := range bindings {
 			if binding != nil && binding.meta != nil {
 				r.Global.Values[binding.meta.Name] = RunBinding{Value: cloneValue(binding.value), Mutable: binding.meta.Mutable}
 			}
