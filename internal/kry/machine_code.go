@@ -517,6 +517,9 @@ const (
 	peImportGetProcAddress
 	peImportGetTempPathW
 	peImportFlushFileBuffers
+	peImportFindFirstFileW
+	peImportFindNextFileW
+	peImportFindClose
 	peImportBCryptGenRandom
 	peImportCount
 )

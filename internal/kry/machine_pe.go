@@ -264,7 +264,7 @@ func buildDirectStaticPE(output [][]byte, gui bool, limits Limits) ([]byte, erro
 
 // The .idata section contains the descriptor, ILT/IAT entries, and import names.
 func peImportData(idataRVA uint32, withBcrypt bool) (data []byte, iat [peImportCount]uint32) {
-	kernel := [...]string{"GetStdHandle", "WriteFile", "ExitProcess", "GetProcessHeap", "HeapAlloc", "GetTickCount64", "SwitchToThread", "Sleep", "HeapFree", "MultiByteToWideChar", "WideCharToMultiByte", "GetEnvironmentVariableW", "SetLastError", "GetLastError", "GetFileAttributesW", "CreateFileW", "GetFileInformationByHandle", "CloseHandle", "GetFullPathNameW", "GetCommandLineW", "ReadFile", "HeapReAlloc", "CreateDirectoryW", "DeleteFileW", "RemoveDirectoryW", "MoveFileExW", "GetModuleHandleW", "GetProcAddress", "GetTempPathW", "FlushFileBuffers"}
+	kernel := [...]string{"GetStdHandle", "WriteFile", "ExitProcess", "GetProcessHeap", "HeapAlloc", "GetTickCount64", "SwitchToThread", "Sleep", "HeapFree", "MultiByteToWideChar", "WideCharToMultiByte", "GetEnvironmentVariableW", "SetLastError", "GetLastError", "GetFileAttributesW", "CreateFileW", "GetFileInformationByHandle", "CloseHandle", "GetFullPathNameW", "GetCommandLineW", "ReadFile", "HeapReAlloc", "CreateDirectoryW", "DeleteFileW", "RemoveDirectoryW", "MoveFileExW", "GetModuleHandleW", "GetProcAddress", "GetTempPathW", "FlushFileBuffers", "FindFirstFileW", "FindNextFileW", "FindClose"}
 	descriptors := 40 // one descriptor followed by the null terminator
 	if withBcrypt {
 		descriptors += 20
