@@ -156,6 +156,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "String" || !ok || result[0] != "Bytes" || result[1] != "String" {
 			return unsupported()
 		}
+	case "array_join":
+		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "Array[String]" || args[1].Type != "String" || expression.Type != "String" {
+			return unsupported()
+		}
 	case "fs_write_bytes":
 		if len(args) != 2 || args[0] == nil || args[0].Type != "String" || args[1] == nil || args[1].Type != "Bytes" {
 			return unsupported()
@@ -824,6 +828,8 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return err
 		}
 		return machine.emitHexDecodeELF()
+	case "array_join":
+		return builder.emitArrayJoin(args)
 	case "fs_read_text":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

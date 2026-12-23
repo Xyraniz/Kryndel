@@ -699,6 +699,20 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:array_join":
+			if len(expression.Args) != 2 || expression.Type != "String" {
+				return fmt.Errorf("direct PE array_join requires Array[String] and String")
+			}
+			for index, expected := range []string{"Array[String]", "String"} {
+				argument, err := kirPEExpressionAt(arena, expression.Args[index])
+				if err != nil || argument == nil || argument.Type != expected {
+					return fmt.Errorf("direct PE array_join requires Array[String] and String")
+				}
+				if err := validateKIRDirectPEExpr(arena, expression.Args[index], false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:hex_decode", "builtin:base64_decode", "builtin:base64url_decode":
 			success, failure, ok := directPEResultElementTypes(expression.Type)
 			if len(expression.Args) != 1 || !ok || success != "Bytes" || failure != "String" {
@@ -2003,6 +2017,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:array_join":
+			return lowerer.emitArrayJoin(expression.Args)
 		case "builtin:hex_decode":
 			return lowerer.emitHexDecode(expression.Args[0])
 		case "builtin:hex_encode":
