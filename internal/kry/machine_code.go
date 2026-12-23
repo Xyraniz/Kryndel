@@ -104,6 +104,8 @@ type directMachine struct {
 	floatExpLabel          int
 	floatTrigUsed          bool
 	floatTrigLabel         int
+	floatPowUsed           bool
+	floatPowLabel          int
 	fsReadTextUsed         bool
 	fsStatUsed             bool
 	sha512Used             bool

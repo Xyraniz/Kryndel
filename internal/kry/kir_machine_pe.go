@@ -1751,9 +1751,9 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE logarithm requires Float")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
-		case "builtin:atan", "builtin:atan2":
+		case "builtin:atan", "builtin:atan2", "builtin:pow":
 			want := 1
-			if expression.CallTarget == "builtin:atan2" {
+			if expression.CallTarget == "builtin:atan2" || expression.CallTarget == "builtin:pow" {
 				want = 2
 			}
 			if len(expression.Args) != want || expression.Type != "Float" {
@@ -3388,6 +3388,16 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				lowerer.machine.code = append(lowerer.machine.code, 0x59, 0x48, 0x91)
 			}
 			return lowerer.machine.emitFloatAtan(expression.CallTarget == "builtin:atan2")
+		case "builtin:pow":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			lowerer.machine.code = append(lowerer.machine.code, 0x50)
+			if err := lowerer.emitExpr(expression.Args[1]); err != nil {
+				return err
+			}
+			lowerer.machine.code = append(lowerer.machine.code, 0x59, 0x48, 0x91)
+			return lowerer.machine.emitFloatPow(lowerer.runtimeFailureLabel("math result must be finite"))
 		case "builtin:floor", "builtin:ceil", "builtin:round", "builtin:trunc", "builtin:is_nan", "builtin:is_finite":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

@@ -82,9 +82,9 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "Float" || expression.Type != "Float" {
 			return unsupported()
 		}
-	case "atan", "atan2":
+	case "atan", "atan2", "pow":
 		want := 1
-		if expression.Name == "atan2" {
+		if expression.Name == "atan2" || expression.Name == "pow" {
 			want = 2
 		}
 		if len(args) != want || expression.Type != "Float" {
@@ -1045,6 +1045,16 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			machine.code = append(machine.code, 0x59, 0x48, 0x91) // pop y, exchange with x
 		}
 		return machine.emitFloatAtan(expression.Name == "atan2")
+	case "pow":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x50)
+		if err := builder.emitExpr(args[1]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x59, 0x48, 0x91)
+		return machine.emitFloatPow(builder.diag(expression, CatRuntime, "math result must be finite"))
 	case "floor", "ceil", "round", "trunc":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

@@ -2447,7 +2447,7 @@ func (r *Runtime) evalBuiltin(e *Expr, b Builtin, a []Value) (Value, *Diagnostic
 	case "pow", "log", "sin", "cos":
 		var z float64
 		if b.Name == "pow" {
-			z = math.Pow(a[0].F, a[1].F)
+			z = powFinite(a[0].F, a[1].F)
 		} else if b.Name == "log" {
 			if a[0].F <= 0 {
 				return bad("log domain error")

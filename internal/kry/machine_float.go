@@ -2,6 +2,30 @@ package kry
 
 import "fmt"
 
+// The base is in RAX and the exponent is in RCX.
+func (machine *directMachine) emitFloatPow(failure int) error {
+	if !machine.floatPowUsed {
+		machine.floatPowUsed = true
+		machine.floatPowLabel = machine.newLabel()
+		after := machine.newLabel()
+		if err := machine.emitJump(after); err != nil {
+			return err
+		}
+		if err := machine.bind(machine.floatPowLabel); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, floatPowMachineCode[:]...)
+		if err := machine.bind(after); err != nil {
+			return err
+		}
+	}
+	if err := machine.emitLabelCall(machine.floatPowLabel); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x89, 0xc1, 0x48, 0xc1, 0xe9, 0x34, 0x81, 0xe1, 0xff, 0x07, 0, 0, 0x81, 0xf9, 0xff, 0x07, 0, 0)
+	return machine.emitConditionalJump(0x84, failure)
+}
+
 func (machine *directMachine) emitFloatTrig(operation string, failure int) error {
 	mode, ok := map[string]byte{"sin": 0, "cos": 1, "tan": 2}[operation]
 	if !ok {
