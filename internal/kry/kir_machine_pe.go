@@ -128,7 +128,12 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 	if err := machine.emitJump(machine.endLabel); err != nil {
 		return nil, err
 	}
-	if machine.sha256Used || machine.sha1Used || machine.md5Used || machine.sha512Used {
+	if machine.rfc3339NanoUsed {
+		if err := machine.emitRFC3339NanoRuntime(); err != nil {
+			return nil, err
+		}
+	}
+	if machine.sha256Used || machine.sha1Used || machine.md5Used || machine.sha512Used || machine.rfc3339NanoUsed {
 		if err := machine.emitStringAllocRuntime(); err != nil {
 			return nil, err
 		}
@@ -1109,6 +1114,11 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
 					return err
 				}
+			}
+			return nil
+		case "builtin:datetime_now":
+			if len(expression.Args) != 0 || expression.Type != "String" {
+				return fmt.Errorf("direct PE datetime_now requires no arguments and returns String")
 			}
 			return nil
 		case "builtin:datetime_unix_ms":
@@ -3154,6 +3164,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			machine.windowsStackDepth -= 8
 			machine.fsJoinPathUsed = true
 			return machine.emitLabelCall(machine.fsJoinPathLabel)
+		case "builtin:datetime_now":
+			return lowerer.machine.emitDateTimeNow()
 		case "builtin:datetime_unix_ms":
 			return lowerer.machine.emitUnixMilliseconds()
 		case "builtin:sleep_ms":

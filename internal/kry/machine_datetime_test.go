@@ -41,3 +41,32 @@ println(second - first)
 		t.Fatalf("timestamp difference mismatch: %v", values)
 	}
 }
+
+func TestDirectDateTimeNow(t *testing.T) {
+	source := `fn timestamp() -> String { return datetime_now() }
+println(timestamp())
+println(datetime_now())
+`
+	before := time.Now().UTC()
+	out, err := runDirectFloatProgram(t, source)
+	after := time.Now().UTC()
+	if err != nil {
+		t.Fatalf("native clock failed: %v, %s", err, out)
+	}
+	lines := strings.Fields(string(out))
+	if len(lines) != 2 {
+		t.Fatalf("unexpected clock output %q", out)
+	}
+	for _, line := range lines {
+		parsed, err := time.Parse(time.RFC3339Nano, line)
+		if err != nil {
+			t.Fatalf("invalid RFC3339Nano %q: %v", line, err)
+		}
+		if parsed.Before(before.Add(-time.Second)) || parsed.After(after.Add(time.Second)) {
+			t.Fatalf("timestamp %q outside host range", line)
+		}
+		if parsed.UTC().Format(time.RFC3339Nano) != line {
+			t.Fatalf("noncanonical timestamp %q", line)
+		}
+	}
+}

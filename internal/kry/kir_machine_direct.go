@@ -333,6 +333,11 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.rfc3339NanoUsed {
+		if err := machine.emitRFC3339NanoRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.hostRuntimeUsed {
 		// Keep the direct KIR host runtime set in parity with the AST backend.
 		// Several helpers have transitive dependencies (for example,

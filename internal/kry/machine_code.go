@@ -85,6 +85,7 @@ type directMachine struct {
 	hkdfSHA256Label        int
 	pbkdf2SHA256Label      int
 	pbkdf2SHA256Worker     int
+	rfc3339NanoLabel       int
 	envGetLabel            int
 	fsWriteBytesLabel      int
 	bytesFromArrayUsed     bool
@@ -119,6 +120,7 @@ type directMachine struct {
 	randomBytesUsed        bool
 	hkdfSHA256Used         bool
 	pbkdf2SHA256Used       bool
+	rfc3339NanoUsed        bool
 	envGetUsed             bool
 	fsWriteBytesUsed       bool
 	hostRuntimeUsed        bool
@@ -222,6 +224,7 @@ func newDirectMachine() *directMachine {
 	m.hkdfSHA256Label = m.newLabel()
 	m.pbkdf2SHA256Label = m.newLabel()
 	m.pbkdf2SHA256Worker = m.newLabel()
+	m.rfc3339NanoLabel = m.newLabel()
 	m.envGetLabel = m.newLabel()
 	m.fsWriteBytesLabel = m.newLabel()
 	return m
