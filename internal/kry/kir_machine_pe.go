@@ -735,6 +735,20 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
+		case "builtin:replace":
+			if len(expression.Args) != 3 || expression.Type != "String" {
+				return fmt.Errorf("direct PE replace requires three Strings")
+			}
+			for _, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil || argument.Type != "String" {
+					return fmt.Errorf("direct PE replace requires three Strings")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:split":
 			if len(expression.Args) != 2 || expression.Type != "Array[String]" {
 				return fmt.Errorf("direct PE split requires two Strings and returns Array[String]")
@@ -2214,6 +2228,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitArrayPop(expression.Args[0])
 		case "builtin:array_slice_range":
 			return lowerer.emitArraySliceRange(expression.Args)
+		case "builtin:replace":
+			return lowerer.emitStringReplace(expression.Args)
 		case "builtin:split":
 			return lowerer.emitStringSplit(expression.Args)
 		case "builtin:trim":
