@@ -59,6 +59,7 @@ type directMachine struct {
 	fsCreateDirLabel    int
 	fsRemoveFileLabel   int
 	fsTempDirLabel      int
+	fsMoveFileLabel     int
 	fsPathErrorLabel    int
 	fsReadTextLabel     int
 	fsReadLimit         int64
@@ -81,6 +82,7 @@ type directMachine struct {
 	fsCreateDirUsed     bool
 	fsRemoveFileUsed    bool
 	fsTempDirUsed       bool
+	fsMoveFileUsed      bool
 	fsReadTextUsed      bool
 	fsStatUsed          bool
 	sha512Used          bool
@@ -170,6 +172,7 @@ func newDirectMachine() *directMachine {
 	m.fsCreateDirLabel = m.newLabel()
 	m.fsRemoveFileLabel = m.newLabel()
 	m.fsTempDirLabel = m.newLabel()
+	m.fsMoveFileLabel = m.newLabel()
 	m.fsPathErrorLabel = m.newLabel()
 	m.fsReadTextLabel = m.newLabel()
 	m.fsStatLabel = m.newLabel()

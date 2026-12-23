@@ -273,6 +273,11 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "String" || expression.Type != "Array[Int]" {
 			return unsupported()
 		}
+	case "fs_move_file":
+		result, ok := container(expression.Type, "Result", 2)
+		if len(args) != 2 || args[0].Type != "String" || args[1].Type != "String" || !ok || result[0] != "Nil" || result[1] != "String" {
+			return unsupported()
+		}
 	case "fs_temp_dir":
 		if len(args) != 0 || expression.Type != "String" {
 			return unsupported()
@@ -1177,6 +1182,18 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitStringLines(args[0])
 	case "codepoints":
 		return builder.emitStringCodepoints(args[0])
+	case "fs_move_file":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x50)
+		if err := builder.emitExpr(args[1]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x89, 0xc6, 0x5f)
+		machine.hostRuntimeUsed, machine.fsMoveFileUsed, machine.fsAbsolutePathUsed = true, true, true
+		machine.fsJoinPathUsed, machine.boxRuntimeUsed, machine.stringConcatUsed = true, true, true
+		return machine.emitLabelCall(machine.fsMoveFileLabel)
 	case "fs_temp_dir":
 		machine.hostRuntimeUsed, machine.fsTempDirUsed = true, true
 		return machine.emitLabelCall(machine.fsTempDirLabel)
