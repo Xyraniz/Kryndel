@@ -23,6 +23,8 @@ and returned from functions, indexed, measured with `len`, and copied in
 reverse order with `array_reverse`. `array_sum` accepts only `Array[Int]`.
 Use `array_push` and `array_concat` to create new arrays without changing
 their inputs. `array_indices` returns an `Array[Int]` of the valid indices.
+Use `array_slice` for a start and count, or `array_take` and `array_drop`
+for a count from the beginning. Invalid ranges produce a runtime error.
 Printing an entire array and nested arrays remain unsupported by this backend.
 
 ## Command contract

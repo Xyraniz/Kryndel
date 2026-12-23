@@ -239,10 +239,13 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 }
 var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"array_concat":  {},
+	"array_drop":    {},
 	"array_indices": {},
 	"array_push":    {},
 	"array_reverse": {},
+	"array_slice":   {},
 	"array_sum":     {},
+	"array_take":    {},
 	"len":           {},
 	"print":         {},
 	"println":       {},

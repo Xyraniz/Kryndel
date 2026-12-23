@@ -470,6 +470,72 @@ func TestDirectPEArrayCompositionCorpus(t *testing.T) {
 	}
 }
 
+func TestDirectPEArraySlicesMatchInterpreter(t *testing.T) {
+	for _, test := range []struct{ name, source string }{
+		{"slices", `fn mark(value: Int) -> Int { println(value); return value }
+let words: Array[String] = ["a", "b", "c", "d"]
+let middle: Array[String] = array_slice(words, mark(1), mark(2))
+println(middle[0])
+println(middle[1])
+println(len(array_slice(words, 4, 0)))
+println(words[0])`},
+		{"take and drop", `let flags: Array[Bool] = [true, false, true]
+println(len(array_take(flags, 0)))
+println(array_take(flags, 3)[1])
+println(array_drop(flags, 1)[0])
+println(len(array_drop(flags, 3)))
+println(len(array_drop(flags, 0)))`},
+		{"empty", `let empty: Array[UInt8] = []
+println(len(array_slice(empty, 0, 0)))
+println(len(array_take(empty, 0)))
+println(len(array_drop(empty, 0)))`},
+		{"negative start", `println(len(array_slice([1, 2], -1, 1)))`},
+		{"negative length", `println(len(array_slice([1, 2], 0, -1)))`},
+		{"start past end", `println(len(array_slice([1, 2], 3, 0)))`},
+		{"length past end", `println(len(array_slice([1, 2], 1, 9223372036854775807)))`},
+		{"take negative", `println(len(array_take([1, 2], -1)))`},
+		{"take past end", `println(len(array_take([1, 2], 3)))`},
+		{"drop negative", `println(len(array_drop([1, 2], -1)))`},
+		{"drop past end", `println(len(array_drop([1, 2], 3)))`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			out, diagnostic, nativeOut, nativeErr, status := runDirectPEBuiltinOutcome(t, test.source, DefaultLimits())
+			wantStatus, wantErr := 0, ""
+			if diagnostic != nil {
+				wantStatus, wantErr = 1, "kryndel: "+diagnostic.Message+"\n"
+			}
+			if nativeOut != out || nativeErr != wantErr || status != wantStatus {
+				t.Fatalf("PE output/stderr/status = %q/%q/%d, want %q/%q/%d", nativeOut, nativeErr, status, out, wantErr, wantStatus)
+			}
+		})
+	}
+}
+
+func TestDirectPEArraySliceCorpus(t *testing.T) {
+	var source strings.Builder
+	for size := 0; size <= 8; size++ {
+		fmt.Fprintf(&source, "let values%d: Array[Int] = [", size)
+		for i := 0; i < size; i++ {
+			if i > 0 {
+				source.WriteString(", ")
+			}
+			fmt.Fprintf(&source, "%d", i*11-size)
+		}
+		source.WriteString("]\n")
+		for start := 0; start <= size; start++ {
+			fmt.Fprintf(&source, "println(array_sum(array_take(values%d, %d)))\n", size, start)
+			fmt.Fprintf(&source, "println(array_sum(array_drop(values%d, %d)))\n", size, start)
+			for count := 0; count <= size-start; count++ {
+				fmt.Fprintf(&source, "println(array_sum(array_slice(values%d, %d, %d)))\n", size, start, count)
+			}
+		}
+	}
+	out, diagnostic, nativeOut, nativeErr, status := runDirectPEBuiltinOutcome(t, source.String(), DefaultLimits())
+	if diagnostic != nil || nativeErr != "" || status != 0 || nativeOut != out {
+		t.Fatalf("slice corpus differs: diagnostic=%v, stderr=%q, status=%d, output lengths=%d/%d", diagnostic, nativeErr, status, len(nativeOut), len(out))
+	}
+}
+
 func TestDirectPEArrayCompositionSizeLimit(t *testing.T) {
 	for _, source := range []string{
 		`println(len(array_push([1, 2, 3, 4], 5)))`,
