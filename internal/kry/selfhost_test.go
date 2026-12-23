@@ -2575,7 +2575,11 @@ func TestStage15DirectHostIO(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "input.txt")
 	output := filepath.Join(dir, "output.bin")
-	rejected := filepath.Join(dir, "missing", "output.bin")
+	blocked := filepath.Join(dir, "not-a-directory")
+	rejected := filepath.Join(blocked, "output.bin")
+	if err := os.WriteFile(blocked, []byte("blocked"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(input, []byte("host-io"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -2598,7 +2602,7 @@ func TestStage15DirectHostIO(t *testing.T) {
 	if string(written) != "ABC" {
 		t.Fatalf("unexpected stage15 written bytes %q", written)
 	}
-	if _, err := os.Stat(rejected); !os.IsNotExist(err) {
+	if _, err := os.Stat(rejected); err == nil {
 		t.Fatalf("rejected path was unexpectedly created: %v", err)
 	}
 }

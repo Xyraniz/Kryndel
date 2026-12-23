@@ -377,7 +377,7 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 			}
 		}
 		if machine.fsWriteBytesUsed {
-			if err := machine.emitFSWriteBytesRuntime(); err != nil {
+			if err := machine.emitAtomicFSWriteRuntime(); err != nil {
 				return nil, err
 			}
 		}

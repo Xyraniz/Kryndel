@@ -299,8 +299,12 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		} else if expression.Type != "Bool" {
 			return unsupported()
 		}
-	case "fs_write_bytes":
-		if len(args) != 2 || args[0] == nil || args[0].Type != "String" || args[1] == nil || args[1].Type != "Bytes" {
+	case "fs_write_bytes", "fs_write_text":
+		valueType := "Bytes"
+		if expression.Name == "fs_write_text" {
+			valueType = "String"
+		}
+		if len(args) != 2 || args[0] == nil || args[0].Type != "String" || args[1] == nil || args[1].Type != valueType {
 			return unsupported()
 		}
 		resultTypes, ok := container(expression.Type, "Result", 2)
@@ -1165,7 +1169,7 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return nil
 		}
 		return nil
-	case "fs_write_bytes":
+	case "fs_write_bytes", "fs_write_text":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
 		}
@@ -1174,6 +1178,11 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return err
 		}
 		machine.code = append(machine.code, 0x48, 0x89, 0xc6, 0x5f)
+		if expression.Name == "fs_write_text" {
+			machine.code = append(machine.code, 0xba, 1, 0, 0, 0)
+		} else {
+			machine.code = append(machine.code, 0x31, 0xd2)
+		}
 		machine.hostRuntimeUsed = true
 		machine.fsWriteBytesUsed = true
 		machine.boxRuntimeUsed = true
