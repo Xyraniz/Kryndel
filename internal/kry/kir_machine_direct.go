@@ -336,6 +336,16 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 				return nil, err
 			}
 		}
+		if machine.sha256Used {
+			if err := machine.emitSHA256Runtime(); err != nil {
+				return nil, err
+			}
+		}
+		if machine.hmacSHA256Used {
+			if err := machine.emitHMACSHA256Runtime(); err != nil {
+				return nil, err
+			}
+		}
 		if machine.substringUsed {
 			if err := machine.emitSubstringRuntime(); err != nil {
 				return nil, err
