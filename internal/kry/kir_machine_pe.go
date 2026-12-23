@@ -132,6 +132,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.fsStatUsed {
+		if err := machine.emitWindowsFSStatRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.envGetUsed {
 		if err := machine.emitWindowsEnvGetRuntime(); err != nil {
 			return nil, err
@@ -880,6 +885,25 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_is_file", "builtin:fs_is_dir", "builtin:fs_exists", "builtin:fs_file_size", "builtin:fs_file_modified_time":
+			if len(expression.Args) != 1 {
+				return fmt.Errorf("direct PE filesystem metadata requires one path")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "String" {
+				return fmt.Errorf("direct PE filesystem metadata requires String")
+			}
+			if expression.CallTarget == "builtin:fs_is_file" || expression.CallTarget == "builtin:fs_is_dir" || expression.CallTarget == "builtin:fs_exists" {
+				if expression.Type != "Bool" {
+					return fmt.Errorf("direct PE filesystem predicate requires Bool")
+				}
+			} else {
+				success, failure, ok := directPEResultElementTypes(expression.Type)
+				if !ok || success != "Int" || failure != "String" {
+					return fmt.Errorf("direct PE filesystem metadata requires Result[Int,String]")
+				}
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:env_get":
 			result, ok := directPEOptionElementType(expression.Type)
 			if len(expression.Args) != 1 || !ok || result != "String" {
@@ -2749,6 +2773,26 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:fs_is_file", "builtin:fs_is_dir", "builtin:fs_exists", "builtin:fs_file_size", "builtin:fs_file_modified_time":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			operation := map[string]byte{"builtin:fs_is_file": fsStatIsFile, "builtin:fs_is_dir": fsStatIsDir, "builtin:fs_file_size": fsStatSize, "builtin:fs_file_modified_time": fsStatModified, "builtin:fs_exists": fsStatExists}[expression.CallTarget]
+			machine.code = append(machine.code, 0x48, 0x89, 0xc7, 0xbe, operation, 0, 0, 0)
+			machine.fsStatUsed, machine.boxRuntimeUsed = true, true
+			if err := machine.emitLabelCall(machine.fsStatLabel); err != nil {
+				return err
+			}
+			if operation != fsStatExists {
+				return nil
+			}
+			machine.code = append(machine.code, 0x48, 0x83, 0xf8, 0xff)
+			if err := machine.emitConditionalJump(0x84, lowerer.runtimeFailureLabel("path contains NUL")); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x48, 0x83, 0xf8, 0xfe)
+			return machine.emitConditionalJump(0x84, lowerer.runtimeFailureLabel("filesystem access failed"))
 		case "builtin:env_get":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

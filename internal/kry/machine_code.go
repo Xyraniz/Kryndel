@@ -500,6 +500,11 @@ const (
 	peImportGetEnvironmentVariableW
 	peImportSetLastError
 	peImportGetLastError
+	peImportGetFileAttributesW
+	peImportCreateFileW
+	peImportGetFileInformationByHandle
+	peImportCloseHandle
+	peImportGetFullPathNameW
 	peImportCount
 )
 
