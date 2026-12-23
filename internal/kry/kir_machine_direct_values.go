@@ -273,6 +273,11 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "String" || expression.Type != "Array[Int]" {
 			return unsupported()
 		}
+	case "fs_absolute_path":
+		result, ok := container(expression.Type, "Result", 2)
+		if !singleArg() || args[0].Type != "String" || !ok || result[0] != "String" || result[1] != "String" {
+			return unsupported()
+		}
 	case "fs_join_path":
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "String" || args[1].Type != "Array[String]" || expression.Type != "String" {
 			return unsupported()
@@ -1163,6 +1168,13 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitStringLines(args[0])
 	case "codepoints":
 		return builder.emitStringCodepoints(args[0])
+	case "fs_absolute_path":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x89, 0xc7)
+		machine.hostRuntimeUsed, machine.fsAbsolutePathUsed, machine.fsJoinPathUsed, machine.boxRuntimeUsed = true, true, true, true
+		return machine.emitLabelCall(machine.fsAbsolutePathLabel)
 	case "fs_join_path":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
