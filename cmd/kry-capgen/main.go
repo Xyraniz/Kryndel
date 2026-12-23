@@ -34,7 +34,13 @@ func main() {
 	}
 	directELFStmtKinds, err := kirLanguageKinds("kir_machine_direct.go", "emitStmt", "Kind", map[string]string{
 		"let": "StLet", "const": "StConst", "assign": "StAssign", "expr": "StExpr", "if": "StIf",
-		"while": "StWhile", "for": "StFor", "break": "StBreak", "continue": "StContinue", "return": "StReturn",
+		"while": "StWhile", "for": "StFor", "match": "StMatch", "break": "StBreak", "continue": "StContinue", "return": "StReturn",
+	})
+	if err != nil {
+		fail(err)
+	}
+	directPatternKinds, err := kirLanguageKinds("machine_match.go", "nativeMatchBindingType", "Kind", map[string]string{
+		"wildcard": "PatWildcard", "nil": "PatNil", "bool": "PatBool", "int": "PatInt", "string": "PatString", "option": "PatOption", "result": "PatResult",
 	})
 	if err != nil {
 		fail(err)
@@ -91,7 +97,7 @@ func main() {
 	directPEExprKinds = unique(directPEExprKinds)
 	directPEStmtKinds, err := kirLanguageKinds("kir_machine_pe.go", "validateKIRDirectPEStatements", "Kind", map[string]string{
 		"let": "StLet", "const": "StConst", "assign": "StAssign", "expr": "StExpr",
-		"if": "StIf", "while": "StWhile", "break": "StBreak", "continue": "StContinue", "return": "StReturn",
+		"if": "StIf", "while": "StWhile", "match": "StMatch", "break": "StBreak", "continue": "StContinue", "return": "StReturn",
 	})
 	if err != nil {
 		fail(err)
@@ -218,12 +224,13 @@ func main() {
 	}{
 		{"generatedDirectELFExprKinds", directELFExprKinds},
 		{"generatedDirectELFStmtKinds", directELFStmtKinds},
+		{"generatedDirectELFPatternKinds", directPatternKinds},
 		{"generatedDirectELFUnaryOperators", directELFUnaryOperators},
 		{"generatedDirectELFBinaryOperators", directELFBinaryOperators},
 		{"generatedDirectELFTypes", directELFTypes},
 		{"generatedDirectPEExprKinds", directPEExprKinds},
 		{"generatedDirectPEStmtKinds", directPEStmtKinds},
-		{"generatedDirectPEPatternKinds", nil},
+		{"generatedDirectPEPatternKinds", directPatternKinds},
 		{"generatedDirectPEUnaryOperators", directPEUnaryOperators},
 		{"generatedDirectPEBinaryOperators", directPEBinaryOperators},
 		{"generatedDirectPETypes", directPETypes},

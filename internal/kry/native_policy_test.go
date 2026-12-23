@@ -350,8 +350,8 @@ func TestLanguageCapabilityMatrixCoversGeneratedItemsAndTargets(t *testing.T) {
 		selfHosted   string
 	}{
 		{key: "expression/ExFloat/linux-x64", caot: "supported", direct: "partial", selfHosted: "unsupported"},
-		{key: "statement/StMatch/linux-x64", caot: "supported", direct: "unsupported", selfHosted: "partial"},
-		{key: "pattern/PatResult/linux-x64", caot: "supported", direct: "unsupported", selfHosted: "unsupported"},
+		{key: "statement/StMatch/linux-x64", caot: "supported", direct: "partial", selfHosted: "partial"},
+		{key: "pattern/PatResult/linux-x64", caot: "supported", direct: "partial", selfHosted: "unsupported"},
 		{key: "unary_operator/MINUS/linux-x64", caot: "supported", direct: "partial", selfHosted: "partial"},
 		{key: "binary_operator/SHL/linux-x64", caot: "unsupported", direct: "partial", selfHosted: "partial"},
 		{key: "type/TyChannel/linux-x64", caot: "supported", direct: "unsupported", selfHosted: "unsupported"},
@@ -373,7 +373,7 @@ func TestLanguageCapabilityMatrixCoversGeneratedItemsAndTargets(t *testing.T) {
 		"expression/ExFloat/windows-x64":    "partial",
 		"expression/ExNil/windows-x64":      "partial",
 		"type/TyFloat/windows-x64":          "partial",
-		"statement/StMatch/windows-x64":     "unsupported",
+		"statement/StMatch/windows-x64":     "partial",
 		"unary_operator/BITNOT/windows-x64": "partial",
 		"binary_operator/SHL/windows-x64":   "partial",
 		"type/TyUInt/windows-x64":           "partial",

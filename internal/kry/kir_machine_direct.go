@@ -194,6 +194,17 @@ func (builder *kirDirectBuilder) allocateBindings() error {
 				if err := walk(builder.stmtBody(statement)); err != nil {
 					return err
 				}
+			case "match":
+				for _, arm := range builder.stmtArms(statement) {
+					if arm.Pattern.Binding != "" {
+						if err := reserveBinding(arm.Pattern.ResolvedBinding, arm.Pattern.Binding); err != nil {
+							return err
+						}
+					}
+					if err := walk(builder.armBody(arm)); err != nil {
+						return err
+					}
+				}
 			case "for":
 				if err := reserveBinding(statement.Binding, statement.Name); err != nil {
 					return err
@@ -885,6 +896,8 @@ func (builder *kirDirectBuilder) emitStmt(statement *KIRStmt) error {
 			return machine.bind(joinLabel)
 		}
 		return machine.bind(elseLabel)
+	case "match":
+		return builder.emitMatch(statement)
 	case "while":
 		conditionLabel := machine.newLabel()
 		endLabel := machine.newLabel()

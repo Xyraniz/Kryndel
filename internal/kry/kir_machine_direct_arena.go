@@ -503,6 +503,28 @@ func validateDirectKIRValueArena(view *kirExecArenaView, metadata KIRMetadata, s
 				if err := validateBlock(executor.stmtBody(statement)); err != nil {
 					return err
 				}
+			case "match":
+				if !supportValues {
+					return fmt.Errorf("%w: match requires value lowering", errKIRSubsetUnsupported)
+				}
+				scrutinee := executor.stmtScrutinee(statement)
+				if scrutinee == nil {
+					return fmt.Errorf("invalid KIR executable: match has no scrutinee")
+				}
+				if err := validateExpr(scrutinee); err != nil {
+					return err
+				}
+				for _, arm := range executor.stmtArms(statement) {
+					if arm == nil {
+						return fmt.Errorf("invalid KIR executable: missing match arm")
+					}
+					if err := validateNativeMatchBinding(arm.Pattern, scrutinee.Type); err != nil {
+						return err
+					}
+					if err := validateBlock(executor.armBody(arm)); err != nil {
+						return err
+					}
+				}
 			case "for":
 				if !supportValues {
 					return fmt.Errorf("%w: statement %q", errKIRSubsetUnsupported, statement.Kind)

@@ -555,6 +555,30 @@ func validateKIRDirectPEStatements(arena *KIRArena, statements MIRNodeRefList, i
 			if err := validateKIRDirectPEStatements(arena, statement.Body, inFunction, true, functions); err != nil {
 				return err
 			}
+		case "match":
+			scrutinee, err := kirPEExpressionAt(arena, statement.Scrutinee)
+			if err != nil || scrutinee == nil {
+				return fmt.Errorf("direct PE match has no scrutinee")
+			}
+			if err := validateKIRDirectPEExpr(arena, statement.Scrutinee, false, functions); err != nil {
+				return err
+			}
+			arms, err := arena.indexList(arena.ArmRefs, statement.Arms)
+			if err != nil {
+				return err
+			}
+			for _, index := range arms {
+				pattern, _, body, err := kirPEMatchArm(arena, index)
+				if err != nil {
+					return err
+				}
+				if err := validateNativeMatchBinding(pattern, scrutinee.Type); err != nil {
+					return err
+				}
+				if err := validateKIRDirectPEStatements(arena, body, inFunction, inLoop, functions); err != nil {
+					return err
+				}
+			}
 		case "break", "continue":
 			if !inLoop {
 				return fmt.Errorf("%s is outside a loop", statement.Kind)
@@ -664,7 +688,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		}
 		return nil
 	case "nil":
-		return fmt.Errorf("Nil is supported only as a return value")
+		return nil
 	case "unary":
 		switch expression.Operator {
 		case "+", "-", "!", "~":
@@ -1603,6 +1627,27 @@ func collectKIRPEBlock(arena *KIRArena, statements MIRNodeRefList, scopes []map[
 			if err := collectKIRPEBlock(arena, statement.Body, append(scopes, map[kirPEBindingID]bool{}), next, slots); err != nil {
 				return err
 			}
+		case "match":
+			arms, err := arena.indexList(arena.ArmRefs, statement.Arms)
+			if err != nil {
+				return err
+			}
+			for _, index := range arms {
+				pattern, _, body, err := kirPEMatchArm(arena, index)
+				if err != nil {
+					return err
+				}
+				scope := map[kirPEBindingID]bool{}
+				if pattern.ResolvedBinding != nil {
+					key := kirPEBindingKey(pattern.ResolvedBinding)
+					*next += 8
+					slots[key] = machineSlot{offset: *next, typ: kirPEType(pattern.ResolvedBinding.Type)}
+					scope[key] = true
+				}
+				if err := collectKIRPEBlock(arena, body, append(scopes, scope), next, slots); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil
@@ -1869,6 +1914,10 @@ func (lowerer *kirPEMachine) emitStatements(statements MIRNodeRefList, topLevel 
 					return err
 				}
 			} else if err := lowerer.machine.bind(elseLabel); err != nil {
+				return err
+			}
+		case "match":
+			if err := lowerer.emitMatch(statement); err != nil {
 				return err
 			}
 		case "while":
@@ -2346,6 +2395,9 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 		}
 	}
 	switch expression.Kind {
+	case "nil":
+		lowerer.machine.emitMoveImmediate(0)
+		return nil
 	case "int":
 		lowerer.machine.emitMoveImmediate(uint64(expression.Int))
 		return nil

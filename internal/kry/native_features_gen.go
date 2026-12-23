@@ -412,8 +412,18 @@ var generatedDirectELFStmtKinds = map[string]struct{}{
 	"StFor":      {},
 	"StIf":       {},
 	"StLet":      {},
+	"StMatch":    {},
 	"StReturn":   {},
 	"StWhile":    {},
+}
+var generatedDirectELFPatternKinds = map[string]struct{}{
+	"PatBool":     {},
+	"PatInt":      {},
+	"PatNil":      {},
+	"PatOption":   {},
+	"PatResult":   {},
+	"PatString":   {},
+	"PatWildcard": {},
 }
 var generatedDirectELFUnaryOperators = map[string]struct{}{
 	"BANG":   {},
@@ -480,10 +490,19 @@ var generatedDirectPEStmtKinds = map[string]struct{}{
 	"StExpr":     {},
 	"StIf":       {},
 	"StLet":      {},
+	"StMatch":    {},
 	"StReturn":   {},
 	"StWhile":    {},
 }
-var generatedDirectPEPatternKinds = map[string]struct{}{}
+var generatedDirectPEPatternKinds = map[string]struct{}{
+	"PatBool":     {},
+	"PatInt":      {},
+	"PatNil":      {},
+	"PatOption":   {},
+	"PatResult":   {},
+	"PatString":   {},
+	"PatWildcard": {},
+}
 var generatedDirectPEUnaryOperators = map[string]struct{}{
 	"BANG":   {},
 	"BITNOT": {},

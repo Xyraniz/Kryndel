@@ -35,7 +35,7 @@ func LanguageCapabilityMatrix() []LanguageCapability {
 		{category: "builtin", values: builtinNameSet(), interp: generatedInterpreterBuiltinCases, caot: generatedCAOTBuiltinCases, direct: generatedDirectELFBuiltinCases, peDirect: generatedDirectPEBuiltinCases, self: generatedSelfHostedBuiltinNames},
 		{category: "expression", values: generatedLanguageExprKinds, interp: generatedInterpreterExprKinds, caot: generatedCAOTExprKinds, direct: generatedDirectELFExprKinds, peDirect: generatedDirectPEExprKinds, self: generatedSelfHostedExprKinds},
 		{category: "statement", values: generatedLanguageStmtKinds, interp: generatedInterpreterStmtKinds, caot: generatedCAOTStmtKinds, direct: generatedDirectELFStmtKinds, peDirect: generatedDirectPEStmtKinds, self: generatedSelfHostedStmtKinds},
-		{category: "pattern", values: generatedLanguagePatternKinds, interp: generatedInterpreterPatternKinds, caot: generatedCAOTPatternKinds, direct: map[string]struct{}{}, peDirect: generatedDirectPEPatternKinds, self: map[string]struct{}{}},
+		{category: "pattern", values: generatedLanguagePatternKinds, interp: generatedInterpreterPatternKinds, caot: generatedCAOTPatternKinds, direct: generatedDirectELFPatternKinds, peDirect: generatedDirectPEPatternKinds, self: map[string]struct{}{}},
 		{category: "unary_operator", values: generatedLanguageUnaryOperators, interp: generatedInterpreterUnaryOperators, caot: generatedCAOTUnaryOperators, direct: generatedDirectELFUnaryOperators, peDirect: generatedDirectPEUnaryOperators, self: generatedSelfHostedUnaryOperators},
 		{category: "binary_operator", values: generatedLanguageBinaryOperators, interp: generatedInterpreterBinaryOperators, caot: generatedCAOTBinaryOperators, direct: generatedDirectELFBinaryOperators, peDirect: generatedDirectPEBinaryOperators, self: generatedSelfHostedBinaryOperators},
 		{category: "type", values: generatedLanguageTypeKinds, interp: generatedLanguageTypeKinds, caot: generatedLanguageTypeKinds, direct: generatedDirectELFTypes, peDirect: generatedDirectPETypes, self: generatedSelfHostedTypes},
@@ -140,7 +140,7 @@ func nativeLanguageItemStatus(category, feature, format string, target NativeTar
 	case "statement":
 		inventory = languageCapabilityInventory{category: category, caot: generatedCAOTStmtKinds, direct: generatedDirectELFStmtKinds, peDirect: generatedDirectPEStmtKinds}
 	case "pattern":
-		inventory = languageCapabilityInventory{category: category, caot: generatedCAOTPatternKinds, peDirect: generatedDirectPEPatternKinds}
+		inventory = languageCapabilityInventory{category: category, caot: generatedCAOTPatternKinds, direct: generatedDirectELFPatternKinds, peDirect: generatedDirectPEPatternKinds}
 	case "unary_operator":
 		inventory = languageCapabilityInventory{category: category, caot: generatedCAOTUnaryOperators, direct: generatedDirectELFUnaryOperators, peDirect: generatedDirectPEUnaryOperators}
 	case "binary_operator":
