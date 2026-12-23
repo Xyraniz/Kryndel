@@ -170,6 +170,15 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if len(args) != 3 || args[0] == nil || args[1] == nil || args[2] == nil || args[0].Type != "String" || args[1].Type != "Int" || args[2].Type != "Int" || !ok || result[0] != "String" || result[1] != "String" {
 			return unsupported()
 		}
+	case "codepoints":
+		if !singleArg() || args[0].Type != "String" || expression.Type != "Array[Int]" {
+			return unsupported()
+		}
+	case "byte_at":
+		result, ok := container(expression.Type, "Result", 2)
+		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "String" || args[1].Type != "Int" || !ok || result[0] != "Int" || result[1] != "String" {
+			return unsupported()
+		}
 	case "string_index_of":
 		result, ok := container(expression.Type, "Option", 1)
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "String" || args[1].Type != "String" || !ok || result[0] != "Int" {
@@ -874,6 +883,10 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitStringRepeat(args)
 	case "string_slice":
 		return builder.emitStringSlice(args)
+	case "codepoints":
+		return builder.emitStringCodepoints(args[0])
+	case "byte_at":
+		return builder.emitStringByteAt(args)
 	case "string_index_of":
 		return builder.emitStringIndex(args)
 	case "array_slice_range":

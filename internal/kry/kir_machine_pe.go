@@ -735,6 +735,30 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
+		case "builtin:codepoints":
+			if len(expression.Args) != 1 || expression.Type != "Array[Int]" {
+				return fmt.Errorf("direct PE codepoints requires String and returns Array[Int]")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "String" {
+				return fmt.Errorf("direct PE codepoints requires String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:byte_at":
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 2 || !ok || success != "Int" || failure != "String" {
+				return fmt.Errorf("direct PE byte_at requires String and Int and returns Result[Int,String]")
+			}
+			for index, expected := range []string{"String", "Int"} {
+				argument, err := kirPEExpressionAt(arena, expression.Args[index])
+				if err != nil || argument == nil || argument.Type != expected {
+					return fmt.Errorf("direct PE byte_at requires String and Int")
+				}
+				if err := validateKIRDirectPEExpr(arena, expression.Args[index], false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:string_index_of":
 			result, ok := directPEOptionElementType(expression.Type)
 			if len(expression.Args) != 2 || !ok || result != "Int" {
@@ -2127,6 +2151,10 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitArrayPop(expression.Args[0])
 		case "builtin:array_slice_range":
 			return lowerer.emitArraySliceRange(expression.Args)
+		case "builtin:codepoints":
+			return lowerer.emitStringCodepoints(expression.Args[0])
+		case "builtin:byte_at":
+			return lowerer.emitStringByteAt(expression.Args)
 		case "builtin:string_index_of":
 			return lowerer.emitStringIndex(expression.Args)
 		case "builtin:string_slice":
