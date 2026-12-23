@@ -28,7 +28,7 @@ func (m *directMachine) emitFSCreateDirRuntime() error {
 		}
 	}
 	resolved, tooLong, failed := m.newLabel(), m.newLabel(), m.newLabel()
-	success, messageReady, unknown := m.newLabel(), m.newLabel(), m.newLabel()
+	success := m.newLabel()
 	call(m.fsAbsolutePathLabel)
 	m.code = append(m.code, 0x48, 0x83, 0x38, 0)
 	cond(0x84, resolved)
@@ -53,35 +53,10 @@ func (m *directMachine) emitFSCreateDirRuntime() error {
 	m.code = append(m.code, 0x41, 0xbd, 36, 0, 0, 0) // ENAMETOOLONG
 	bind(failed)
 	m.code = append(m.code, 0x48, 0x81, 0xc4, 0, 0x10, 0, 0)
-	for n := 1; n < len(nativeLinuxErrnoMessages); n++ {
-		next := m.newLabel()
-		m.code = append(m.code, 0x41, 0x81, 0xfd)
-		m.code = append(m.code, byte(n), byte(n>>8), 0, 0)
-		cond(0x85, next)
-		m.emitStringAddress(nativeLinuxErrnoMessages[n])
-		jump(messageReady)
-		bind(next)
-	}
-	jump(unknown)
-	bind(unknown)
-	m.emitStringAddress("unknown error")
-	bind(messageReady)
-	// Form "mkdir <path>: <errno>" using the shared string concatenation helper.
-	m.code = append(m.code, 0x48, 0x89, 0xc3)
-	m.emitStringAddress(": ")
-	m.code = append(m.code, 0x48, 0x89, 0xc7, 0x48, 0x89, 0xde)
-	call(m.stringConcatLabel)
-	m.code = append(m.code, 0x48, 0x89, 0xc3)
 	m.emitStringAddress("mkdir ")
-	m.code = append(m.code, 0x48, 0x89, 0xc7, 0x4c, 0x89, 0xe6)
-	call(m.stringConcatLabel)
-	m.code = append(m.code, 0x48, 0x89, 0xc7, 0x48, 0x89, 0xde)
-	call(m.stringConcatLabel)
-	m.code = append(m.code, 0x41, 0x5d, 0x41, 0x5c, 0x5b)
-	if err := m.emitBoxCall(1); err != nil {
-		return err
-	}
-	m.code = append(m.code, 0xc3)
+	m.code = append(m.code, 0x48, 0x89, 0xc7)
+	call(m.fsPathErrorLabel)
+	m.code = append(m.code, 0x41, 0x5d, 0x41, 0x5c, 0x5b, 0xc3)
 	bind(success)
 	m.code = append(m.code, 0x48, 0x81, 0xc4, 0, 0x10, 0, 0, 0x41, 0x5d, 0x41, 0x5c, 0x5b, 0x31, 0xc0)
 	if err := m.emitBoxCall(0); err != nil {
