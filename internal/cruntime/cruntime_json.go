@@ -437,16 +437,6 @@ static KValue k_json_string_value(KValue value) {
     if (node.tag!=K_STRING) return kv_res(0,kv_cstr("JSON value is not a string"));
     return kv_res(1,kv_strn(node.u.s.data,node.u.s.len));
 }
-static KValue k_json_int(KValue value) {
-    KValue node=k_json_unwrap(value);
-    if (node.tag==K_INT) return kv_res(1,node);
-    if (node.tag!=K_JSON_NUMBER) return kv_res(0,kv_cstr("JSON value is not a number"));
-    char *end=NULL; errno=0;
-    long long parsed=strtoll(node.u.s.data,&end,10);
-    if (errno==ERANGE || end!=node.u.s.data+node.u.s.len)
-        return kv_res(0,kv_cstr("JSON number is not a signed Int"));
-    return kv_res(1,kv_int(parsed));
-}
 static KValue k_json_uint(KValue value) {
     KValue node=k_json_unwrap(value);
     if (node.tag==K_INT) {

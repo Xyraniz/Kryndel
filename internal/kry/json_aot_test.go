@@ -46,8 +46,6 @@ func TestCAOTJSONAccessorsMatchInterpreter(t *testing.T) {
     println(json_float(fraction))
     let unsigned_value: Json = json_array_get(items, 4)?
     println(json_uint(unsigned_value))
-    let minimum: Json = json_parse("-9223372036854775808")?
-    println(json_int(minimum))
     return ok(nil)
 }
 `
@@ -134,23 +132,17 @@ func TestCAOTJSONAccessorErrorsMatchInterpreter(t *testing.T) {
     let object: Json = json_parse("{\"a\":1}")?
     let array: Json = json_parse("[1]")?
     let number: Json = json_parse("1")?
-    let fraction: Json = json_parse("1.5")?
-    let too_large_int: Json = json_parse("9223372036854775808")?
     let too_large_float: Json = json_parse("1e400")?
     let too_small_float: Json = json_parse("1e-4000")?
     let too_large_uint: Json = json_parse("18446744073709551616")?
-    let too_large_negative_int: Json = json_parse("-9223372036854775809")?
     let negative: Json = json_parse("-1")?
     println(json_object_get(array, "missing"))
     println(json_object_get(object, "missing"))
     println(json_array_get(object, 0))
     println(json_array_get(array, -1))
     println(json_string(number))
-    println(json_int(fraction))
-    println(json_int(too_large_int))
     println(json_uint(negative))
     println(json_uint(too_large_uint))
-    println(json_int(too_large_negative_int))
     println(json_float(number))
     println(json_float(too_large_float))
     println(json_string(too_large_float))
@@ -209,7 +201,7 @@ func TestCAOTJSONLargeObjectDuplicateKeysMatchInterpreter(t *testing.T) {
 	source := "fn main() -> Result[Nil, String] {\n" +
 		"    let doc: Json = json_parse(" + strconv.Quote(document.String()) + ")?\n" +
 		"    let value: Json = json_object_get(doc, \"same\")?\n" +
-		"    println(json_int(value)?)\n" +
+		"    println(json_uint(value)?)\n" +
 		"    return ok(nil)\n}\n"
 	requireJSONNativeParity(t, source)
 }
@@ -319,7 +311,6 @@ func TestDirectELFRejectsJSONBuiltinsWithExplicitDiagnostics(t *testing.T) {
 		"json_object_keys": `fn use(doc: Json) -> Result[Array[String], String] { return json_object_keys(doc) }`,
 		"json_array_get":   `fn use(doc: Json) -> Result[Json, String] { return json_array_get(doc, 0) }`,
 		"json_string":      `fn use(doc: Json) -> Result[String, String] { return json_string(doc) }`,
-		"json_int":         `fn use(doc: Json) -> Result[Int, String] { return json_int(doc) }`,
 		"json_uint":        `fn use(doc: Json) -> Result[UInt64, String] { return json_uint(doc) }`,
 		"json_float":       `fn use(doc: Json) -> Result[Float, String] { return json_float(doc) }`,
 	}
