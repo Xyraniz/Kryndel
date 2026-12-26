@@ -102,7 +102,7 @@ The [December 2026 samples](../benchmarks/native/memory-linux-amd64-20261223.csv
 were collected on WSL2 with Go 1.27.1, GCC 15.2.0, and Rust 1.100.1.
 The table shows the median of five peak RSS readings in KiB.
 
-| Program | Interpreter | C AOT | Direct ELF | Rust |
+| Program | Interpreter | C AOT (historical) | Direct ELF | Rust |
 | --- | ---: | ---: | ---: | ---: |
 | scalar_loop | 19,844 | 1,700 | 392 | 2,248 |
 | array_sum | 19,340 | 1,700 | 392 | 2,272 |
@@ -112,6 +112,8 @@ The table shows the median of five peak RSS readings in KiB.
 
 The native backends and Rust use their normal optimized builds. Executable
 sizes in the CSV retain each compiler's default symbol settings, which differ.
+The `array_sum` C AOT sample predates retirement of its C implementation; new
+measurements use the direct backend for that program.
 The direct backend supports a limited language subset. In particular, the
 high C AOT reading for `array_reverse` is a useful workload for investigating
 allocation lifetimes. These short runs provide a starting point for further

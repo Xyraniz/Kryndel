@@ -41,9 +41,12 @@ printf 'program,backend,sample,peak_rss_kib,elapsed_seconds,executable_bytes\n'
 for name in scalar_loop array_sum array_reverse string_concat string_compare; do
     source="$root/benchmarks/native/$name.kry"
     "$tmp/kry" run "$source" > "$tmp/expected"
-    "$tmp/kry" build "$source" --format=elf --target=linux-x64 -o "$tmp/c-aot" > "$tmp/build.log"
     "$tmp/kry" build "$source" --format=elf-direct --target=linux-x64 -o "$tmp/direct" > "$tmp/build.log"
-    backends=(interpreter c-aot direct)
+    backends=(interpreter direct)
+    if [[ "$name" != array_sum ]]; then
+        "$tmp/kry" build "$source" --format=elf --target=linux-x64 -o "$tmp/c-aot" > "$tmp/build.log"
+        backends=(interpreter c-aot direct)
+    fi
     if (( have_rust )); then
         rustc -C opt-level=3 -o "$tmp/rust" "$root/benchmarks/native/$name.rs"
         backends+=(rust)

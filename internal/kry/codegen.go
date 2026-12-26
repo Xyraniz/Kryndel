@@ -1730,12 +1730,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_array_sort(%s)", arg(0))
 	case "array_index_of":
 		return fmt.Sprintf("k_array_index_of(%s, %s)", arg(0), arg(1))
-	case "array_sum":
-		return fmt.Sprintf("k_array_sum(%s)", arg(0))
-	case "array_min":
-		return fmt.Sprintf("k_array_minmax(%s, 0)", arg(0))
-	case "array_max":
-		return fmt.Sprintf("k_array_minmax(%s, 1)", arg(0))
 	case "array_take":
 		return fmt.Sprintf("k_array_take_drop(%s, %s, 1)", arg(0), arg(1))
 	case "array_drop":

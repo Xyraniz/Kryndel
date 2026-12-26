@@ -529,7 +529,7 @@ func TestNativeBackendExtendedBuiltins(t *testing.T) {
 	if diagnostic != nil {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
-	native, status, err := buildAndRunNativeAOT(t, src)
+	native, status, err := buildAndRunNativeDirect(t, src)
 	if err != nil {
 		t.Fatalf("extended builtins must be supported by the native backend: %v", err)
 	}
@@ -576,7 +576,7 @@ show("format")
 	if diagnostic != nil {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
-	native, status, err := buildAndRunNativeDirectConcurrency(t, src)
+	native, status, err := buildAndRunNativeDirect(t, src)
 	if err != nil {
 		t.Fatalf("concurrency builtins must be supported by the native backend: %v", err)
 	}
@@ -586,9 +586,9 @@ show("format")
 	}
 }
 
-func buildAndRunNativeDirectConcurrency(t *testing.T, source string) (string, int, error) {
+func buildAndRunNativeDirect(t *testing.T, source string) (string, int, error) {
 	t.Helper()
-	program, diagnostic := Parse(&Source{Name: "native-concurrency.kry", Text: source}, DefaultLimits())
+	program, diagnostic := Parse(&Source{Name: "native-direct.kry", Text: source}, DefaultLimits())
 	if diagnostic != nil {
 		return "", 0, diagnostic
 	}
@@ -598,7 +598,7 @@ func buildAndRunNativeDirectConcurrency(t *testing.T, source string) (string, in
 	}
 	var image []byte
 	var err error
-	name := "native-concurrency"
+	name := "native-direct"
 	switch {
 	case runtime.GOOS == "linux" && runtime.GOARCH == "amd64":
 		image, err = BuildDirectELF(program, checker, NativeTarget{OS: "linux", Arch: "amd64"})
@@ -606,7 +606,7 @@ func buildAndRunNativeDirectConcurrency(t *testing.T, source string) (string, in
 		image, err = BuildDirectPE(program, checker, NativeTarget{OS: "windows", Arch: "amd64"})
 		name += ".exe"
 	default:
-		t.Skip("direct concurrency differential requires linux/amd64 or windows/amd64")
+		t.Skip("direct native differential requires linux/amd64 or windows/amd64")
 		return "", 0, nil
 	}
 	if err != nil {

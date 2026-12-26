@@ -170,24 +170,6 @@ static KValue k_array_index_of(KValue arr, KValue needle) {
         if (k_equal(arr.u.a.items[i],needle)) return kv_opt(1, kv_int((long long)i));
     return kv_opt(0, kv_nil());
 }
-static KValue k_array_sum(KValue arr) {
-    long long total=0;
-    for (size_t i=0;i<arr.u.a.len;i++) {
-        long long x=arr.u.a.items[i].u.i;
-        if ((x>0 && total>LLONG_MAX-x) || (x<0 && total<LLONG_MIN-x)) kfail("array_sum overflow");
-        total+=x;
-    }
-    return kv_int(total);
-}
-static KValue k_array_minmax(KValue arr, int wantmax) {
-    if (arr.u.a.len==0) return kv_opt(0, kv_nil());
-    long long best=arr.u.a.items[0].u.i;
-    for (size_t i=1;i<arr.u.a.len;i++) {
-        long long x=arr.u.a.items[i].u.i;
-        if ((wantmax && x>best) || (!wantmax && x<best)) best=x;
-    }
-    return kv_opt(1, kv_int(best));
-}
 static KValue k_array_take_drop(KValue arr, KValue cnt, int take) {
     long long n=cnt.u.i;
     if (n<0 || n>(long long)arr.u.a.len) kfail("array_take/array_drop count out of range");

@@ -314,7 +314,7 @@ fn main() -> Nil {
 			var code int
 			var err error
 			if interaction.name == "thread_array_result" {
-				native, code, err = buildAndRunNativeDirectConcurrency(t, interaction.source)
+				native, code, err = buildAndRunNativeDirect(t, interaction.source)
 			} else {
 				native, code, err = buildAndRunNativeAOT(t, interaction.source)
 			}

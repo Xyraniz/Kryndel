@@ -45,7 +45,7 @@ func benchmarkNativeProgram(b *testing.B, name string) {
 
 	target := NativeTarget{OS: runtime.GOOS, Arch: runtime.GOARCH}
 	format := map[string]string{"linux": "elf", "windows": "exe", "darwin": "macho"}[runtime.GOOS]
-	if format != "" {
+	if format != "" && name != "array_sum" {
 		if !optionResultCompilerAvailable(target) {
 			b.Logf("C AOT comparison skipped: no compiler for %s/%s", target.OS, target.Arch)
 		} else if native, err := BuildNative(program, checker, target, format); err == nil {
@@ -53,6 +53,8 @@ func benchmarkNativeProgram(b *testing.B, name string) {
 		} else {
 			b.Fatalf("build C AOT benchmark %s: %v", name, err)
 		}
+	} else if name == "array_sum" {
+		b.Log("C AOT comparison skipped: array_sum has moved to the direct backends")
 	}
 	if target.Arch == "amd64" {
 		var native []byte
