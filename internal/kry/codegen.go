@@ -1711,8 +1711,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_set_remove(%s, %s)", arg(0), arg(1))
 	case "set_to_array":
 		return fmt.Sprintf("k_set_to_array(%s)", arg(0))
-	case "clamp":
-		return fmt.Sprintf("k_clamp(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "poly_register":
 		return g.polyRegister(e)
 	case "poly_reorder":

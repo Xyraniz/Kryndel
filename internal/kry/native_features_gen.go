@@ -26,7 +26,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"byte_at":                         {},
 	"bytes":                           {},
 	"bytes_to_string":                 {},
-	"clamp":                           {},
 	"codepoints":                      {},
 	"contains":                        {},
 	"crypto_aes_gcm_decrypt":          {},

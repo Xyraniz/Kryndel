@@ -1915,18 +1915,23 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				}
 			}
 			return nil
-		case "builtin:sign", "builtin:clamp":
-			want := 1
-			if expression.CallTarget == "builtin:clamp" {
-				want = 3
+		case "builtin:sign":
+			if len(expression.Args) != 1 || expression.Type != "Int" {
+				return fmt.Errorf("direct PE sign requires one Int result")
 			}
-			if len(expression.Args) != want || expression.Type != "Int" {
-				return fmt.Errorf("direct PE sign/clamp requires Int operands")
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || (argument.Type != "Int" && argument.Type != "Float") {
+				return fmt.Errorf("direct PE sign requires Int or Float")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:clamp":
+			if len(expression.Args) != 3 || (expression.Type != "Int" && expression.Type != "Float") {
+				return fmt.Errorf("direct PE clamp requires three matching Int or Float operands")
 			}
 			for _, ref := range expression.Args {
 				argument, err := kirPEExpressionAt(arena, ref)
-				if err != nil || argument == nil || (argument.Type != "Int" && !(expression.CallTarget == "builtin:sign" && argument.Type == "Float")) {
-					return fmt.Errorf("direct PE sign/clamp requires Int operands")
+				if err != nil || argument == nil || argument.Type != expression.Type {
+					return fmt.Errorf("direct PE clamp requires three matching Int or Float operands")
 				}
 				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
 					return err
@@ -3642,6 +3647,13 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			lowerer.machine.emitIntegerSign()
 			return nil
 		case "builtin:clamp":
+			argument, err := kirPEExpressionAt(lowerer.arena, expression.Args[0])
+			if err != nil || argument == nil {
+				return fmt.Errorf("direct PE clamp is missing its argument")
+			}
+			if argument.Type == "Float" {
+				return lowerer.emitFloatClampCall(expression.Args)
+			}
 			return lowerer.emitIntegerClampCall(expression.Args)
 		case "builtin:abs", "builtin:min", "builtin:max":
 			want := 2

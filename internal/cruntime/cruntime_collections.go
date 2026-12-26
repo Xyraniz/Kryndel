@@ -208,15 +208,4 @@ static KValue k_set_to_array(KValue st) {
     memcpy(v,st.u.a.items,sizeof(KValue)*n);
     return kv_arr(v,n);
 }
-static KValue k_clamp(KValue v, KValue lo, KValue hi) {
-    if (v.tag==K_INT) {
-        if (lo.u.i>hi.u.i) kfail("clamp lower bound exceeds upper bound");
-        long long x=v.u.i; if (x<lo.u.i) x=lo.u.i; if (x>hi.u.i) x=hi.u.i;
-        return kv_int(x);
-    }
-    if (lo.u.f>hi.u.f) kfail("clamp lower bound exceeds upper bound");
-    double x=v.u.f; if (x<lo.u.f) x=lo.u.f; if (x>hi.u.f) x=hi.u.f;
-    return kv_float(x);
-}
-
 `

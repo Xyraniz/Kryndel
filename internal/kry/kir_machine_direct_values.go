@@ -149,18 +149,15 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || !integer(args[0].Type) || expression.Type != expectedType {
 			return unsupported()
 		}
-	case "sign", "clamp":
-		want := 1
-		if expression.Name == "clamp" {
-			want = 3
-		}
-		if len(args) != want || expression.Type != "Int" {
+	case "sign":
+		if !singleArg() || expression.Type != "Int" || (args[0].Type != "Int" && args[0].Type != "Float") {
 			return unsupported()
 		}
-		for _, argument := range args {
-			if argument.Type != "Int" && !(expression.Name == "sign" && argument.Type == "Float") {
-				return unsupported()
-			}
+	case "clamp":
+		if len(args) != 3 || args[0] == nil || args[1] == nil || args[2] == nil ||
+			(args[0].Type != "Int" && args[0].Type != "Float") || expression.Type != args[0].Type ||
+			args[1].Type != args[0].Type || args[2].Type != args[0].Type {
+			return unsupported()
 		}
 	case "abs", "min", "max":
 		want := 2
@@ -1168,6 +1165,9 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		machine.emitIntegerSign()
 		return nil
 	case "clamp":
+		if args[0].Type == "Float" {
+			return builder.emitFloatClampCall(expression, args)
+		}
 		return builder.emitIntegerClampCall(expression, args)
 	case "abs", "min", "max":
 		if err := builder.emitExpr(args[0]); err != nil {
