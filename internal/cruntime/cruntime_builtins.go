@@ -49,6 +49,5 @@ static KValue k_string_to_bytes(KValue v) { return kv_bytesn(v.u.s.data,v.u.s.le
 static KValue k_some(KValue v) { return kv_opt(1,v); }
 static KValue k_none(void) { return kv_opt(0,kv_nil()); }
 static KValue k_ok(KValue v) { return kv_res(1,v); }
-static KValue k_err(KValue v) { return kv_res(0,v); }
 static KValue k_str(KValue v) { return k_display(v); }
 `

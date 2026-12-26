@@ -281,13 +281,13 @@ fn main() -> Nil {
 		},
 		{
 			name: "loop_result_defer",
-			source: `fn sum_nonnegative(values: Array[Int]) -> Result[Int, String] {
+			source: `fn sum_nonnegative(values: Array[Int]) -> Result[String, String] {
     let mut total: Int = 0
     for value in values {
-        if value < 0 { return err("negative") }
+        if value < 0 { return json_string(json_parse("null")?) }
         total = total + value
     }
-    return ok(total)
+    return ok(str(total))
 }
 fn main() -> Nil {
     defer { println("finished") }

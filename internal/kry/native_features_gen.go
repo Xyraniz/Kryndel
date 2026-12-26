@@ -2,7 +2,6 @@
 package kry
 
 var generatedCAOTBuiltinCases = map[string]struct{}{
-	"err":                             {},
 	"http_request":                    {},
 	"json_float":                      {},
 	"json_object_fields_empty_except": {},

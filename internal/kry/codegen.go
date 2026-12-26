@@ -1410,8 +1410,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return "k_none()"
 	case "ok":
 		return fmt.Sprintf("k_ok(%s)", arg(0))
-	case "err":
-		return fmt.Sprintf("k_err(%s)", arg(0))
 	case "http_request":
 		return fmt.Sprintf("k_http_request(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "tcp_connect":
