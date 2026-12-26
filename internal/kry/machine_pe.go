@@ -40,7 +40,7 @@ func directPETypeName(name string, allowNil bool) bool {
 		return true
 	}
 	switch name {
-	case "Int", "Bool", "Float", "String", "Bytes", "UInt8", "UInt16", "UInt32", "UInt64", "TaskGroup":
+	case "Int", "Bool", "Float", "String", "Bytes", "Json", "UInt8", "UInt16", "UInt32", "UInt64", "TaskGroup":
 		return true
 	}
 	if kind, arguments, composite := parseKIRContainerType(name); composite && kind == "Thread" && len(arguments) == 1 {

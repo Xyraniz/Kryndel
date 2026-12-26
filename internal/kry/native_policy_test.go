@@ -270,14 +270,18 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 		if !ok {
 			t.Fatalf("builtin capability matrix is missing %s on Linux x64", name)
 		}
-		if row.Interpreter != "supported" || row.CAOT != "supported" || row.ELFDirect != "unsupported" {
+		wantCAOT, wantELF := "supported", "unsupported"
+		if name == "json_is_null" {
+			wantCAOT, wantELF = "unsupported", "supported"
+		}
+		if row.Interpreter != "supported" || row.CAOT != wantCAOT || row.ELFDirect != wantELF {
 			t.Errorf("unexpected Linux x64 %s capability: %#v", name, row)
 		}
-		if _, listed := generatedCAOTBuiltinCases[name]; !listed {
-			t.Errorf("%s is advertised for CAOT but absent from generated CAOT inventory", name)
+		if _, listed := generatedCAOTBuiltinCases[name]; listed != (wantCAOT == "supported") {
+			t.Errorf("%s CAOT inventory membership does not match its capability", name)
 		}
-		if _, listed := generatedDirectELFBuiltinCases[name]; listed {
-			t.Errorf("%s must remain absent from generated ELF-direct inventory", name)
+		if _, listed := generatedDirectELFBuiltinCases[name]; listed != (wantELF == "supported") {
+			t.Errorf("%s ELF-direct inventory membership does not match its capability", name)
 		}
 		wantSelfHosted := "unsupported"
 		if _, listed := generatedSelfHostedBuiltinNames[name]; listed {

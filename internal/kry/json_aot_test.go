@@ -48,7 +48,7 @@ func TestCAOTJSONAccessorsMatchInterpreter(t *testing.T) {
     println(json_array_len(items))
     let nil_value: Json = json_array_get(items, 0)?
     println(json_kind(nil_value))
-    println(json_is_null(nil_value))
+    println(json_kind(nil_value) == "null")
     let true_value: Json = json_array_get(items, 1)?
     println(json_bool(true_value))
     let false_value: Json = json_array_get(items, 2)?
@@ -172,7 +172,7 @@ func TestCAOTJSONAccessorErrorsMatchInterpreter(t *testing.T) {
     println(json_string(too_large_float))
     println(json_float(too_small_float))
     println(json_bool(text))
-    println(json_is_null(number))
+    println(json_kind(number) == "null")
     return ok(nil)
 }
 `
@@ -343,7 +343,6 @@ func TestDirectELFRejectsJSONBuiltinsWithExplicitDiagnostics(t *testing.T) {
 		"json_uint":        `fn use(doc: Json) -> Result[UInt64, String] { return json_uint(doc) }`,
 		"json_float":       `fn use(doc: Json) -> Result[Float, String] { return json_float(doc) }`,
 		"json_bool":        `fn use(doc: Json) -> Result[Bool, String] { return json_bool(doc) }`,
-		"json_is_null":     `fn use(doc: Json) -> Bool { return json_is_null(doc) }`,
 	}
 	for builtin, useFunction := range builtins {
 		t.Run(builtin, func(t *testing.T) {

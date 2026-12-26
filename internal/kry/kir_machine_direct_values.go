@@ -49,6 +49,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		}
 	}
 	switch expression.Name {
+	case "json_is_null":
+		if !singleArg() || args[0].Type != "Json" || expression.Type != "Bool" {
+			return unsupported()
+		}
 	case "poly_register", "poly_reorder", "poly_dispatch":
 		want := []string{"String", "String"}
 		if expression.Name == "poly_register" {
@@ -1048,6 +1052,11 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 	machine := builder.machine
 	args := builder.exprArgs(expression)
 	switch expression.Name {
+	case "json_is_null":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		return machine.emitJSONIsNull()
 	case "poly_register", "poly_reorder":
 		for _, argument := range args {
 			if err := builder.emitExpr(argument); err != nil {

@@ -1564,8 +1564,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_json_to_float(%s)", arg(0))
 	case "json_bool":
 		return fmt.Sprintf("k_json_bool(%s)", arg(0))
-	case "json_is_null":
-		return fmt.Sprintf("k_json_is_null(%s)", arg(0))
 	case "array_slice_range":
 		return fmt.Sprintf("k_array_slice_range(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "array_indices":

@@ -493,6 +493,4 @@ static KValue k_json_bool(KValue value) {
     if (node.tag!=K_BOOL) return kv_res(0,kv_cstr("JSON value is not a Bool"));
     return kv_res(1,node);
 }
-static KValue k_json_is_null(KValue value) { return kv_bool(k_json_unwrap(value).tag==K_NIL); }
-
 `

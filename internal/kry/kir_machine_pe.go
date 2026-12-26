@@ -973,6 +973,15 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:json_is_null":
+			if len(expression.Args) != 1 || expression.Type != "Bool" {
+				return fmt.Errorf("direct PE json_is_null requires one Json and returns Bool")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "Json" {
+				return fmt.Errorf("direct PE json_is_null requires one Json and returns Bool")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:fs_temp_file":
 			success, failure, ok := directPEResultElementTypes(expression.Type)
 			if len(expression.Args) != 1 || !ok || success != "String" || failure != "String" {
@@ -2994,7 +3003,7 @@ func (lowerer *kirPEMachine) emitScalarConstant(value KIRValue) error {
 		} else {
 			lowerer.machine.emitMoveImmediate(0)
 		}
-	case "string":
+	case "string", "json":
 		lowerer.machine.emitStringAddress(value.String)
 	default:
 		return fmt.Errorf("direct PE does not support constant kind %s", value.Kind)
@@ -3152,6 +3161,11 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:json_is_null":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			return lowerer.machine.emitJSONIsNull()
 		case "builtin:fs_temp_file":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err
