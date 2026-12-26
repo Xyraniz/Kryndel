@@ -476,9 +476,4 @@ static KValue k_json_to_float(KValue value) {
         return kv_res(0,kv_cstr("JSON number is not a finite Float"));
     return kv_res(1,kv_float(parsed));
 }
-static KValue k_json_bool(KValue value) {
-    KValue node=k_json_unwrap(value);
-    if (node.tag!=K_BOOL) return kv_res(0,kv_cstr("JSON value is not a Bool"));
-    return kv_res(1,node);
-}
 `

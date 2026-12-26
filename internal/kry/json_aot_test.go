@@ -43,10 +43,6 @@ func TestCAOTJSONAccessorsMatchInterpreter(t *testing.T) {
     println(json_string(controls))
     let items: Json = json_object_get(doc, "items")?
     println(json_array_len(items))
-    let true_value: Json = json_array_get(items, 1)?
-    println(json_bool(true_value))
-    let false_value: Json = json_array_get(items, 2)?
-    println(json_bool(false_value))
     let fraction: Json = json_array_get(items, 3)?
     println(json_float(fraction))
     let unsigned_value: Json = json_array_get(items, 4)?
@@ -146,7 +142,6 @@ func TestCAOTJSONAccessorErrorsMatchInterpreter(t *testing.T) {
     let too_large_uint: Json = json_parse("18446744073709551616")?
     let too_large_negative_int: Json = json_parse("-9223372036854775809")?
     let negative: Json = json_parse("-1")?
-    let text: Json = json_parse("\"text\"")?
     println(json_object_get(array, "missing"))
     println(json_object_get(object, "missing"))
     println(json_array_len(object))
@@ -162,7 +157,6 @@ func TestCAOTJSONAccessorErrorsMatchInterpreter(t *testing.T) {
     println(json_float(too_large_float))
     println(json_string(too_large_float))
     println(json_float(too_small_float))
-    println(json_bool(text))
     return ok(nil)
 }
 `
@@ -331,7 +325,6 @@ func TestDirectELFRejectsJSONBuiltinsWithExplicitDiagnostics(t *testing.T) {
 		"json_int":         `fn use(doc: Json) -> Result[Int, String] { return json_int(doc) }`,
 		"json_uint":        `fn use(doc: Json) -> Result[UInt64, String] { return json_uint(doc) }`,
 		"json_float":       `fn use(doc: Json) -> Result[Float, String] { return json_float(doc) }`,
-		"json_bool":        `fn use(doc: Json) -> Result[Bool, String] { return json_bool(doc) }`,
 	}
 	for builtin, useFunction := range builtins {
 		t.Run(builtin, func(t *testing.T) {

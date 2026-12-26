@@ -19,7 +19,6 @@ func TestDirectBackendsRejectUnsupportedJSONSQLiteAndTCPClientBuiltins(t *testin
 		{name: "json_int", source: `fn subject(value: Json) -> Result[Int, String] { return json_int(value) }`},
 		{name: "json_uint", source: `fn subject(value: Json) -> Result[UInt64, String] { return json_uint(value) }`},
 		{name: "json_float", source: `fn subject(value: Json) -> Result[Float, String] { return json_float(value) }`},
-		{name: "json_bool", source: `fn subject(value: Json) -> Result[Bool, String] { return json_bool(value) }`},
 		{name: "sqlite_open", source: `fn subject() -> Result[SQLite, String] { return sqlite_open(":memory:") }`},
 		{name: "sqlite_exec", source: `fn subject(db: SQLite) -> Result[Int, String] { return sqlite_exec(db, "SELECT 1") }`},
 		{name: "sqlite_query", source: `fn subject(db: SQLite) -> Result[Array[Array[String]], String] { return sqlite_query(db, "SELECT 1") }`},

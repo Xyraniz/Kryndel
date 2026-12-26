@@ -267,9 +267,9 @@ checking the instruction limit on each step.
 
 C AOT JSON support includes `json_parse`, `json_stringify`,
 `json_object_get`, `json_object_keys`, `json_array_len`, `json_array_get`, `json_string`,
-`json_int`, `json_uint`, `json_float`, and `json_bool`. `json_kind` and
+`json_int`, `json_uint`, and `json_float`. `json_bool`, `json_kind`, and
 `json_is_null` are lowered directly by ELF-direct and PE-direct from validated
-`Json` slices; both skip surrounding JSON whitespace. Accessor
+`Json` slices; they skip surrounding JSON whitespace. Accessor
 results retain the interpreter's typed errors and integer range behavior,
 including the full UInt64 range. Both implementations replace invalid UTF-8
 and unpaired surrogate escapes with U+FFFD, keep the last duplicate object
