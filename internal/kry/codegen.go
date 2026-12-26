@@ -1485,24 +1485,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_bool(%s)", arg(0))
 	case "assert_eq":
 		return fmt.Sprintf("k_assert_eq(%s, %s)", arg(0), arg(1))
-	case "floor":
-		return fmt.Sprintf("k_floor(%s)", arg(0))
-	case "ceil":
-		return fmt.Sprintf("k_ceil(%s)", arg(0))
-	case "round":
-		return fmt.Sprintf("k_round(%s)", arg(0))
-	case "pow":
-		return fmt.Sprintf("k_pow(%s, %s)", arg(0), arg(1))
-	case "log":
-		return fmt.Sprintf("k_log(%s)", arg(0))
-	case "sin":
-		return fmt.Sprintf("k_sin(%s)", arg(0))
-	case "cos":
-		return fmt.Sprintf("k_cos(%s)", arg(0))
-	case "is_nan":
-		return fmt.Sprintf("k_is_nan(%s)", arg(0))
-	case "is_finite":
-		return fmt.Sprintf("k_is_finite(%s)", arg(0))
 	case "is_some":
 		return fmt.Sprintf("k_is_some(%s)", arg(0))
 	case "is_none":
@@ -1729,22 +1711,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_set_remove(%s, %s)", arg(0), arg(1))
 	case "set_to_array":
 		return fmt.Sprintf("k_set_to_array(%s)", arg(0))
-	case "tan":
-		return fmt.Sprintf("k_tan(%s)", arg(0))
-	case "atan":
-		return fmt.Sprintf("k_atan(%s)", arg(0))
-	case "atan2":
-		return fmt.Sprintf("k_atan2(%s, %s)", arg(0), arg(1))
-	case "exp":
-		return fmt.Sprintf("k_exp(%s)", arg(0))
-	case "log10":
-		return fmt.Sprintf("k_log10(%s)", arg(0))
-	case "log2":
-		return fmt.Sprintf("k_log2(%s)", arg(0))
-	case "trunc":
-		return fmt.Sprintf("k_trunc(%s)", arg(0))
-	case "sign":
-		return fmt.Sprintf("k_sign(%s)", arg(0))
 	case "clamp":
 		return fmt.Sprintf("k_clamp(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "poly_register":

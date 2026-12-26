@@ -208,17 +208,6 @@ static KValue k_set_to_array(KValue st) {
     memcpy(v,st.u.a.items,sizeof(KValue)*n);
     return kv_arr(v,n);
 }
-static KValue k_tan(KValue v) { double q=tan(v.u.f); if (!isfinite(q)) kfail("tan result must be finite"); return kv_float(q); }
-static KValue k_atan(KValue v) { return kv_float(atan(v.u.f)); }
-static KValue k_atan2(KValue y, KValue x) { return kv_float(atan2(y.u.f,x.u.f)); }
-static KValue k_exp(KValue v) { double q=exp(v.u.f); if (!isfinite(q)) kfail("exp result must be finite"); return kv_float(q); }
-static KValue k_log10(KValue v) { if (v.u.f<=0) kfail("log10 domain error"); return kv_float(log10(v.u.f)); }
-static KValue k_log2(KValue v) { if (v.u.f<=0) kfail("log2 domain error"); return kv_float(log2(v.u.f)); }
-static KValue k_trunc(KValue v) { if (!isfinite(v.u.f)) kfail("trunc requires a finite value"); return kv_int((long long)trunc(v.u.f)); }
-static KValue k_sign(KValue v) {
-    if (v.tag==K_INT) return kv_int(v.u.i>0?1:(v.u.i<0?-1:0));
-    return kv_int(v.u.f>0?1:(v.u.f<0?-1:0));
-}
 static KValue k_clamp(KValue v, KValue lo, KValue hi) {
     if (v.tag==K_INT) {
         if (lo.u.i>hi.u.i) kfail("clamp lower bound exceeds upper bound");
