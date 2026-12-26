@@ -1408,16 +1408,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_bytes_to_string(%s)", arg(0))
 	case "str":
 		return fmt.Sprintf("k_str(%s)", arg(0))
-	case "is_some":
-		return fmt.Sprintf("k_is_some(%s)", arg(0))
-	case "is_none":
-		return fmt.Sprintf("k_is_none(%s)", arg(0))
-	case "is_ok":
-		return fmt.Sprintf("k_is_ok(%s)", arg(0))
-	case "is_err":
-		return fmt.Sprintf("k_is_err(%s)", arg(0))
-	case "unwrap_or":
-		return fmt.Sprintf("k_unwrap_or(%s, %s)", arg(0), arg(1))
 	case "some":
 		return fmt.Sprintf("k_some(%s)", arg(0))
 	case "none":

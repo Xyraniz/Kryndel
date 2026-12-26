@@ -58,19 +58,19 @@ func TestOptionResultBuiltinDifferentialConformance(t *testing.T) {
 	assertOptionResultCaseOutputs(t, "interpreter", optionResultCommonCases, commonInterpreter.stdout)
 
 	if target, format, targetName, ok := nativeHostCAOTTarget(); ok {
-
-		t.Run("C AOT", func(t *testing.T) {
-			for _, builtin := range []string{"some", "none", "ok", "err", "is_some", "is_none", "is_ok", "is_err", "unwrap_or"} {
-				if status := optionResultBuiltinStatus(builtin, targetName, "c_aot"); status != "supported" {
-					t.Fatalf("common Option/Result builtin %q unexpectedly has C AOT status %q on %s", builtin, status, targetName)
+		t.Run("C AOT retired Option/Result accessors", func(t *testing.T) {
+			for _, builtin := range []string{"is_some", "is_none", "is_ok", "is_err", "unwrap_or"} {
+				if status := optionResultBuiltinStatus(builtin, targetName, "c_aot"); status != "unsupported" {
+					t.Fatalf("retired Option/Result builtin %q has C AOT status %q on %s", builtin, status, targetName)
+				}
+				source := optionResultProgram([]string{optionResultInvocation(builtin)}, "")
+				program, checker := parseCheckOptionResult(t, source)
+				_, err := BuildNative(program, checker, target, format)
+				want := fmt.Sprintf("builtin %q is not listed as supported by the %s backend for %s-%s; use the interpreter for this feature", builtin, format, target.OS, target.Arch)
+				if err == nil || err.Error() != want {
+					t.Errorf("retired %s must be rejected before C codegen: got %v, want %q", builtin, err, want)
 				}
 			}
-			if !optionResultCompilerAvailable(target) {
-				t.Skipf("C AOT differential execution needs the compiler for %s-%s", target.OS, target.Arch)
-			}
-			native := buildAndRunOptionResultNative(t, commonSource, target, format)
-			assertOptionResultOutcome(t, "C AOT common family", native, commonInterpreter)
-			assertOptionResultCaseOutputs(t, "C", optionResultCommonCases, native.stdout)
 		})
 
 		t.Run("C AOT rejects unsupported Result extractors", func(t *testing.T) {

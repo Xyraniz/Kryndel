@@ -6,10 +6,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"bytes_to_string":                 {},
 	"err":                             {},
 	"http_request":                    {},
-	"is_err":                          {},
-	"is_none":                         {},
-	"is_ok":                           {},
-	"is_some":                         {},
 	"json_array_get":                  {},
 	"json_float":                      {},
 	"json_object_fields_empty_except": {},
@@ -35,7 +31,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"tcp_connect":                     {},
 	"tcp_receive":                     {},
 	"tcp_send":                        {},
-	"unwrap_or":                       {},
 }
 var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"abs":                         {},

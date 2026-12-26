@@ -60,11 +60,6 @@ static KValue k_bytes_to_string(KValue v) {
     if (!k_utf8_valid(v.u.s.data,v.u.s.len)) kfail("bytes are not valid UTF-8");
     return kv_strn(v.u.s.data,v.u.s.len);
 }
-static KValue k_is_some(KValue v) { return kv_bool(v.tag==K_OPTION && v.u.opt.present); }
-static KValue k_is_none(KValue v) { return kv_bool(v.tag==K_OPTION && !v.u.opt.present); }
-static KValue k_is_ok(KValue v) { return kv_bool(v.tag==K_RESULT && v.u.res.ok); }
-static KValue k_is_err(KValue v) { return kv_bool(v.tag==K_RESULT && !v.u.res.ok); }
-static KValue k_unwrap_or(KValue v, KValue d) { if (v.tag==K_OPTION && v.u.opt.present) return *v.u.opt.inner; return d; }
 static KValue k_some(KValue v) { return kv_opt(1,v); }
 static KValue k_none(void) { return kv_opt(0,kv_nil()); }
 static KValue k_ok(KValue v) { return kv_res(1,v); }

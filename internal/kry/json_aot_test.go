@@ -105,7 +105,10 @@ func TestCAOTJSONObjectKeysRespectArrayElementLimit(t *testing.T) {
 	source := `fn main() -> Result[Nil, String] {
     let within: Json = json_parse("{\"e\":1,\"d\":2,\"c\":3,\"b\":4,\"a\":5}")?
     let over: Json = json_parse("{\"a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6}")?
-    println(is_ok(json_object_keys(within)))
+    match json_object_keys(within) {
+        ok(_) => { println(true) }
+        err(_) => { println(false) }
+    }
     println(json_object_keys(over))
     return ok(nil)
 }
@@ -180,14 +183,14 @@ func TestCAOTJSONLargeObjectDuplicateKeysMatchInterpreter(t *testing.T) {
 func TestCAOTJSONRejectsInvalidEscapesControlsAndExcessDepth(t *testing.T) {
 	invalidDocuments := []string{`"\q"`, `"\u12XZ"`, "\"line\nbreak\""}
 	for _, document := range invalidDocuments {
-		source := "fn main() -> Nil {\n    println(is_err(json_parse(" + strconv.Quote(document) + ")))\n    return nil\n}\n"
+		source := "fn main() -> Nil {\n    match json_parse(" + strconv.Quote(document) + ") { ok(_) => { println(true) } err(_) => { println(false) } }\n    return nil\n}\n"
 		requireJSONNativeParity(t, source)
 	}
 	for _, depth := range []int{maxJSONNestingDepth, maxJSONNestingDepth + 1, 10_001} {
 		deepDocument := strings.Repeat("[", depth) + strings.Repeat("]", depth)
 		var source string
 		if depth <= maxJSONNestingDepth {
-			source = "fn main() -> Nil {\n    println(is_ok(json_parse(" + strconv.Quote(deepDocument) + ")))\n    return nil\n}\n"
+			source = "fn main() -> Nil {\n    match json_parse(" + strconv.Quote(deepDocument) + ") { ok(_) => { println(false) } err(_) => { println(true) } }\n    return nil\n}\n"
 		} else {
 			source = "fn main() -> Nil {\n    println(json_parse(" + strconv.Quote(deepDocument) + "))\n    return nil\n}\n"
 		}
