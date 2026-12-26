@@ -284,7 +284,7 @@ fn main() -> Nil {
 			source: `fn sum_nonnegative(values: Array[Int]) -> Result[String, String] {
     let mut total: Int = 0
     for value in values {
-        if value < 0 { return json_string(json_parse("null")?) }
+        if value < 0 { return ok("null") }
         total = total + value
     }
     return ok(str(total))

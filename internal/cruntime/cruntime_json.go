@@ -425,11 +425,6 @@ static KValue k_json_object_fields_empty_except(KValue value, KValue candidates,
     }
     return kv_bool(1);
 }
-static KValue k_json_string_value(KValue value) {
-    KValue node=k_json_unwrap(value);
-    if (node.tag!=K_STRING) return kv_res(0,kv_cstr("JSON value is not a string"));
-    return kv_res(1,kv_strn(node.u.s.data,node.u.s.len));
-}
 static KValue k_json_to_float(KValue value) {
     KValue node=k_json_unwrap(value);
     if (node.tag==K_FLOAT) return kv_res(1,node);

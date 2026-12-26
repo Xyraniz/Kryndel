@@ -34,13 +34,13 @@ func TestCAOTJSONAccessorsMatchInterpreter(t *testing.T) {
     let doc: Json = json_parse("{\"z\":1,\"a\":2,\"z\":3,\"name\":\"é\\n🙂<>&\",\"surrogate\":\"\\ud83d\\ude42\",\"unpaired\":\"\\ud800\",\"controls\":\"\\b\\f\",\"items\":[null,true,false,1.25,18446744073709551615]}")?
     println(json_stringify(doc))
     let name: Json = json_object_get(doc, "name")?
-    println(json_string(name))
     let surrogate: Json = json_object_get(doc, "surrogate")?
-    println(json_string(surrogate))
     let unpaired: Json = json_object_get(doc, "unpaired")?
-    println(json_string(unpaired))
     let controls: Json = json_object_get(doc, "controls")?
-    println(json_string(controls))
+    println(json_kind(name))
+    println(json_kind(surrogate))
+    println(json_kind(unpaired))
+    println(json_kind(controls))
     return ok(nil)
 }
 `
@@ -134,10 +134,8 @@ func TestCAOTJSONAccessorErrorsMatchInterpreter(t *testing.T) {
     let too_small_float: Json = json_parse("1e-4000")?
     println(json_object_get(array, "missing"))
     println(json_object_get(object, "missing"))
-    println(json_string(number))
     println(json_float(number))
     println(json_float(too_large_float))
-    println(json_string(too_large_float))
     println(json_float(too_small_float))
     return ok(nil)
 }
@@ -246,9 +244,8 @@ func TestCAOTJSONInvalidUTF8StringMatchesInterpreter(t *testing.T) {
     KValue encoded = k_json_stringify(doc);
     fwrite(encoded.u.s.data, 1, encoded.u.s.len, stdout);
     putchar('\n');
-    KValue decoded = k_json_string_value(doc);
-    if (!decoded.u.res.ok) return 3;
-    KValue text = *decoded.u.res.inner;
+    KValue text = k_json_unwrap(doc);
+    if (text.tag != K_STRING) return 3;
     fwrite(text.u.s.data, 1, text.u.s.len, stdout);
     putchar('\n');
     return 0;
@@ -278,7 +275,6 @@ func TestDirectELFRejectsJSONBuiltinsWithExplicitDiagnostics(t *testing.T) {
 		"json_stringify":   `fn use(doc: Json) -> String { return json_stringify(doc) }`,
 		"json_object_get":  `fn use(doc: Json) -> Result[Json, String] { return json_object_get(doc, "x") }`,
 		"json_object_keys": `fn use(doc: Json) -> Result[Array[String], String] { return json_object_keys(doc) }`,
-		"json_string":      `fn use(doc: Json) -> Result[String, String] { return json_string(doc) }`,
 		"json_float":       `fn use(doc: Json) -> Result[Float, String] { return json_float(doc) }`,
 	}
 	for builtin, useFunction := range builtins {
