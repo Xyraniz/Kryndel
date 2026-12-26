@@ -4,8 +4,26 @@ package kry
 // It copies the source contents once, then compacts escapes in place so the
 // returned String has its final byte length without a second allocation.
 func (machine *directMachine) emitJSONString(box func(uint64) error) error {
+	return machine.emitJSONStringImpl(box, true, false)
+}
+
+// emitJSONStringAtCursor decodes the JSON string starting at R10 in the Json
+// slice addressed by R8, with its byte length in R9. On success it leaves the
+// decoded String in RAX and R10 just past the closing quote. The caller's
+// error label handles malformed input.
+func (machine *directMachine) emitJSONStringAtCursor(onError func() error) error {
+	return machine.emitJSONStringImpl(func(tag uint64) error {
+		if tag == 0 {
+			return nil
+		}
+		return onError()
+	}, false, true)
+}
+
+func (machine *directMachine) emitJSONStringImpl(box func(uint64) error, initialize, preserveCursor bool) error {
 	leading := machine.newLabel()
 	leadingAdvance := machine.newLabel()
+	quoted := machine.newLabel()
 	scan := machine.newLabel()
 	scanEscaped := machine.newLabel()
 	scanEscapeStart := machine.newLabel()
@@ -39,25 +57,48 @@ func (machine *directMachine) emitJSONString(box func(uint64) error) error {
 	done := machine.newLabel()
 
 	// R8 is the Json slice, R9 its byte length, and R10 the input offset.
-	machine.code = append(machine.code,
-		0x48, 0x83, 0xec, 0x30, // sub rsp, 48
-		0x49, 0x89, 0xc0, // mov r8, rax
-		0x4d, 0x8b, 0x08, // mov r9, [r8]
-		0x45, 0x31, 0xd2, // xor r10d, r10d
-	)
-	if err := machine.bind(leading); err != nil {
-		return err
+	machine.code = append(machine.code, 0x48, 0x83, 0xec, 0x30) // sub rsp, 48
+	if initialize {
+		machine.code = append(machine.code,
+			0x49, 0x89, 0xc0, // mov r8, rax
+			0x4d, 0x8b, 0x08, // mov r9, [r8]
+			0x45, 0x31, 0xd2, // xor r10d, r10d
+		)
+		if err := machine.emitJump(leading); err != nil {
+			return err
+		}
+		if err := machine.bind(leading); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x4d, 0x39, 0xca) // cmp r10, r9
+		if err := machine.emitConditionalJump(0x83, typeError); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x43, 0x0f, 0xb6, 0x44, 0x10, 0x08) // movzx eax, byte [r8+r10+8]
+		if err := machine.emitJSONWhitespaceBranch(leadingAdvance); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x3c, '"') // cmp al, '"'
+		if err := machine.emitConditionalJump(0x84, quoted); err != nil {
+			return err
+		}
+		if err := machine.emitJump(typeError); err != nil {
+			return err
+		}
+	} else {
+		machine.code = append(machine.code, 0x4d, 0x39, 0xca) // cmp r10, r9
+		if err := machine.emitConditionalJump(0x83, typeError); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x43, 0x0f, 0xb6, 0x44, 0x10, 0x08, 0x3c, '"') // quote at R10
+		if err := machine.emitConditionalJump(0x85, typeError); err != nil {
+			return err
+		}
+		if err := machine.emitJump(quoted); err != nil {
+			return err
+		}
 	}
-	machine.code = append(machine.code, 0x4d, 0x39, 0xca) // cmp r10, r9
-	if err := machine.emitConditionalJump(0x83, typeError); err != nil {
-		return err
-	}
-	machine.code = append(machine.code, 0x43, 0x0f, 0xb6, 0x44, 0x10, 0x08) // movzx eax, byte [r8+r10+8]
-	if err := machine.emitJSONWhitespaceBranch(leadingAdvance); err != nil {
-		return err
-	}
-	machine.code = append(machine.code, 0x3c, '"') // cmp al, '"'
-	if err := machine.emitConditionalJump(0x85, typeError); err != nil {
+	if err := machine.bind(quoted); err != nil {
 		return err
 	}
 	machine.code = append(machine.code,
@@ -68,12 +109,14 @@ func (machine *directMachine) emitJSONString(box func(uint64) error) error {
 	if err := machine.emitJump(scan); err != nil {
 		return err
 	}
-	if err := machine.bind(leadingAdvance); err != nil {
-		return err
-	}
-	machine.code = append(machine.code, 0x49, 0xff, 0xc2) // inc r10
-	if err := machine.emitJump(leading); err != nil {
-		return err
+	if initialize {
+		if err := machine.bind(leadingAdvance); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x49, 0xff, 0xc2) // inc r10
+		if err := machine.emitJump(leading); err != nil {
+			return err
+		}
 	}
 	if err := machine.bind(scan); err != nil {
 		return err
@@ -123,6 +166,13 @@ func (machine *directMachine) emitJSONString(box func(uint64) error) error {
 	}
 	if err := machine.bind(scanClose); err != nil {
 		return err
+	}
+	if preserveCursor {
+		machine.code = append(machine.code,
+			0x4c, 0x89, 0xd0, // mov rax, r10
+			0x48, 0xff, 0xc0, // inc rax
+			0x48, 0x89, 0x44, 0x24, 0x28, // [rsp+40] = source cursor after quote
+		)
 	}
 	// Copy the bytes between the opening and closing quotes into the allocator.
 	machine.code = append(machine.code,
@@ -417,6 +467,9 @@ func (machine *directMachine) emitJSONString(box func(uint64) error) error {
 
 	if err := machine.bind(success); err != nil {
 		return err
+	}
+	if preserveCursor {
+		machine.code = append(machine.code, 0x4c, 0x8b, 0x54, 0x24, 0x28) // restore source cursor
 	}
 	machine.code = append(machine.code,
 		0x48, 0x8b, 0x44, 0x24, 0x18, // mov rax, [rsp+24]
