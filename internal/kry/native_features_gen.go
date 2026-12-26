@@ -8,8 +8,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"bytes_to_string":                 {},
 	"err":                             {},
 	"float":                           {},
-	"hex_decode":                      {},
-	"hex_encode":                      {},
 	"http_request":                    {},
 	"is_err":                          {},
 	"is_none":                         {},

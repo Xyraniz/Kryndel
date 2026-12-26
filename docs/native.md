@@ -49,6 +49,8 @@ Fifteenth retired family: both direct backends now own `array_concat`, `array_co
 
 Sixteenth retired family: `poly_register`, `poly_reorder`, and `poly_dispatch` now use the direct ELF and PE implementations. The generated-C lowering, handler tables, and dispatch runtime are removed.
 
+Seventeenth retired family: `hex_encode` and `hex_decode` now use direct ELF and PE implementations. Their generated-C lowering and helper functions are removed.
+
 On Windows, Linux/amd64 native builds use `x86_64-linux-gnu-gcc` and Linux/arm64 builds use `aarch64-linux-gnu-gcc` when the selected compiler is on `PATH`. If it is missing and WSL2 has the `Ubuntu` distribution with that compiler, the builder automatically invokes it and translates temporary paths into `/mnt/<drive>/...`; `KRY_WSL_DISTRO` selects another distribution. Windows PE builds currently support amd64 and use the configured MinGW-capable `gcc` on Windows. The test suite executes the ELF AOT parity tests on Linux/amd64 and validates PE/ELF headers on Windows.
 
 Darwin amd64 and arm64 builds use `--format=macho` with the generated-C AOT subset and require a matching native macOS host. Cross-compiling Mach-O is not configured.

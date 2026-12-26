@@ -96,24 +96,6 @@ static KValue k_some(KValue v) { return kv_opt(1,v); }
 static KValue k_none(void) { return kv_opt(0,kv_nil()); }
 static KValue k_ok(KValue v) { return kv_res(1,v); }
 static KValue k_err(KValue v) { return kv_res(0,v); }
-static const char k_hexd[]="0123456789abcdef";
-static KValue k_hex_encode(KValue v) {
-    char *p=(char*)kalloc(v.u.s.len*2+1);
-    for (size_t i=0;i<v.u.s.len;i++) { p[i*2]=k_hexd[(unsigned char)v.u.s.data[i]>>4]; p[i*2+1]=k_hexd[(unsigned char)v.u.s.data[i]&0xf]; }
-    p[v.u.s.len*2]=0;
-    return kv_strn(p,v.u.s.len*2);
-}
-static int k_hexval(char c) { if(c>='0'&&c<='9')return c-'0'; if(c>='a'&&c<='f')return c-'a'+10; if(c>='A'&&c<='F')return c-'A'+10; return -1; }
-static KValue k_hex_decode(KValue v) {
-    if (v.u.s.len%2!=0) return kv_res(0,kv_cstr("invalid hex"));
-    size_t n=v.u.s.len/2; char *p=(char*)kalloc(n+1);
-    for (size_t i=0;i<n;i++) {
-        int hi=k_hexval(v.u.s.data[i*2]), lo=k_hexval(v.u.s.data[i*2+1]);
-        if (hi<0||lo<0) return kv_res(0,kv_cstr("invalid hex"));
-        p[i]=(char)((hi<<4)|lo);
-    }
-    return kv_res(1,kv_bytesn(p,n));
-}
 static KValue k_assert_eq(KValue a, KValue b) { if (!k_equal(a,b)) kfail("assertion failed: values are not equal"); return kv_nil(); }
 static KValue k_str(KValue v) { return k_display(v); }
 static KValue k_bool(KValue v) { return kv_bool(k_to_bool(v)); }
