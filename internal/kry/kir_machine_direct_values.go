@@ -35,7 +35,7 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		return encoded == "Int" || strings.HasPrefix(encoded, "UInt")
 	}
 	supportedPrint := func(encoded string) bool {
-		return encoded == "Int" || encoded == "Bool" || encoded == "Nil" || encoded == "String" || encoded == "UInt8" || encoded == "UInt16" || encoded == "UInt32" || encoded == "UInt64" || findKIREnum(document, encoded) != nil
+		return encoded == "Int" || encoded == "Bool" || encoded == "Nil" || encoded == "String" || encoded == "Bytes" || encoded == "UInt8" || encoded == "UInt16" || encoded == "UInt32" || encoded == "UInt64" || findKIREnum(document, encoded) != nil
 	}
 	supportedEqual := func(encoded string) bool {
 		return supportedPrint(encoded) || encoded == "Nil"
@@ -2207,6 +2207,9 @@ func (builder *kirDirectBuilder) emitStringCast(expression *KIRExpr) error {
 		return fmt.Errorf("direct KIR ELF str expects one Display argument")
 	}
 	argument := builder.exprArgs(expression)[0]
+	if argument.Type == "Bytes" {
+		return builder.emitBytesDisplay(argument)
+	}
 	if argument.Type == "TaskGroup" {
 		builder.machine.emitStringAddress("<TaskGroup>")
 		return nil
@@ -2253,6 +2256,32 @@ func (builder *kirDirectBuilder) emitStringCast(expression *KIRExpr) error {
 	builder.machine.hostRuntimeUsed = true
 	builder.machine.intToStringUsed = true
 	return builder.machine.emitLabelCall(builder.machine.intToStringLabel)
+}
+
+func (builder *kirDirectBuilder) emitBytesDisplay(argument *KIRExpr) error {
+	if err := builder.emitExpr(argument); err != nil {
+		return err
+	}
+	machine := builder.machine
+	machine.code = append(machine.code, 0x48, 0x8b, 0x00) // RAX = byte length
+	machine.code = append(machine.code, 0x48, 0x89, 0xc7, 0x48, 0xbe)
+	var displayKind [8]byte
+	binary.LittleEndian.PutUint64(displayKind[:], 1) // UInt
+	machine.code = append(machine.code, displayKind[:]...)
+	machine.hostRuntimeUsed = true
+	machine.intToStringUsed = true
+	if err := machine.emitLabelCall(machine.intToStringLabel); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x89, 0xc1) // RCX = decimal length
+	machine.emitStringAddress("<Bytes:")
+	if err := machine.emitStringConcatCall(); err != nil {
+		return err
+	}
+	machine.code = append(machine.code, 0x48, 0x89, 0xc1) // preserve left string
+	machine.emitStringAddress(">")
+	machine.code = append(machine.code, 0x48, 0x89, 0xc2, 0x48, 0x89, 0xc8, 0x48, 0x89, 0xd1)
+	return machine.emitStringConcatCall()
 }
 
 func (builder *kirDirectBuilder) emitIntCast(expression *KIRExpr) error {

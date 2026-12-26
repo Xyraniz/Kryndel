@@ -492,7 +492,7 @@ func validateDirectKIRValueArena(view *kirExecArenaView, metadata KIRMetadata, s
 					if argument == nil {
 						return fmt.Errorf("%w: native print has a missing argument", errKIRSubsetUnsupported)
 					}
-					if argument.Type != "Int" && !strings.HasPrefix(argument.Type, "UInt") && argument.Type != "Bool" && argument.Type != "Nil" && argument.Type != "String" && findKIREnum(metadata, argument.Type) == nil {
+					if argument.Type != "Int" && !strings.HasPrefix(argument.Type, "UInt") && argument.Type != "Bool" && argument.Type != "Nil" && argument.Type != "String" && argument.Type != "Bytes" && findKIREnum(metadata, argument.Type) == nil {
 						return fmt.Errorf("%w: native print does not support %s values", errKIRSubsetUnsupported, argument.Type)
 					}
 				}

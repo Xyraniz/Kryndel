@@ -1163,20 +1163,33 @@ func (builder *kirDirectBuilder) emitStmt(statement *KIRStmt) error {
 }
 
 func (builder *kirDirectBuilder) emitPrint(expression *KIRExpr) error {
-	if len(builder.exprArgs(expression)) != 1 {
+	args := builder.exprArgs(expression)
+	if len(args) != 1 {
 		return fmt.Errorf("direct KIR ELF print expects one argument")
-	}
-	if err := builder.emitExpr(builder.exprArgs(expression)[0]); err != nil {
-		return err
 	}
 	machine := builder.machine
 	lineFeed := expression.Name == "println"
+	if args[0].Type == "Bytes" {
+		if err := builder.emitStringCast(expression); err != nil {
+			return err
+		}
+		limitLabel := builder.diag(expression, CatResource, "output limit exceeded")
+		streamLabel := builder.diag(expression, CatIO, "stream failure")
+		oldLimit, oldTrap := machine.outputLimitLabel, machine.trapLabel
+		machine.outputLimitLabel, machine.trapLabel = limitLabel, streamLabel
+		err := machine.emitStringOutput(lineFeed)
+		machine.outputLimitLabel, machine.trapLabel = oldLimit, oldTrap
+		return err
+	}
+	if err := builder.emitExpr(args[0]); err != nil {
+		return err
+	}
 	limitLabel := builder.diag(expression, CatResource, "output limit exceeded")
 	streamLabel := builder.diag(expression, CatIO, "stream failure")
 	oldLimit, oldTrap := machine.outputLimitLabel, machine.trapLabel
 	machine.outputLimitLabel, machine.trapLabel = limitLabel, streamLabel
 	var err error
-	switch builder.exprArgs(expression)[0].Type {
+	switch args[0].Type {
 	case "Nil":
 		machine.emitStringAddress("nil")
 		err = machine.emitStringOutput(lineFeed)
