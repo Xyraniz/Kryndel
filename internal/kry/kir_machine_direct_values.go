@@ -392,6 +392,13 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 			!ok || result[0] != "Bytes" || result[1] != "String" {
 			return unsupported()
 		}
+	case "crypto_aes_gcm_encrypt", "crypto_aes_gcm_decrypt":
+		result, ok := container(expression.Type, "Result", 2)
+		if len(args) != 3 || args[0] == nil || args[1] == nil || args[2] == nil ||
+			args[0].Type != "Bytes" || args[1].Type != "Bytes" || args[2].Type != "Bytes" ||
+			!ok || result[0] != "Bytes" || result[1] != "String" {
+			return unsupported()
+		}
 	case "byte_at":
 		result, ok := container(expression.Type, "Result", 2)
 		if len(args) != 2 || args[0] == nil || args[1] == nil || args[0].Type != "String" || args[1].Type != "Int" || !ok || result[0] != "Int" || result[1] != "String" {
@@ -1535,6 +1542,8 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return builder.emitArrayPop(args[0])
 	case "crypto_xor", "crypto_constant_time_equal":
 		return builder.emitByteCrypto(args, expression.Name == "crypto_xor")
+	case "crypto_aes_gcm_encrypt", "crypto_aes_gcm_decrypt":
+		return builder.emitAESGCM(args, expression.Name == "crypto_aes_gcm_decrypt")
 	case "fs_read_text", "fs_read_bytes":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

@@ -1566,10 +1566,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_json_bool(%s)", arg(0))
 	case "json_is_null":
 		return fmt.Sprintf("k_json_is_null(%s)", arg(0))
-	case "crypto_aes_gcm_encrypt":
-		return fmt.Sprintf("k_crypto_aes_gcm_encrypt(%s, %s, %s)", arg(0), arg(1), arg(2))
-	case "crypto_aes_gcm_decrypt":
-		return fmt.Sprintf("k_crypto_aes_gcm_decrypt(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "array_slice_range":
 		return fmt.Sprintf("k_array_slice_range(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "array_indices":

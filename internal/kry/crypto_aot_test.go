@@ -1,12 +1,14 @@
 package kry
 
 import (
+	"encoding/hex"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 )
 
-func TestCAOTAESGCMMatchesInterpreter(t *testing.T) {
+func TestDirectAESGCMMatchesInterpreter(t *testing.T) {
 	const key = "31bdadd96698c204aa9ce1448ea94ae1fb4a9a0b3c9d773b51bb1822666b8f22"
 	const wrongKey = "0000000000000000000000000000000000000000000000000000000000000000"
 	const nonce = "0d18e06c7c725ac9e362e1ce"
@@ -26,16 +28,22 @@ fn show_decrypt(label: String, result: Result[Bytes, String]) -> Nil {
         err(problem) => { println(label + ":err:" + problem) }
     }
 }
-fn main() -> Result[Nil, String] {
-    let key: Bytes = hex_decode(%q)?
-    let wrong_key: Bytes = hex_decode(%q)?
-    let nonce: Bytes = hex_decode(%q)?
-    let plaintext: Bytes = hex_decode(%q)?
-    let ciphertext: Bytes = hex_decode(%q)?
-    let tampered: Bytes = hex_decode(%q)?
-    let short_key: Bytes = hex_decode("00")?
-    let short_nonce: Bytes = hex_decode("00")?
-    let short_ciphertext: Bytes = hex_decode("00")?
+fn main() -> Nil {
+    let key: Bytes = result_unwrap(hex_decode(%q))
+    let wrong_key: Bytes = result_unwrap(hex_decode(%q))
+    let nonce: Bytes = result_unwrap(hex_decode(%q))
+    let plaintext: Bytes = result_unwrap(hex_decode(%q))
+    let ciphertext: Bytes = result_unwrap(hex_decode(%q))
+    let tampered: Bytes = result_unwrap(hex_decode(%q))
+    let short_key: Bytes = result_unwrap(hex_decode("00"))
+    let short_nonce: Bytes = result_unwrap(hex_decode("00"))
+    let short_ciphertext: Bytes = result_unwrap(hex_decode("00"))
+    let empty_plaintext: Bytes = string_to_bytes("")
+    let partial_plaintext: Bytes = string_to_bytes("abc")
+    let multi_block_plaintext: Bytes = string_to_bytes("abcdefghijklmnopqrstuvwxyz1234567")
+    let empty_ciphertext: Bytes = result_unwrap(crypto_aes_gcm_encrypt(key, nonce, empty_plaintext))
+    let partial_ciphertext: Bytes = result_unwrap(crypto_aes_gcm_encrypt(key, nonce, partial_plaintext))
+    let multi_block_ciphertext: Bytes = result_unwrap(crypto_aes_gcm_encrypt(key, nonce, multi_block_plaintext))
 
     show_encrypt("encrypt_vector", crypto_aes_gcm_encrypt(key, nonce, plaintext))
     show_decrypt("decrypt_vector", crypto_aes_gcm_decrypt(key, nonce, ciphertext))
@@ -46,13 +54,41 @@ fn main() -> Result[Nil, String] {
     show_decrypt("decrypt_short_key", crypto_aes_gcm_decrypt(short_key, nonce, ciphertext))
     show_encrypt("encrypt_short_nonce", crypto_aes_gcm_encrypt(key, short_nonce, plaintext))
     show_decrypt("decrypt_short_nonce", crypto_aes_gcm_decrypt(key, short_nonce, ciphertext))
-    return ok(nil)
+    show_encrypt("encrypt_empty", ok(empty_ciphertext))
+    show_decrypt("decrypt_empty", crypto_aes_gcm_decrypt(key, nonce, empty_ciphertext))
+    show_encrypt("encrypt_partial", ok(partial_ciphertext))
+    show_decrypt("decrypt_partial", crypto_aes_gcm_decrypt(key, nonce, partial_ciphertext))
+    show_encrypt("encrypt_multi_block", ok(multi_block_ciphertext))
+    show_decrypt("decrypt_multi_block", crypto_aes_gcm_decrypt(key, nonce, multi_block_ciphertext))
+    return nil
 }
 `, key, wrongKey, nonce, plaintext, ciphertext, tamperedCiphertext)
 
 	interpreted, diagnostic := runInterpreterCapture(t, source)
 	if diagnostic != nil {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
+	}
+	keyBytes, err := hex.DecodeString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonceBytes, err := hex.DecodeString(nonce)
+	if err != nil {
+		t.Fatal(err)
+	}
+	emptyCiphertext, err := cryptoAESGCMEncrypt(keyBytes, nonceBytes, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	partialPlaintext := []byte("abc")
+	partialCiphertext, err := cryptoAESGCMEncrypt(keyBytes, nonceBytes, partialPlaintext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	multiBlockPlaintext := []byte("abcdefghijklmnopqrstuvwxyz1234567")
+	multiBlockCiphertext, err := cryptoAESGCMEncrypt(keyBytes, nonceBytes, multiBlockPlaintext)
+	if err != nil {
+		t.Fatal(err)
 	}
 	want := strings.Join([]string{
 		"encrypt_vector:ok:" + ciphertext,
@@ -64,42 +100,25 @@ fn main() -> Result[Nil, String] {
 		"decrypt_short_key:err:AES-256-GCM key must be 32 bytes",
 		"encrypt_short_nonce:err:AES-GCM nonce must be 12 bytes",
 		"decrypt_short_nonce:err:AES-GCM nonce must be 12 bytes",
+		"encrypt_empty:ok:" + hex.EncodeToString(emptyCiphertext),
+		"decrypt_empty:ok:",
+		"encrypt_partial:ok:" + hex.EncodeToString(partialCiphertext),
+		"decrypt_partial:ok:" + hex.EncodeToString(partialPlaintext),
+		"encrypt_multi_block:ok:" + hex.EncodeToString(multiBlockCiphertext),
+		"decrypt_multi_block:ok:" + hex.EncodeToString(multiBlockPlaintext),
 		"",
 	}, "\n")
 	if interpreted != want {
 		t.Fatalf("interpreter AES-GCM result differs from the NIST vector and error contract:\n got %q\nwant %q", interpreted, want)
 	}
 
-	native, status, err := buildAndRunNativeAOT(t, source)
-	if err != nil {
-		t.Fatalf("C AOT AES-GCM program failed to build or run: %v", err)
+	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
+		assertDirectKIRMatchesInterpreter(t, source, "aes-gcm")
 	}
-	if status != 0 || native != interpreted {
-		t.Fatalf("AES-GCM behavior differs:\ninterpreter (0): %q\nC AOT (%d): %q", interpreted, status, native)
-	}
-}
-
-func TestDirectELFRejectsAESGCMWithExplicitDiagnostics(t *testing.T) {
-	cases := map[string]string{
-		"crypto_aes_gcm_encrypt": `fn use(key: Bytes, nonce: Bytes, plaintext: Bytes) -> Result[Bytes, String] { return crypto_aes_gcm_encrypt(key, nonce, plaintext) }`,
-		"crypto_aes_gcm_decrypt": `fn use(key: Bytes, nonce: Bytes, ciphertext: Bytes) -> Result[Bytes, String] { return crypto_aes_gcm_decrypt(key, nonce, ciphertext) }`,
-	}
-	for builtin, function := range cases {
-		t.Run(builtin, func(t *testing.T) {
-			source := function + "\nfn main() -> Nil { return nil }\n"
-			program, diagnostic := Parse(&Source{Name: "direct-aes-gcm.kry", Text: source}, DefaultLimits())
-			if diagnostic != nil {
-				t.Fatal(diagnostic.Message)
-			}
-			checker, diagnostic := Check(program, DefaultLimits())
-			if diagnostic != nil {
-				t.Fatal(diagnostic.Message)
-			}
-			_, err := BuildDirectELF(program, checker, NativeTarget{OS: "linux", Arch: "amd64"})
-			want := fmt.Sprintf(`builtin %q is not listed as supported by the elf-direct backend`, builtin)
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("expected explicit ELF-direct rejection %q, got %v", want, err)
-			}
-		})
+	if runtime.GOOS == "windows" && runtime.GOARCH == "amd64" {
+		peInterpreted, diagnostic, peOutput, peStderr, peStatus := runDirectPEBuiltinOutcome(t, source, DefaultLimits())
+		if diagnostic != nil || peInterpreted != interpreted || peOutput != interpreted || peStderr != "" || peStatus != 0 {
+			t.Fatalf("direct PE AES-GCM stdout/stderr/status = %q/%q/%d, interpreter = %q, diagnostic = %v", peOutput, peStderr, peStatus, peInterpreted, diagnostic)
+		}
 	}
 }

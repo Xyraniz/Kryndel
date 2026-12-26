@@ -251,6 +251,20 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.aesGCMUsed {
+		if err := machine.emitAESExpandKeyRuntime(); err != nil {
+			return nil, err
+		}
+		if err := machine.emitAESEncryptBlockRuntime(); err != nil {
+			return nil, err
+		}
+		if err := machine.emitAESGFMultiplyRuntime(); err != nil {
+			return nil, err
+		}
+		if err := machine.emitAESGCMRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.boxRuntimeUsed {
 		if err := machine.emitBoxAllocRuntime(); err != nil {
 			return nil, err
@@ -1451,6 +1465,24 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 					return fmt.Errorf("direct PE string_repeat requires String and Int")
 				}
 				if err := validateKIRDirectPEExpr(arena, expression.Args[index], false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
+		case "builtin:crypto_aes_gcm_encrypt", "builtin:crypto_aes_gcm_decrypt":
+			if len(expression.Args) != 3 {
+				return fmt.Errorf("direct PE AES-GCM requires three Bytes arguments")
+			}
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if !ok || success != "Bytes" || failure != "String" {
+				return fmt.Errorf("direct PE AES-GCM requires Result[Bytes,String]")
+			}
+			for _, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				if err != nil || argument == nil || argument.Type != "Bytes" {
+					return fmt.Errorf("direct PE AES-GCM requires three Bytes arguments")
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
 					return err
 				}
 			}
@@ -3369,6 +3401,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitStringSliceMode(expression.Args, true)
 		case "builtin:string_repeat":
 			return lowerer.emitStringRepeat(expression.Args)
+		case "builtin:crypto_aes_gcm_encrypt", "builtin:crypto_aes_gcm_decrypt":
+			return lowerer.emitAESGCM(expression.Args, expression.CallTarget == "builtin:crypto_aes_gcm_decrypt")
 		case "builtin:crypto_sha384", "builtin:crypto_sha512", "builtin:crypto_md5", "builtin:crypto_sha1", "builtin:crypto_sha256", "builtin:crypto_hmac_sha256", "builtin:crypto_hkdf_sha256", "builtin:crypto_pbkdf2_sha256":
 			machine := lowerer.machine
 			for index, argument := range expression.Args {

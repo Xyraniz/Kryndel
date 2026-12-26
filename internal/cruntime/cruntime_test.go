@@ -24,7 +24,6 @@ func TestSourceAssemblesRuntimePartsOnceInDependencyOrder(t *testing.T) {
 		cRuntimeTCP,
 		cRuntimeHTTP,
 		cRuntimeSQLite,
-		cRuntimeCrypto,
 	}
 	if len(cRuntimeParts) != len(wantParts) {
 		t.Fatalf("runtime has %d assembled parts, want %d", len(cRuntimeParts), len(wantParts))
@@ -65,6 +64,11 @@ func TestSourceContainsCoreRuntimeAndHostIntegrationMarkers(t *testing.T) {
 	for _, marker := range markers {
 		if !strings.Contains(source, marker) {
 			t.Errorf("assembled C runtime is missing marker %q", marker)
+		}
+	}
+	for _, marker := range []string{"k_crypto_aes_gcm_encrypt", "k_crypto_aes_gcm_decrypt", "k_aes_sbox"} {
+		if strings.Contains(source, marker) {
+			t.Errorf("retired AES-GCM implementation marker %q remains in the C runtime", marker)
 		}
 	}
 }

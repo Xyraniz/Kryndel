@@ -39,9 +39,11 @@ Tenth retired family: `env_get` now uses the direct ELF and PE implementations. 
 
 Eleventh retired family: `sleep_ms` and `yield_now` now use direct ELF and PE lowerings. Their generated-C routes and timing helpers are removed; the zero-wall-clock-limit differential now runs on the direct backend.
 
-Twelfth retired family: `crypto_constant_time_equal`, `crypto_hkdf_sha256`, `crypto_hmac_sha256`, `crypto_md5`, `crypto_pbkdf2_sha256`, `crypto_random_bytes`, `crypto_sha1`, `crypto_sha256`, `crypto_sha384`, `crypto_sha512`, and `crypto_xor` now use direct ELF and PE implementations. Their C lowerings and helper implementations are removed. AES-GCM remains on C AOT until both direct targets have a complete implementation.
+Twelfth retired family: `crypto_constant_time_equal`, `crypto_hkdf_sha256`, `crypto_hmac_sha256`, `crypto_md5`, `crypto_pbkdf2_sha256`, `crypto_random_bytes`, `crypto_sha1`, `crypto_sha256`, `crypto_sha384`, `crypto_sha512`, and `crypto_xor` now use direct ELF and PE implementations. Their C lowerings and helper implementations are removed.
 
 Thirteenth retired family: `process_run` now uses direct ELF process and wait syscalls on Linux and the Windows UCRT `_spawnvp` interface on PE. Its C lowering and helper are removed after both direct targets gained argument, search-path, and exit-code handling.
+
+Fourteenth retired family: `crypto_aes_gcm_encrypt` and `crypto_aes_gcm_decrypt` now lower directly to Linux amd64 ELF and Windows amd64 PE. The C lowering, AES implementation, and C runtime fragment are removed. Direct AES-256-GCM uses AES-NI and returns an explicit error on CPUs without that instruction set.
 
 On Windows, Linux/amd64 native builds use `x86_64-linux-gnu-gcc` and Linux/arm64 builds use `aarch64-linux-gnu-gcc` when the selected compiler is on `PATH`. If it is missing and WSL2 has the `Ubuntu` distribution with that compiler, the builder automatically invokes it and translates temporary paths into `/mnt/<drive>/...`; `KRY_WSL_DISTRO` selects another distribution. Windows PE builds currently support amd64 and use the configured MinGW-capable `gcc` on Windows. The test suite executes the ELF AOT parity tests on Linux/amd64 and validates PE/ELF headers on Windows.
 

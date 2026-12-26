@@ -398,6 +398,20 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 				return nil, err
 			}
 		}
+		if machine.aesGCMUsed {
+			if err := machine.emitAESExpandKeyRuntime(); err != nil {
+				return nil, err
+			}
+			if err := machine.emitAESEncryptBlockRuntime(); err != nil {
+				return nil, err
+			}
+			if err := machine.emitAESGFMultiplyRuntime(); err != nil {
+				return nil, err
+			}
+			if err := machine.emitAESGCMRuntime(); err != nil {
+				return nil, err
+			}
+		}
 		if machine.randomBytesUsed {
 			if err := machine.emitRandomBytesRuntime(); err != nil {
 				return nil, err
