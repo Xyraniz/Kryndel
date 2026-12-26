@@ -87,8 +87,8 @@ func NativeCapabilityMatrix() []NativeCapability {
 		scope string
 	}{
 		{name: "elf", scope: "C AOT subset; host integrations without a C runtime implementation are rejected"},
-		{name: "elf-direct", scope: "documented direct ELF subset; scalar, string, array, struct, Option/Result, Shared cells, actor mailboxes, and function slices"},
-		{name: "pe-direct", scope: "C-free PE32+ Windows x64 console subset: scalar/String values, Shared cells, actor mailboxes, concatenation, equality, String length, up to eight function arguments with defaults, if/while and print/println"},
+		{name: "elf-direct", scope: "documented direct ELF subset; scalar, string, array, struct, Option/Result, Shared cells, actor mailboxes, deterministic worker handles and task groups, and function slices"},
+		{name: "pe-direct", scope: "C-free PE32+ Windows x64 subset with scalar/String values, Shared cells, actor mailboxes, deterministic worker handles and task groups, concatenation, equality, String length, up to eight function arguments with defaults, if/while and print/println"},
 		{name: "exe", scope: "C AOT subset; host integrations without a C runtime implementation are rejected"},
 		{name: "pe", scope: "C AOT subset; host integrations without a C runtime implementation are rejected"},
 		{name: "macho", scope: "C AOT subset; native Darwin host compiler required"},

@@ -162,25 +162,29 @@ available only for its documented subset and rejects unsupported source before
 emitting an executable. `--format=c` emits C source for inspection or later use
 with a separately managed toolchain; this command itself does not invoke one.
 
-Direct ELF and PE now own `Shared[T]` cells and actor mailboxes; the C AOT
-route no longer lowers those builtins. The C AOT runtime implements immutable
-values with an arena budget, checked arithmetic, and per-block `defer`
-unwinding for its accepted subset. Those implementation choices do not
-establish parity for every interpreter input; the capability matrix reports
-lowering coverage, and parity still depends on the targeted regression tests
-for each operation. The C AOT backend supports functions, recursion,
-`if`/`else`, `while`,
+Direct ELF and PE own `Shared[T]` cells and actor mailboxes. They now also lower
+the deterministic worker handles and task groups used by `thread_spawn`,
+`task_spawn`, `await`, `await_timeout`, and the `task_group_*` builtins. A spawn
+stores a worker entry in a native handle; `await` and `task_group_wait` invoke
+each worker at most once, on demand. `await_timeout` rejects negative durations
+and returns `Result[T,String]`; because these handles preserve the previous
+deterministic backend model, it does not interrupt an already-running worker.
+Cancelling a group marks it cancelled and `task_group_wait` returns
+`err("task group cancelled")` after running its children. The C AOT route no
+longer lowers Shared, actor, worker, or task-group builtins. The C AOT runtime
+implements immutable values with an arena budget, checked arithmetic, and
+per-block `defer` unwinding for its accepted subset. Those implementation
+choices do not establish parity for every interpreter input; the capability
+matrix reports lowering coverage, and parity still depends on the targeted
+regression tests for each operation. The C AOT backend supports functions,
+recursion, `if`/`else`, `while`,
 `for`, `match`, structs, enums, arrays, maps, sets, strings, bytes, `Option`,
 `Result`, the `?` operator, and the pure, filesystem, environment, JSON, crypto,
-process and timing builtins. It also supports task groups (`task_group`,
-`task_spawn`, `task_group_cancel`, `task_group_wait`), worker threads
-(`thread_spawn`, `await`, `await_timeout`) and runtime polymorphism
-(`poly_register`, `poly_reorder`, `poly_dispatch`). Because values are
-immutable, worker threads are not executed concurrently but are run on demand by `await`,
-which preserves the observable result for the deterministic subset. Host-
-integrated builtins are added to the native support matrix only when the
-generated C runtime has an implementation for the selected target; until then
-they are rejected with a categorized diagnostic instead of silently degrading.
+process and timing builtins. It also supports runtime polymorphism
+(`poly_register`, `poly_reorder`, `poly_dispatch`). Host-integrated builtins are
+added to the native support matrix only when the generated C runtime has an
+implementation for the selected target; until then they are rejected with a
+categorized diagnostic instead of silently degrading.
 
 Both direct backends support `len(String)` as a count of Unicode code points
 and `len` for scalar arrays. ELF also supports `len(Bytes)`.

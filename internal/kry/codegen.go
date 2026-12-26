@@ -1768,20 +1768,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_sign(%s)", arg(0))
 	case "clamp":
 		return fmt.Sprintf("k_clamp(%s, %s, %s)", arg(0), arg(1), arg(2))
-	case "task_group":
-		return "k_task_group()"
-	case "task_spawn":
-		return g.taskSpawn(e)
-	case "task_group_cancel":
-		return fmt.Sprintf("k_task_group_cancel(%s)", arg(0))
-	case "task_group_wait":
-		return fmt.Sprintf("k_task_group_wait(%s)", arg(0))
-	case "thread_spawn":
-		return g.threadSpawn(e)
-	case "await":
-		return fmt.Sprintf("k_await(%s)", arg(0))
-	case "await_timeout":
-		return fmt.Sprintf("k_await_timeout(%s, %s)", arg(0), arg(1))
 	case "poly_register":
 		return g.polyRegister(e)
 	case "poly_reorder":
@@ -1791,45 +1777,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 	}
 	g.fail("builtin '%s' is not supported by the C AOT backend; use the interpreter for this host integration", b.Name)
 	return "kv_nil()"
-}
-
-// threadSpawn lowers thread_spawn("worker") to a thread handle wrapping the
-// worker function pointer.
-func (g *cgen) threadSpawn(e *KIRExpr) string {
-	args := g.expressionEdges(e, func(row MIRExpression) MIRNodeRefList { return row.Args })
-	if len(args) != 1 || args[0].Kind != "string" {
-		g.fail("thread_spawn requires a literal worker function name")
-		return "kv_nil()"
-	}
-	f := g.uniqueFunction(args[0].String)
-	if f == nil {
-		g.fail("thread_spawn references unknown or overloaded worker '%s'", args[0].String)
-		return "kv_nil()"
-	}
-	if g.functionNeedsSpecialization(f) {
-		g.fail("C AOT does not support generic worker function values without explicit type arguments")
-		return "kv_nil()"
-	}
-	return fmt.Sprintf("k_thread_spawn(%s)", g.fnName[f])
-}
-
-// taskSpawn lowers task_spawn(group, "worker") to a task-group-owned thread.
-func (g *cgen) taskSpawn(e *KIRExpr) string {
-	args := g.expressionEdges(e, func(row MIRExpression) MIRNodeRefList { return row.Args })
-	if len(args) != 2 || args[1].Kind != "string" {
-		g.fail("task_spawn requires a literal worker function name")
-		return "kv_nil()"
-	}
-	f := g.uniqueFunction(args[1].String)
-	if f == nil {
-		g.fail("task_spawn references unknown or overloaded worker '%s'", args[1].String)
-		return "kv_nil()"
-	}
-	if g.functionNeedsSpecialization(f) {
-		g.fail("C AOT does not support generic worker function values without explicit type arguments")
-		return "kv_nil()"
-	}
-	return fmt.Sprintf("k_task_spawn(%s, %s, 0, 0)", g.expr(args[0]), g.fnName[f])
 }
 
 // polyRegister lowers poly_register(slot, handler, priority). The checker has

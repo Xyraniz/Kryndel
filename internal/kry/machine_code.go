@@ -3044,6 +3044,8 @@ func machineScalarType(name string) (*Type, bool) {
 		return TJSON, true
 	case "Nil":
 		return TNil, true
+	case "TaskGroup":
+		return TBytes, true
 	default:
 		if strings.HasPrefix(name, "Array[") && strings.HasSuffix(name, "]") {
 			return Arr(TUnknown), true
@@ -3064,6 +3066,9 @@ func machineScalarType(name string) (*Type, bool) {
 			return TBytes, true
 		}
 		if strings.HasPrefix(name, "Actor[") && strings.HasSuffix(name, "]") {
+			return TBytes, true
+		}
+		if strings.HasPrefix(name, "Thread[") && strings.HasSuffix(name, "]") {
 			return TBytes, true
 		}
 		return nil, false

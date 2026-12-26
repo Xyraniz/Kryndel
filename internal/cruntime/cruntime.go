@@ -23,7 +23,6 @@ var cRuntimeParts = [...]string{
 	cRuntimeJSON,
 	cRuntimeFileSystem,
 	cRuntimeProcess,
-	cRuntimeConcurrency,
 	cRuntimeDispatch,
 	cRuntimeCollections,
 	cRuntimeTCP,

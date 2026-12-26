@@ -105,6 +105,61 @@ func (builder *kirDirectBuilder) expandDirectFunctionCalls(statements []*KIRStmt
 		if expression.CallTarget == "builtin:poly_dispatch" {
 			return builder.recordPolyCallSites(expression)
 		}
+		if expression.CallTarget == "builtin:thread_spawn" || expression.CallTarget == "builtin:task_spawn" {
+			args := builder.exprArgs(expression)
+			workerIndex := 0
+			if expression.CallTarget == "builtin:task_spawn" {
+				workerIndex = 1
+			}
+			if workerIndex >= len(args) || args[workerIndex] == nil || args[workerIndex].Kind != "string" {
+				return fmt.Errorf("invalid KIR executable: %s requires a literal worker name", expression.Name)
+			}
+			var worker *KIRFunction
+			var target string
+			for candidateTarget, candidate := range builder.functionDecls {
+				if candidate != nil && candidate.Name == args[workerIndex].String {
+					if worker != nil {
+						return fmt.Errorf("invalid KIR executable: %s references overloaded worker %q", expression.Name, args[workerIndex].String)
+					}
+					worker, target = candidate, candidateTarget
+				}
+			}
+			if worker == nil || !worker.Worker || len(worker.Params) != 0 {
+				return fmt.Errorf("invalid KIR executable: %s references unknown or invalid worker %q", expression.Name, args[workerIndex].String)
+			}
+			var instance *kirDirectFunction
+			for _, candidate := range builder.functions {
+				if candidate.target == target {
+					instance = candidate
+					break
+				}
+			}
+			if instance == nil {
+				var err error
+				instance, err = builder.newDirectFunctionInstance(target, worker)
+				if err != nil {
+					return err
+				}
+			}
+			builder.workerCallTarget[expression] = instance
+			if len(builder.callSiteFrames) >= maxKIRDirectNodes {
+				return fmt.Errorf("direct KIR ELF has too many static worker callsites")
+			}
+			builder.callSiteIDs[expression] = uint32(len(builder.callSiteFrames) + 1)
+			builder.callSiteFrames = append(builder.callSiteFrames, StackFrame{Function: worker.Name, Source: expression.Source, Line: expression.Line, Column: expression.Column})
+			if !instantiated[worker] {
+				instantiated[worker] = true
+				nextActive := make(map[*KIRFunction]*kirDirectFunction, len(active)+1)
+				for function, activeInstance := range active {
+					nextActive[function] = activeInstance
+				}
+				nextActive[worker] = instance
+				if err := builder.expandDirectFunctionCalls(builder.functionBody(worker), instance, nextActive, instantiated); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
 		prefix, target, ok := strings.Cut(expression.CallTarget, ":")
 		if !ok || prefix != "function" {
 			return nil
@@ -350,7 +405,7 @@ func (builder *kirDirectBuilder) emitFunctionCall(expression *KIRExpr) error {
 }
 
 func validDirectKIRFunction(function *KIRFunction, document kirExecMetadataProvider) error {
-	if function == nil || function.Worker || function.Unsafe || function.Trait != "" || function.Receiver != "" || len(function.TypeParams) != 0 || len(function.Captures) != 0 {
+	if function == nil || function.Unsafe || function.Trait != "" || function.Receiver != "" || len(function.TypeParams) != 0 || len(function.Captures) != 0 {
 		return fmt.Errorf("%w: direct KIR ELF supports only non-generic, non-method functions without captures", errKIRSubsetUnsupported)
 	}
 	if !directKIRTypeSupported(function.Return, document) {

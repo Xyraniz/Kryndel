@@ -54,7 +54,7 @@ fn main() -> Nil {
 	}
 }
 
-func TestCAOTRejectsGenericWorkerWithoutSpecializationArguments(t *testing.T) {
+func TestCAOTRejectsNativeConcurrencyBuiltin(t *testing.T) {
 	program, checker := testProgram(t, `
 fn generic_worker[T]() -> Nil { println("worker") }
 fn main() -> Nil {
@@ -62,8 +62,8 @@ fn main() -> Nil {
     thread_join(worker)
 }
 `)
-	if _, err := GenerateC(program, checker); err == nil || !strings.Contains(err.Error(), "generic worker function values") {
-		t.Fatalf("expected a precise C AOT generic-worker diagnostic, got %v", err)
+	if _, err := GenerateC(program, checker); err == nil || !strings.Contains(err.Error(), "builtin 'thread_spawn' is not supported by the C AOT backend") {
+		t.Fatalf("expected a C AOT concurrency boundary diagnostic, got %v", err)
 	}
 }
 

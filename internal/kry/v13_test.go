@@ -539,8 +539,8 @@ func TestNativeBackendExtendedBuiltins(t *testing.T) {
 	}
 }
 
-// TestNativeBackendConcurrency keeps the remaining C AOT worker and task-group
-// routes covered while the direct backends own shared cells and actor mailboxes.
+// TestNativeBackendConcurrency exercises deterministic native worker handles
+// and task groups on the direct machine-code backends.
 func TestNativeBackendConcurrency(t *testing.T) {
 	src := `fn worker() -> Int {
     return 7
@@ -576,7 +576,7 @@ show("format")
 	if diagnostic != nil {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
-	native, status, err := buildAndRunNativeAOT(t, src)
+	native, status, err := buildAndRunNativeDirectConcurrency(t, src)
 	if err != nil {
 		t.Fatalf("concurrency builtins must be supported by the native backend: %v", err)
 	}
@@ -584,6 +584,47 @@ show("format")
 	if interpreted != want || status != 0 || native != interpreted {
 		t.Fatalf("native concurrency output mismatch:\ninterpreter: %q\nAOT (%d): %q\nwant %q", interpreted, status, native, want)
 	}
+}
+
+func buildAndRunNativeDirectConcurrency(t *testing.T, source string) (string, int, error) {
+	t.Helper()
+	program, diagnostic := Parse(&Source{Name: "native-concurrency.kry", Text: source}, DefaultLimits())
+	if diagnostic != nil {
+		return "", 0, diagnostic
+	}
+	checker, diagnostic := Check(program, DefaultLimits())
+	if diagnostic != nil {
+		return "", 0, diagnostic
+	}
+	var image []byte
+	var err error
+	name := "native-concurrency"
+	switch {
+	case runtime.GOOS == "linux" && runtime.GOARCH == "amd64":
+		image, err = BuildDirectELF(program, checker, NativeTarget{OS: "linux", Arch: "amd64"})
+	case runtime.GOOS == "windows" && runtime.GOARCH == "amd64":
+		image, err = BuildDirectPE(program, checker, NativeTarget{OS: "windows", Arch: "amd64"})
+		name += ".exe"
+	default:
+		t.Skip("direct concurrency differential requires linux/amd64 or windows/amd64")
+		return "", 0, nil
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, image, 0o700); err != nil {
+		return "", 0, err
+	}
+	output, err := exec.Command(path).CombinedOutput()
+	outputText := strings.ReplaceAll(string(output), "\r\n", "\n")
+	if err == nil {
+		return outputText, 0, nil
+	}
+	if exit, ok := err.(*exec.ExitError); ok {
+		return outputText, exit.ExitCode(), nil
+	}
+	return outputText, -1, err
 }
 
 // TestNativeBackendRejectsUnsupported ensures unsupported builtins fail loudly

@@ -508,8 +508,8 @@ func validateKIRDirectPE(arena *KIRArena) (*kirPEValidatedProgram, error) {
 		if err != nil {
 			return nil, err
 		}
-		if function.Receiver != "" || function.Worker || function.Unsafe || len(function.TypeParams) != 0 {
-			return nil, fmt.Errorf("function '%s' has unsupported metadata (module=%q receiver=%t worker=%t unsafe=%t type-parameters=%d)", function.Name, function.Module, function.Receiver != "", function.Worker, function.Unsafe, len(function.TypeParams))
+		if function.Receiver != "" || function.Unsafe || len(function.TypeParams) != 0 {
+			return nil, fmt.Errorf("function '%s' has unsupported metadata (module=%q receiver=%t unsafe=%t type-parameters=%d)", function.Name, function.Module, function.Receiver != "", function.Unsafe, len(function.TypeParams))
 		}
 		if function.Name == "main" {
 			continue
@@ -1175,6 +1175,8 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE yield_now requires no arguments and returns Nil")
 			}
 			return nil
+		case "builtin:thread_spawn", "builtin:task_group", "builtin:task_spawn", "builtin:task_group_cancel", "builtin:task_group_wait", "builtin:await", "builtin:await_timeout":
+			return validateKIRDirectPEConcurrencyBuiltin(arena, expression, functions)
 		case "builtin:shared_new", "builtin:shared_read", "builtin:shared_write", "builtin:shared_swap":
 			argumentTypes := make([]string, len(expression.Args))
 			for index, reference := range expression.Args {
@@ -2057,7 +2059,8 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE str supports Int, UInt, Bool, and String values")
 			}
 			argumentType := arena.Expressions[argument.Index].Value.Type
-			if argumentType != "Int" && argumentType != "Bool" && argumentType != "String" && !strings.HasPrefix(argumentType, "UInt") && findKIREnum(kirMetadataFromArena(arena), argumentType) == nil {
+			_, thread := directThreadElementType(argumentType)
+			if argumentType != "Int" && argumentType != "Bool" && argumentType != "String" && argumentType != "TaskGroup" && !thread && !strings.HasPrefix(argumentType, "UInt") && findKIREnum(kirMetadataFromArena(arena), argumentType) == nil {
 				return fmt.Errorf("direct PE str supports Int, UInt, Bool, and String values")
 			}
 			return validateKIRDirectPEExpr(arena, argument, false, functions)
@@ -2069,7 +2072,8 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE print supports scalar and String values only")
 			}
 			argumentType := arena.Expressions[expression.Args[0].Index].Value.Type
-			if !(directIntegerNumericType(argumentType) || argumentType == "Bool" || argumentType == "String" || findKIREnum(kirMetadataFromArena(arena), argumentType) != nil) {
+			_, thread := directThreadElementType(argumentType)
+			if !(directIntegerNumericType(argumentType) || argumentType == "Bool" || argumentType == "String" || argumentType == "TaskGroup" || thread || findKIREnum(kirMetadataFromArena(arena), argumentType) != nil) {
 				return fmt.Errorf("direct PE print supports scalar and String values only")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
@@ -2215,7 +2219,7 @@ func directPETypeNameInArena(name string, allowNil bool, arena *KIRArena) bool {
 		return true
 	}
 	kind, arguments, composite := parseKIRContainerType(name)
-	return composite && (kind == "Shared" || kind == "Actor") && len(arguments) == 1 && directPETypeNameInArena(arguments[0], true, arena)
+	return composite && (kind == "Shared" || kind == "Actor" || kind == "Thread") && len(arguments) == 1 && directPETypeNameInArena(arguments[0], true, arena)
 }
 
 func kirPETypeInArena(name string, arena *KIRArena) *Type {
@@ -2565,7 +2569,14 @@ func (lowerer *kirPEMachine) emitOutput(ref MIRRef) error {
 		return lowerer.machine.emitStringOutput(newline)
 	case "Bool":
 		return lowerer.emitBooleanOutput(newline)
+	case "TaskGroup":
+		lowerer.machine.emitStringAddress("<TaskGroup>")
+		return lowerer.machine.emitStringOutput(newline)
 	default:
+		if _, thread := directThreadElementType(argumentView.Type); thread {
+			lowerer.machine.emitStringAddress("<Thread>")
+			return lowerer.machine.emitStringOutput(newline)
+		}
 		if declaration := findKIREnum(kirMetadataFromArena(lowerer.arena), argumentView.Type); declaration != nil {
 			if err := lowerer.machine.emitEnumDisplay(declaration); err != nil {
 				return err
@@ -2613,6 +2624,9 @@ func (lowerer *kirPEMachine) emitStringConversion(ref MIRRef) error {
 	switch argument.Type {
 	case "String":
 		return nil
+	case "TaskGroup":
+		lowerer.machine.emitStringAddress("<TaskGroup>")
+		return nil
 	case "Bool":
 		falseLabel, doneLabel := lowerer.machine.newLabel(), lowerer.machine.newLabel()
 		lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x85, 0xc0)
@@ -2631,6 +2645,10 @@ func (lowerer *kirPEMachine) emitStringConversion(ref MIRRef) error {
 	case "Int":
 		return lowerer.machine.emitPEStringFromInteger(false)
 	default:
+		if _, thread := directThreadElementType(argument.Type); thread {
+			lowerer.machine.emitStringAddress("<Thread>")
+			return nil
+		}
 		if declaration := findKIREnum(kirMetadataFromArena(lowerer.arena), argument.Type); declaration != nil {
 			return lowerer.machine.emitEnumDisplay(declaration)
 		}
@@ -3250,6 +3268,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.machine.emitSleepMS(lowerer.runtimeFailureLabel("sleep duration cannot be negative"), lowerer.emitWallClockCheck)
 		case "builtin:yield_now":
 			return lowerer.machine.emitYieldNow()
+		case "builtin:thread_spawn", "builtin:task_group", "builtin:task_spawn", "builtin:task_group_cancel", "builtin:task_group_wait", "builtin:await", "builtin:await_timeout":
+			return lowerer.emitPEConcurrencyBuiltin(expression)
 		case "builtin:shared_new", "builtin:shared_read", "builtin:shared_write", "builtin:shared_swap":
 			return lowerer.emitSharedBuiltin(expression)
 		case "builtin:actor_channel", "builtin:actor_channel_with_capacity", "builtin:actor_send", "builtin:actor_try_receive", "builtin:actor_receive_timeout", "builtin:actor_close":

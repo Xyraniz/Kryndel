@@ -1075,6 +1075,8 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return fmt.Errorf("yield_now requires no arguments and returns Nil")
 		}
 		return machine.emitYieldNow()
+	case "thread_spawn", "task_group", "task_spawn", "task_group_cancel", "task_group_wait", "await", "await_timeout":
+		return builder.emitConcurrencyBuiltin(expression)
 	case "shared_new", "shared_read", "shared_write", "shared_swap":
 		return builder.emitSharedBuiltin(expression)
 	case "actor_channel", "actor_channel_with_capacity", "actor_send", "actor_try_receive", "actor_receive_timeout", "actor_close":
@@ -2068,6 +2070,14 @@ func (builder *kirDirectBuilder) emitStringCast(expression *KIRExpr) error {
 		return fmt.Errorf("direct KIR ELF str expects one Display argument")
 	}
 	argument := builder.exprArgs(expression)[0]
+	if argument.Type == "TaskGroup" {
+		builder.machine.emitStringAddress("<TaskGroup>")
+		return nil
+	}
+	if _, thread := directThreadElementType(argument.Type); thread {
+		builder.machine.emitStringAddress("<Thread>")
+		return nil
+	}
 	typ, err := builder.machineType(argument.Type)
 	if err != nil {
 		return err

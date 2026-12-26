@@ -44,8 +44,6 @@ static void k_disp(KBuf *b, KValue v) {
         if (v.u.res.ok) { kb_puts(b,"ok("); k_disp(b,*v.u.res.inner); kb_putc(b,')'); }
         else { kb_puts(b,"err("); k_disp(b,*v.u.res.inner); kb_putc(b,')'); }
         break;
-    case K_THREAD: kb_puts(b,"<Thread>"); break;
-    case K_TASKGROUP: kb_puts(b,"<TaskGroup>"); break;
     case K_TCP: kb_puts(b,"<TcpSocket>"); break;
     default: kb_puts(b,"<invalid>"); break;
     }

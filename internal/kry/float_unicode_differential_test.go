@@ -310,7 +310,14 @@ fn main() -> Nil {
 			if interpErr != nil {
 				t.Fatalf("interpreter failed: %s", interpErr.Message)
 			}
-			native, code, err := buildAndRunNativeAOT(t, interaction.source)
+			var native string
+			var code int
+			var err error
+			if interaction.name == "thread_array_result" {
+				native, code, err = buildAndRunNativeDirectConcurrency(t, interaction.source)
+			} else {
+				native, code, err = buildAndRunNativeAOT(t, interaction.source)
+			}
 			if err != nil {
 				t.Fatalf("native failed: %v", err)
 			}

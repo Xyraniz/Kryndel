@@ -43,6 +43,7 @@ type kirDirectBuilder struct {
 	functions        []*kirDirectFunction
 	functionDecls    map[string]*KIRFunction
 	rootFunctionCall map[*KIRExpr]*kirDirectFunction
+	workerCallTarget map[*KIRExpr]*kirDirectFunction
 	callSiteIDs      map[*KIRExpr]uint32
 	polyCallSiteIDs  map[*KIRExpr]map[string]uint32
 	callSiteFrames   []StackFrame
@@ -122,6 +123,7 @@ func buildDirectKIRELF(mir *ValidatedMIR, limits Limits, sources map[string]*Sou
 		enums:            map[string]*KIREnum{},
 		functionDecls:    map[string]*KIRFunction{},
 		rootFunctionCall: map[*KIRExpr]*kirDirectFunction{},
+		workerCallTarget: map[*KIRExpr]*kirDirectFunction{},
 		callSiteIDs:      map[*KIRExpr]uint32{},
 		polyCallSiteIDs:  map[*KIRExpr]map[string]uint32{},
 		callSiteTable:    -1,
@@ -1159,8 +1161,14 @@ func (builder *kirDirectBuilder) emitPrint(expression *KIRExpr) error {
 		err = builder.emitBooleanOutput(lineFeed)
 	case "String":
 		err = machine.emitStringOutput(lineFeed)
+	case "TaskGroup":
+		machine.emitStringAddress("<TaskGroup>")
+		err = machine.emitStringOutput(lineFeed)
 	default:
-		if declaration := builder.enums[builder.exprArgs(expression)[0].Type]; declaration != nil {
+		if _, thread := directThreadElementType(builder.exprArgs(expression)[0].Type); thread {
+			machine.emitStringAddress("<Thread>")
+			err = machine.emitStringOutput(lineFeed)
+		} else if declaration := builder.enums[builder.exprArgs(expression)[0].Type]; declaration != nil {
 			if err = machine.emitEnumDisplay(declaration); err == nil {
 				err = machine.emitStringOutput(lineFeed)
 			}

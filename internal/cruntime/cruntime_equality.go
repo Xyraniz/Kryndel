@@ -32,7 +32,6 @@ static int k_equal(KValue a, KValue b) {
     case K_RESULT:
         return a.u.res.ok==b.u.res.ok && k_equal(*a.u.res.inner,*b.u.res.inner);
     case K_TCP: return a.u.tcp.socket==b.u.tcp.socket;
-    case K_THREAD: case K_TASKGROUP: return a.u.hd.h==b.u.hd.h;
     }
     return 0;
 }

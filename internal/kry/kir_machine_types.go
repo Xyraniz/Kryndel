@@ -44,6 +44,8 @@ func directKIRType(encoded string, structs map[string]*KIRStruct, enums map[stri
 		return TJSON, nil
 	case "Nil":
 		return TNil, nil
+	case "TaskGroup":
+		return TBytes, nil
 	}
 
 	name, arguments, composite, ok := splitDirectKIRType(encoded)
@@ -80,7 +82,7 @@ func directKIRType(encoded string, structs map[string]*KIRStruct, enums map[stri
 			if len(parsed) == 1 {
 				return SetOf(parsed[0]), nil
 			}
-		case "Shared", "Actor":
+		case "Shared", "Actor", "Thread":
 			if len(parsed) == 1 {
 				return TBytes, nil
 			}
@@ -152,7 +154,7 @@ func splitDirectKIRType(encoded string) (name string, arguments []string, compos
 
 func directKIRTypeSupported(encoded string, source kirExecMetadataProvider) bool {
 	switch encoded {
-	case "Int", "UInt8", "UInt16", "UInt32", "UInt64", "Bool", "Float", "String", "Bytes", "Json", "Nil":
+	case "Int", "UInt8", "UInt16", "UInt32", "UInt64", "Bool", "Float", "String", "Bytes", "Json", "Nil", "TaskGroup":
 		return true
 	}
 	name, arguments, composite, ok := splitDirectKIRType(encoded)
@@ -163,7 +165,7 @@ func directKIRTypeSupported(encoded string, source kirExecMetadataProvider) bool
 		return directKIRStruct(source, name) != nil || findKIREnum(source, name) != nil
 	}
 	switch name {
-	case "Array", "Option", "Set", "Shared", "Actor":
+	case "Array", "Option", "Set", "Shared", "Actor", "Thread":
 		return len(arguments) == 1 && directKIRTypeSupported(arguments[0], source)
 	case "Result":
 		return len(arguments) == 2 && directKIRTypeSupported(arguments[0], source) && directKIRTypeSupported(arguments[1], source)
