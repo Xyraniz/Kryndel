@@ -63,7 +63,7 @@ func TestOptionResultBuiltinDifferentialConformance(t *testing.T) {
 				if status := optionResultBuiltinStatus(builtin, targetName, "c_aot"); status != "unsupported" {
 					t.Fatalf("retired Option/Result builtin %q has C AOT status %q on %s", builtin, status, targetName)
 				}
-				source := optionResultProgram([]string{optionResultInvocation(builtin)}, "")
+				source := optionResultUnsupportedProgram(builtin)
 				program, checker := parseCheckOptionResult(t, source)
 				_, err := BuildNative(program, checker, target, format)
 				want := fmt.Sprintf("builtin %q is not listed as supported by the %s backend for %s-%s; use the interpreter for this feature", builtin, format, target.OS, target.Arch)
@@ -78,7 +78,7 @@ func TestOptionResultBuiltinDifferentialConformance(t *testing.T) {
 				if status := optionResultBuiltinStatus(builtin, targetName, "c_aot"); status != "unsupported" {
 					t.Fatalf("expected %s C AOT capability to be unsupported on %s, got %q", builtin, targetName, status)
 				}
-				source := optionResultProgram([]string{optionResultInvocation(builtin)}, "")
+				source := optionResultUnsupportedProgram(builtin)
 				program, checker := parseCheckOptionResult(t, source)
 				_, err := BuildNative(program, checker, target, format)
 				want := fmt.Sprintf("builtin %q is not listed as supported by the %s backend for %s-%s; use the interpreter for this feature", builtin, format, target.OS, target.Arch)
@@ -246,32 +246,20 @@ func optionResultProgram(statements []string, suffix string) string {
 	return optionResultConformanceProgram(cases, suffix)
 }
 
-func optionResultInvocation(builtin string) string {
+func optionResultUnsupportedProgram(builtin string) string {
 	switch builtin {
-	case "some":
-		return `println(is_some(some(1)))`
-	case "none":
-		return `println(is_none(none()))`
-	case "ok":
-		return `println(is_ok(ok(1)))`
-	case "err":
-		return `println(is_err(err("bad")))`
-	case "is_some":
-		return `println(is_some(some(1)))`
-	case "is_none":
-		return `println(is_none(none()))`
-	case "is_ok":
-		return `println(is_ok(ok(1)))`
-	case "is_err":
-		return `println(is_err(err("bad")))`
+	case "is_some", "is_none":
+		return fmt.Sprintf("fn subject(value: Option[Int]) -> Bool { return %s(value) }\nfn main() -> Nil { return nil }\n", builtin)
+	case "is_ok", "is_err":
+		return fmt.Sprintf("fn subject(value: Result[Int, String]) -> Bool { return %s(value) }\nfn main() -> Nil { return nil }\n", builtin)
 	case "unwrap_or":
-		return `println(unwrap_or(none(), 1))`
+		return "fn subject(value: Option[Int]) -> Int { return unwrap_or(value, 1) }\nfn main() -> Nil { return nil }\n"
 	case "result_error":
-		return `println(is_none(result_error(ok(1))))`
+		return "fn subject(value: Result[Int, String]) -> Option[String] { return result_error(value) }\nfn main() -> Nil { return nil }\n"
 	case "result_unwrap":
-		return `println(result_unwrap(err("bad")))`
+		return "fn subject(value: Result[Int, String]) -> Int { return result_unwrap(value) }\nfn main() -> Nil { return nil }\n"
 	default:
-		panic("missing invocation for " + builtin)
+		panic("missing unsupported program for " + builtin)
 	}
 }
 

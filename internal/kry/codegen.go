@@ -1404,10 +1404,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_string_to_bytes(%s)", arg(0))
 	case "str":
 		return fmt.Sprintf("k_str(%s)", arg(0))
-	case "some":
-		return fmt.Sprintf("k_some(%s)", arg(0))
-	case "none":
-		return "k_none()"
 	case "ok":
 		return fmt.Sprintf("k_ok(%s)", arg(0))
 	case "http_request":
