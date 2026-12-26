@@ -271,7 +271,7 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 			t.Fatalf("builtin capability matrix is missing %s on Linux x64", name)
 		}
 		wantCAOT, wantELF := "supported", "unsupported"
-		if name == "json_is_null" {
+		if name == "json_is_null" || name == "json_kind" {
 			wantCAOT, wantELF = "unsupported", "supported"
 		}
 		if row.Interpreter != "supported" || row.CAOT != wantCAOT || row.ELFDirect != wantELF {

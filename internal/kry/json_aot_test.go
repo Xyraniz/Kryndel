@@ -32,10 +32,8 @@ func requireJSONNativeParity(t *testing.T, source string) {
 func TestCAOTJSONAccessorsMatchInterpreter(t *testing.T) {
 	source := `fn main() -> Result[Nil, String] {
     let doc: Json = json_parse("{\"z\":1,\"a\":2,\"z\":3,\"name\":\"é\\n🙂<>&\",\"surrogate\":\"\\ud83d\\ude42\",\"unpaired\":\"\\ud800\",\"controls\":\"\\b\\f\",\"items\":[null,true,false,1.25,18446744073709551615]}")?
-    println(json_kind(doc))
     println(json_stringify(doc))
     let name: Json = json_object_get(doc, "name")?
-    println(json_kind(name))
     println(json_string(name))
     let surrogate: Json = json_object_get(doc, "surrogate")?
     println(json_string(surrogate))
@@ -44,11 +42,7 @@ func TestCAOTJSONAccessorsMatchInterpreter(t *testing.T) {
     let controls: Json = json_object_get(doc, "controls")?
     println(json_string(controls))
     let items: Json = json_object_get(doc, "items")?
-    println(json_kind(items))
     println(json_array_len(items))
-    let nil_value: Json = json_array_get(items, 0)?
-    println(json_kind(nil_value))
-    println(json_kind(nil_value) == "null")
     let true_value: Json = json_array_get(items, 1)?
     println(json_bool(true_value))
     let false_value: Json = json_array_get(items, 2)?
@@ -59,8 +53,6 @@ func TestCAOTJSONAccessorsMatchInterpreter(t *testing.T) {
     println(json_uint(unsigned_value))
     let minimum: Json = json_parse("-9223372036854775808")?
     println(json_int(minimum))
-    let number: Json = json_parse("1")?
-    println(json_kind(number))
     return ok(nil)
 }
 `
@@ -168,11 +160,9 @@ func TestCAOTJSONAccessorErrorsMatchInterpreter(t *testing.T) {
     println(json_int(too_large_negative_int))
     println(json_float(number))
     println(json_float(too_large_float))
-    println(json_kind(too_large_float))
     println(json_string(too_large_float))
     println(json_float(too_small_float))
     println(json_bool(text))
-    println(json_kind(number) == "null")
     return ok(nil)
 }
 `
@@ -333,7 +323,6 @@ func TestDirectELFRejectsJSONBuiltinsWithExplicitDiagnostics(t *testing.T) {
 	builtins := map[string]string{
 		"json_parse":       `fn use() -> Result[Json, String] { return json_parse("null") }`,
 		"json_stringify":   `fn use(doc: Json) -> String { return json_stringify(doc) }`,
-		"json_kind":        `fn use(doc: Json) -> String { return json_kind(doc) }`,
 		"json_object_get":  `fn use(doc: Json) -> Result[Json, String] { return json_object_get(doc, "x") }`,
 		"json_object_keys": `fn use(doc: Json) -> Result[Array[String], String] { return json_object_keys(doc) }`,
 		"json_array_len":   `fn use(doc: Json) -> Result[Int, String] { return json_array_len(doc) }`,

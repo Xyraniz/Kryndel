@@ -357,18 +357,6 @@ static KValue k_json_wrap(KValue node) {
     KBuf b; kb_init(&b); k_json_write(&b,node);
     return kv_json_ownednode(node,b.buf,b.len);
 }
-static KValue k_json_kind(KValue value) {
-    KValue node=k_json_unwrap(value);
-    switch (node.tag) {
-        case K_NIL: return kv_cstr("null");
-        case K_BOOL: return kv_cstr("bool");
-        case K_INT: case K_UINT: case K_FLOAT: case K_JSON_NUMBER: return kv_cstr("number");
-        case K_STRING: return kv_cstr("string");
-        case K_ARRAY: return kv_cstr("array");
-        case K_MAP: return kv_cstr("object");
-        default: kfail("invalid Json value: unsupported node"); return kv_nil();
-    }
-}
 static KValue k_json_object_get(KValue value, KValue key) {
     KValue node=k_json_unwrap(value);
     if (node.tag!=K_MAP) return kv_res(0,kv_cstr("JSON value is not an object"));

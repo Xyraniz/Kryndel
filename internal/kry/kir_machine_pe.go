@@ -973,6 +973,15 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		}
 		switch expression.CallTarget {
+		case "builtin:json_kind":
+			if len(expression.Args) != 1 || expression.Type != "String" {
+				return fmt.Errorf("direct PE json_kind requires one Json and returns String")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "Json" {
+				return fmt.Errorf("direct PE json_kind requires one Json and returns String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:json_is_null":
 			if len(expression.Args) != 1 || expression.Type != "Bool" {
 				return fmt.Errorf("direct PE json_is_null requires one Json and returns Bool")
@@ -3161,6 +3170,11 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.emitFunctionCall(expression)
 		}
 		switch expression.CallTarget {
+		case "builtin:json_kind":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			return lowerer.machine.emitJSONKind()
 		case "builtin:json_is_null":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

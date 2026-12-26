@@ -49,6 +49,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		}
 	}
 	switch expression.Name {
+	case "json_kind":
+		if !singleArg() || args[0].Type != "Json" || expression.Type != "String" {
+			return unsupported()
+		}
 	case "json_is_null":
 		if !singleArg() || args[0].Type != "Json" || expression.Type != "Bool" {
 			return unsupported()
@@ -1052,6 +1056,11 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 	machine := builder.machine
 	args := builder.exprArgs(expression)
 	switch expression.Name {
+	case "json_kind":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		return machine.emitJSONKind()
 	case "json_is_null":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

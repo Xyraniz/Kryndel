@@ -1540,8 +1540,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_json_parse(%s)", arg(0))
 	case "json_stringify":
 		return fmt.Sprintf("k_json_stringify(%s)", arg(0))
-	case "json_kind":
-		return fmt.Sprintf("k_json_kind(%s)", arg(0))
 	case "json_object_get":
 		return fmt.Sprintf("k_json_object_get(%s, %s)", arg(0), arg(1))
 	case "json_object_keys":

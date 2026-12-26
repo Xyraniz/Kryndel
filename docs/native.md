@@ -265,11 +265,11 @@ Output is never mislabeled as native merely because a file has a native-looking
 suffix. ELF-direct samples its wall-clock deadline every 64 KIR steps while
 checking the instruction limit on each step.
 
-C AOT JSON support includes `json_parse`, `json_stringify`, `json_kind`,
+C AOT JSON support includes `json_parse`, `json_stringify`,
 `json_object_get`, `json_object_keys`, `json_array_len`, `json_array_get`, `json_string`,
-`json_int`, `json_uint`, `json_float`, and `json_bool`. `json_is_null` is now
-lowered directly by ELF-direct and PE-direct from a validated `Json`
-slice, including surrounding JSON whitespace. Accessor
+`json_int`, `json_uint`, `json_float`, and `json_bool`. `json_kind` and
+`json_is_null` are lowered directly by ELF-direct and PE-direct from validated
+`Json` slices; both skip surrounding JSON whitespace. Accessor
 results retain the interpreter's typed errors and integer range behavior,
 including the full UInt64 range. Both implementations replace invalid UTF-8
 and unpaired surrogate escapes with U+FFFD, keep the last duplicate object
