@@ -42,8 +42,7 @@ func directKIRSharedBuiltinSignature(name, result string, arguments []string) bo
 }
 
 // Direct values fit in one word, so Shared[T] stores its value in one aligned
-// qword. The zero-length array allocator is reused only to reserve that word;
-// the allocator's length header becomes the shared value.
+// qword. Each backend allocates exactly that word for the shared cell.
 func (builder *kirDirectBuilder) emitSharedBuiltin(expression *KIRExpr) error {
 	machine := builder.machine
 	arguments := builder.exprArgs(expression)
@@ -53,8 +52,8 @@ func (builder *kirDirectBuilder) emitSharedBuiltin(expression *KIRExpr) error {
 			return err
 		}
 		machine.code = append(machine.code, 0x50) // preserve value
-		machine.emitMoveImmediate(0) // allocate one qword; its zero header becomes the cell
-		if err := machine.emitArrayAllocCall(); err != nil {
+		machine.emitMoveImmediate(8) // allocate exactly one cell word
+		if err := machine.emitELFHeapAllocCall(); err != nil {
 			return err
 		}
 		machine.code = append(machine.code, 0x59, 0x48, 0x89, 0x08) // pop rcx; [rax] = value
@@ -92,6 +91,7 @@ func (lowerer *kirPEMachine) emitSharedBuiltin(expression *kirPEExpression) erro
 		}
 		machine.code = append(machine.code, 0x50) // preserve value
 		machine.windowsStackDepth += 8
+		// The zero-length allocation reserves just one qword for the cell.
 		if err := lowerer.emitArrayAlloc(0); err != nil {
 			return err
 		}
