@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 21942)
+Total output lines: 2435
+
 package kry
 
 import (
@@ -60,6 +63,11 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 	case "json_array_get":
 		result, ok := container(expression.Type, "Result", 2)
 		if len(args) != 2 || args[0].Type != "Json" || args[1].Type != "Int" || !ok || result[0] != "Json" || result[1] != "String" {
+			return unsupported()
+		}
+	case "json_object_get":
+		result, ok := container(expression.Type, "Result", 2)
+		if len(args) != 2 || args[0].Type != "Json" || args[1].Type != "String" || !ok || result[0] != "Json" || result[1] != "String" {
 			return unsupported()
 		}
 	case "json_bool":
@@ -1050,222 +1058,7 @@ func (builder *kirDirectBuilder) emitStructField(expression *KIRExpr) error {
 	}
 	field, index, ok := directKIRStructField(builder.metadata, builder.exprBase(expression).Type, expression.Field)
 	if !ok || field.Type != expression.Type {
-		return fmt.Errorf("invalid KIR executable: direct struct field %q is not in %q", expression.Field, builder.exprBase(expression).Type)
-	}
-	if err := builder.emitExpr(builder.exprBase(expression)); err != nil {
-		return err
-	}
-	builder.machine.code = append(builder.machine.code, 0x48, 0x8b, 0x80)
-	var offset [4]byte
-	binary.LittleEndian.PutUint32(offset[:], uint32((index+1)*8))
-	builder.machine.code = append(builder.machine.code, offset[:]...)
-	return nil
-}
-
-func (builder *kirDirectBuilder) emitStringPredicate(expression *KIRExpr, mode string) error {
-	if expression == nil || len(builder.exprArgs(expression)) != 2 || builder.exprArgs(expression)[0].Type != "String" || builder.exprArgs(expression)[1].Type != "String" {
-		return fmt.Errorf("direct KIR ELF %s expects two String arguments", mode)
-	}
-	if mode != "contains" && mode != "starts_with" && mode != "ends_with" {
-		return fmt.Errorf("direct KIR ELF does not lower string predicate %q", mode)
-	}
-	if err := builder.emitExpr(builder.exprArgs(expression)[0]); err != nil {
-		return err
-	}
-	builder.machine.code = append(builder.machine.code, 0x50)
-	if err := builder.emitExpr(builder.exprArgs(expression)[1]); err != nil {
-		return err
-	}
-	return builder.machine.emitStringPredicate(mode)
-}
-
-func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
-	if expression == nil || expression.CallTarget != "builtin:"+expression.Name {
-		return fmt.Errorf("invalid KIR executable: direct ELF builtin has no resolved target")
-	}
-	machine := builder.machine
-	args := builder.exprArgs(expression)
-	switch expression.Name {
-	case "json_kind":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		return machine.emitJSONKind()
-	case "json_is_null":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		return machine.emitJSONIsNull()
-	case "json_array_get":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		machine.code = append(machine.code, 0x50) // push rax
-		if err := builder.emitExpr(args[1]); err != nil {
-			return err
-		}
-		machine.code = append(machine.code, 0x49, 0x89, 0xc3, 0x41, 0x58) // r11=rax; pop r8
-		return machine.emitJSONArrayGet(machine.emitBoxCall)
-	case "json_bool":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		return machine.emitJSONBool(machine.emitBoxCall)
-	case "json_string":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		return machine.emitJSONString(machine.emitBoxCall)
-	case "json_array_len":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		return machine.emitJSONArrayLen(machine.emitBoxCall)
-	case "json_int":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		return machine.emitJSONInt(machine.emitBoxCall)
-	case "json_uint":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		return machine.emitJSONUInt(machine.emitBoxCall)
-	case "poly_register", "poly_reorder":
-		for _, argument := range args {
-			if err := builder.emitExpr(argument); err != nil {
-				return err
-			}
-			machine.code = append(machine.code, 0x50)
-		}
-		machine.code = append(machine.code, 0x5a, 0x5e, 0x5f)
-		operation := byte(0)
-		if expression.Name == "poly_reorder" {
-			operation = 1
-		}
-		if err := machine.emitPolyCall(operation); err != nil {
-			return err
-		}
-		return machine.emitPolyStatusResult(operation == 0)
-	case "poly_dispatch":
-		return builder.emitPolyDispatch(expression)
-	case "datetime_now":
-		return machine.emitDateTimeNow()
-	case "datetime_unix_ms":
-		return machine.emitUnixMilliseconds()
-	case "sleep_ms":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		return machine.emitSleepMS(builder.diag(expression, CatRuntime, "sleep duration cannot be negative"), func() error {
-			if builder.limits.MaxWallTimeMS == 0 {
-				return nil
-			}
-			return builder.emitTimeCheck(expression.Source, expression.Line, expression.Column)
-		})
-	case "yield_now":
-		if len(args) != 0 || expression.Type != "Nil" {
-			return fmt.Errorf("yield_now requires no arguments and returns Nil")
-		}
-		return machine.emitYieldNow()
-	case "thread_spawn", "task_group", "task_spawn", "task_group_cancel", "task_group_wait", "await", "await_timeout":
-		return builder.emitConcurrencyBuiltin(expression)
-	case "shared_new", "shared_read", "shared_write", "shared_swap":
-		return builder.emitSharedBuiltin(expression)
-	case "actor_channel", "actor_channel_with_capacity", "actor_send", "actor_try_receive", "actor_receive_timeout", "actor_close":
-		return builder.emitActorBuiltin(expression)
-	case "print", "println":
-		return builder.emitPrint(expression)
-	case "str":
-		return builder.emitStringCast(expression)
-	case "int":
-		return builder.emitIntCast(expression)
-	case "float", "sqrt":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		if args[0].Type == "Int" {
-			machine.emitFloatFromInt()
-		}
-		if expression.Name == "sqrt" {
-			return machine.emitFloatSqrt(builder.diag(expression, CatRuntime, "sqrt domain error"))
-		}
-		return nil
-	case "log", "log10", "log2":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		return machine.emitFloatLog(expression.Name, builder.diag(expression, CatRuntime, expression.Name+" domain error"))
-	case "exp":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		return machine.emitFloatExp(builder.diag(expression, CatRuntime, "exp result must be finite"))
-	case "sin", "cos", "tan":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		return machine.emitFloatTrig(expression.Name, builder.diag(expression, CatRuntime, expression.Name+" result must be finite"))
-	case "atan", "atan2":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		if expression.Name == "atan2" {
-			machine.code = append(machine.code, 0x50) // save y
-			if err := builder.emitExpr(args[1]); err != nil {
-				return err
-			}
-			machine.code = append(machine.code, 0x59, 0x48, 0x91) // pop y, exchange with x
-		}
-		return machine.emitFloatAtan(expression.Name == "atan2")
-	case "pow":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		machine.code = append(machine.code, 0x50)
-		if err := builder.emitExpr(args[1]); err != nil {
-			return err
-		}
-		machine.code = append(machine.code, 0x59, 0x48, 0x91)
-		return machine.emitFloatPow(builder.diag(expression, CatRuntime, "math result must be finite"))
-	case "floor", "ceil", "round", "trunc":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		return machine.emitFloatRounding(expression.Name, builder.diag(expression, CatRuntime, "rounded value is outside Int range"))
-	case "is_nan", "is_finite":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		value := uint64(0)
-		if expression.Name == "is_finite" {
-			value = 1
-		}
-		machine.emitMoveImmediate(value)
-		return nil
-	case "bool":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		machine.emitTruthValue(args[0].Type)
-		return nil
-	case "u8", "u16", "u32", "u64":
-		return builder.emitUnsignedCast(expression)
-	case "sign":
-		if err := builder.emitExpr(args[0]); err != nil {
-			return err
-		}
-		if args[0].Type == "Float" {
-			return machine.emitFloatSign()
-		}
-		machine.emitIntegerSign()
-		return nil
-	case "clamp":
-		if args[0].Type == "Float" {
-			return builder.emitFloatClampCall(expression, args)
-		}
-		return builder.emitIntegerClampCall(expression, args)
-	case "abs", "min", "max":
+		return fmt.Errorf("invalid KIR executable: direct stru…1942 tokens truncated…in", "max":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err
 		}

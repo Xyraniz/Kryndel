@@ -271,7 +271,7 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 			t.Fatalf("builtin capability matrix is missing %s on Linux x64", name)
 		}
 		wantCAOT, wantELF := "supported", "unsupported"
-		if name == "json_array_len" || name == "json_array_get" || name == "json_bool" || name == "json_is_null" || name == "json_kind" || name == "json_int" || name == "json_uint" || name == "json_string" {
+		if name == "json_array_len" || name == "json_array_get" || name == "json_bool" || name == "json_is_null" || name == "json_kind" || name == "json_object_get" || name == "json_int" || name == "json_uint" || name == "json_string" {
 			wantCAOT, wantELF = "unsupported", "supported"
 		}
 		if row.Interpreter != "supported" || row.CAOT != wantCAOT || row.ELFDirect != wantELF {
@@ -312,6 +312,10 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 	jsonArrayGetWindows := lookup["json_array_get/windows-x64"]
 	if jsonArrayGetWindows.CAOT != "unsupported" || jsonArrayGetWindows.ELFDirect != "unsupported" || jsonArrayGetWindows.PEDirect != "supported" {
 		t.Fatalf("unexpected Windows x64 json_array_get capability: %#v", jsonArrayGetWindows)
+	}
+	jsonObjectGetWindows := lookup["json_object_get/windows-x64"]
+	if jsonObjectGetWindows.CAOT != "unsupported" || jsonObjectGetWindows.ELFDirect != "unsupported" || jsonObjectGetWindows.PEDirect != "supported" {
+		t.Fatalf("unexpected Windows x64 json_object_get capability: %#v", jsonObjectGetWindows)
 	}
 	jsonIntWindows := lookup["json_int/windows-x64"]
 	if jsonIntWindows.CAOT != "unsupported" || jsonIntWindows.ELFDirect != "unsupported" || jsonIntWindows.PEDirect != "supported" {

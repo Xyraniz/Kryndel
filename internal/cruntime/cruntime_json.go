@@ -353,22 +353,6 @@ static KValue k_json_unwrap(KValue value) {
     memcpy(&k_jmp,&saved,sizeof(jmp_buf));
     return node;
 }
-static KValue k_json_wrap(KValue node) {
-    KBuf b; kb_init(&b); k_json_write(&b,node);
-    return kv_json_ownednode(node,b.buf,b.len);
-}
-static KValue k_json_object_get(KValue value, KValue key) {
-    KValue node=k_json_unwrap(value);
-    if (node.tag!=K_MAP) return kv_res(0,kv_cstr("JSON value is not an object"));
-    if (key.tag==K_STRING) {
-        for (size_t i=node.u.m.len;i>0;i--) {
-            KValue candidate=node.u.m.keys[i-1];
-            if (candidate.tag==K_STRING && candidate.u.s.len==key.u.s.len && !memcmp(candidate.u.s.data,key.u.s.data,key.u.s.len))
-                return kv_res(1,k_json_wrap(node.u.m.vals[i-1]));
-        }
-    }
-    return kv_res(0,kv_cstr("JSON object key not found"));
-}
 static int k_json_string_key_compare(const void *left, const void *right) {
     const KValue *a=(const KValue*)left, *b=(const KValue*)right;
     size_t n=a->u.s.len<b->u.s.len?a->u.s.len:b->u.s.len;

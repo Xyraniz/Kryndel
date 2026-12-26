@@ -33,14 +33,7 @@ func TestCAOTJSONAccessorsMatchInterpreter(t *testing.T) {
 	source := `fn main() -> Result[Nil, String] {
     let doc: Json = json_parse("{\"z\":1,\"a\":2,\"z\":3,\"name\":\"é\\n🙂<>&\",\"surrogate\":\"\\ud83d\\ude42\",\"unpaired\":\"\\ud800\",\"controls\":\"\\b\\f\",\"items\":[null,true,false,1.25,18446744073709551615]}")?
     println(json_stringify(doc))
-    let name: Json = json_object_get(doc, "name")?
-    let surrogate: Json = json_object_get(doc, "surrogate")?
-    let unpaired: Json = json_object_get(doc, "unpaired")?
-    let controls: Json = json_object_get(doc, "controls")?
-    println(json_kind(name))
-    println(json_kind(surrogate))
-    println(json_kind(unpaired))
-    println(json_kind(controls))
+    println(json_kind(doc))
     return ok(nil)
 }
 `
@@ -132,8 +125,6 @@ func TestCAOTJSONAccessorErrorsMatchInterpreter(t *testing.T) {
     let number: Json = json_parse("1")?
     let too_large_float: Json = json_parse("1e400")?
     let too_small_float: Json = json_parse("1e-4000")?
-    println(json_object_get(array, "missing"))
-    println(json_object_get(object, "missing"))
     println(json_float(number))
     println(json_float(too_large_float))
     println(json_float(too_small_float))
@@ -152,7 +143,7 @@ func TestCAOTJSONCanonicalKeyOrdering(t *testing.T) {
 	requireJSONNativeParity(t, source)
 }
 
-func TestCAOTJSONLargeObjectDuplicateKeysMatchInterpreter(t *testing.T) {
+func TestCAOTJSONLargeObjectDuplicateKeysCanonicalizeLikeInterpreter(t *testing.T) {
 	var document strings.Builder
 	document.Grow(200_000)
 	document.WriteByte('{')
@@ -167,8 +158,7 @@ func TestCAOTJSONLargeObjectDuplicateKeysMatchInterpreter(t *testing.T) {
 	document.WriteString(`,"same":1,"\u0073ame":2}`)
 	source := "fn main() -> Result[Nil, String] {\n" +
 		"    let doc: Json = json_parse(" + strconv.Quote(document.String()) + ")?\n" +
-		"    let value: Json = json_object_get(doc, \"same\")?\n" +
-		"    println(json_stringify(value))\n" +
+		"    println(json_stringify(doc))\n" +
 		"    return ok(nil)\n}\n"
 	requireJSONNativeParity(t, source)
 }
@@ -273,7 +263,6 @@ func TestDirectELFRejectsJSONBuiltinsWithExplicitDiagnostics(t *testing.T) {
 	builtins := map[string]string{
 		"json_parse":       `fn use() -> Result[Json, String] { return json_parse("null") }`,
 		"json_stringify":   `fn use(doc: Json) -> String { return json_stringify(doc) }`,
-		"json_object_get":  `fn use(doc: Json) -> Result[Json, String] { return json_object_get(doc, "x") }`,
 		"json_object_keys": `fn use(doc: Json) -> Result[Array[String], String] { return json_object_keys(doc) }`,
 		"json_float":       `fn use(doc: Json) -> Result[Float, String] { return json_float(doc) }`,
 	}
