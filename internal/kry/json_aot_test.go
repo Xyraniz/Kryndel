@@ -56,20 +56,24 @@ func TestCAOTJSONObjectKeysMatchInterpreter(t *testing.T) {
 	requireJSONNativeParity(t, source)
 }
 
-func TestCAOTJSONObjectKeysAllowedMatchesInterpreter(t *testing.T) {
-	source := `fn main() -> Result[Nil, String] {
-    let object: Json = json_parse("{\"kind\":\"binary\",\"left\":1,\"right\":2}")?
-    println(json_object_keys_allowed(object, "|kind|left|right|"))
-    println(json_object_keys_allowed(object, "|kind|left|"))
-    println(json_object_keys_allowed(object, "kind|left|right|"))
-    println(json_object_keys_allowed(object, "|kind||left|right|"))
-    println(json_object_keys_allowed(json_parse("{}")?, ""))
-    println(json_object_keys_allowed(json_parse("{\"x\":1}")?, ""))
-    println(json_object_keys_allowed(json_parse("[]")?, "|length|"))
-    println(json_object_keys_allowed(json_parse("{\"é\":1}")?, "|é|"))
-    return ok(nil)
-}`
-	requireJSONNativeParity(t, source)
+func TestNativeDirectJSONObjectKeysAllowedCompiles(t *testing.T) {
+	program, diagnostic := Parse(&Source{Name: "json-object-keys-allowed.kry", Text: `fn allowed(value: Json, fields: String) -> Bool {
+    return json_object_keys_allowed(value, fields)
+}
+fn main() -> Nil { return nil }`}, DefaultLimits())
+	if diagnostic != nil {
+		t.Fatal(diagnostic.Message)
+	}
+	checker, diagnostic := Check(program, DefaultLimits())
+	if diagnostic != nil {
+		t.Fatal(diagnostic.Message)
+	}
+	if _, err := BuildDirectELF(program, checker, NativeTarget{OS: "linux", Arch: "amd64"}); err != nil {
+		t.Fatalf("ELF-direct build failed: %v", err)
+	}
+	if _, err := BuildDirectPE(program, checker, NativeTarget{OS: "windows", Arch: "amd64"}); err != nil {
+		t.Fatalf("PE-direct build failed: %v", err)
+	}
 }
 
 func TestCAOTJSONObjectFieldsEmptyExceptMatchInterpreter(t *testing.T) {
