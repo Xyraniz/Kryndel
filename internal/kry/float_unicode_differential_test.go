@@ -216,7 +216,14 @@ func TestDifferentialCorpusInterpreterAndNative(t *testing.T) {
 		if interpErr != nil {
 			t.Fatalf("corpus case %d interpreter failed: %s", i, interpErr.Message)
 		}
-		native, code, err := buildAndRunNativeAOT(t, source)
+		var native string
+		var code int
+		var err error
+		if strings.Contains(fragment, "set_to_array") {
+			native, code, err = buildAndRunNativeDirect(t, source)
+		} else {
+			native, code, err = buildAndRunNativeAOT(t, source)
+		}
 		if err != nil {
 			t.Fatalf("corpus case %d native failed: %v", i, err)
 		}

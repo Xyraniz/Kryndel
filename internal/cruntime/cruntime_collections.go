@@ -126,16 +126,4 @@ static KValue k_map_remove(KValue m, KValue key) {
     for (size_t i=0;i<m.u.m.len;i++) if (!k_equal(m.u.m.keys[i],key)) { keys[n]=m.u.m.keys[i]; vals[n]=m.u.m.vals[i]; n++; }
     return kv_map(keys,vals,n);
 }
-static KValue k_set_remove(KValue st, KValue val) {
-    KValue *v=(KValue*)kalloc(sizeof(KValue)*(st.u.a.len?st.u.a.len:1));
-    size_t n=0;
-    for (size_t i=0;i<st.u.a.len;i++) if (!k_equal(st.u.a.items[i],val)) v[n++]=st.u.a.items[i];
-    return kv_set(v,n);
-}
-static KValue k_set_to_array(KValue st) {
-    size_t n=st.u.a.len;
-    KValue *v=(KValue*)kalloc(sizeof(KValue)*(n?n:1));
-    memcpy(v,st.u.a.items,sizeof(KValue)*n);
-    return kv_arr(v,n);
-}
 `

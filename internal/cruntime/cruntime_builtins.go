@@ -203,20 +203,6 @@ static KValue k_map_keys(KValue m) {
     for (size_t i=0;i<n;i++) p[i]=m.u.m.keys[i];
     return kv_arr(p,n);
 }
-static KValue k_set_contains(KValue s, KValue x) {
-    if (s.tag!=K_SET) kfail("set_contains expects Set[T]");
-    for (size_t i=0;i<s.u.a.len;i++) if (k_equal(s.u.a.items[i],x)) return kv_bool(1);
-    return kv_bool(0);
-}
-static KValue k_set_insert(KValue s, KValue x) {
-    if (s.tag!=K_SET) kfail("set_insert expects Set[T]");
-    for (size_t i=0;i<s.u.a.len;i++) if (k_equal(s.u.a.items[i],x)) return s;
-    size_t n=s.u.a.len+1;
-    KValue *p=(KValue*)kalloc(sizeof(KValue)*n);
-    memcpy(p,s.u.a.items,sizeof(KValue)*s.u.a.len); p[s.u.a.len]=x;
-    return kv_set(p,n);
-}
-static KValue k_set_len(KValue s) { if(s.tag!=K_SET) kfail("set_len expects Set[T]"); return kv_int((long long)s.u.a.len); }
 static KValue k_assert_eq(KValue a, KValue b) { if (!k_equal(a,b)) kfail("assertion failed: values are not equal"); return kv_nil(); }
 static KValue k_str(KValue v) { return k_display(v); }
 static KValue k_bool(KValue v) { return kv_bool(k_to_bool(v)); }
