@@ -60,10 +60,6 @@ type cgen struct {
 	fnBase string
 	// loopBases tracks the defer-stack depth at each enclosing loop.
 	loopBases []string
-	// polyFns lists the top-level fn(String) -> String handlers referenced by
-	// poly_register, in registration order, so the runtime dispatch table can
-	// be emitted as a static array of function pointers.
-	polyFns []*KIRFunction
 	// globals holds the names of top-level bindings, emitted as file-scope
 	// static KValue cells so functions can reference them.
 	globals map[string]bool
@@ -172,14 +168,12 @@ func generateCFromValidatedKIR(mir *ValidatedMIR, limits Limits, obfuscate bool)
 		return "", err
 	}
 	g.planFunctionBodyNames()
-	g.collectPolyHandlers()
 	g.collectGlobals()
 
 	g.emitRuntime()
 	g.emitGlobals()
 	g.emitMetadata()
 	g.emitPrototypes()
-	g.emitPolyTable()
 	g.emitFunctions()
 	g.emitMain()
 	if g.unsupported != "" {
@@ -535,23 +529,6 @@ func (g *cgen) fail(format string, args ...any) {
 	}
 }
 
-// collectPolyHandlers records every top-level fn(String) -> String so the
-// runtime dispatch table can resolve handler names dynamically (the name may
-// be passed through a wrapper function rather than written as a literal).
-func (g *cgen) collectPolyHandlers() {
-	for _, f := range g.functions {
-		if g.functionNeedsSpecialization(f) {
-			continue
-		}
-		if f.Receiver != "" || len(f.Params) != 1 {
-			continue
-		}
-		if f.Params[0].Type == "String" && f.Return == "String" {
-			g.polyFns = append(g.polyFns, f)
-		}
-	}
-}
-
 // collectGlobals records top-level let/const bindings so they can be emitted
 // as file-scope cells and referenced from functions.
 func (g *cgen) collectGlobals() {
@@ -597,34 +574,6 @@ func (g *cgen) emitPrototypes() {
 		fmt.Fprintf(&g.buf, "static KValue %s(void);\n", instance.symbol)
 		fmt.Fprintf(&g.buf, "static KValue %s(void);\n", g.functionBodyNames[instance.symbol])
 	}
-}
-
-// emitPolyTable emits the handler name table and function-pointer table used
-// by poly_register/poly_dispatch.
-func (g *cgen) emitPolyTable() {
-	fmt.Fprintf(&g.buf, "static const char *k_poly_names_data[%d] = {", len(g.polyFns)+1)
-	for i, f := range g.polyFns {
-		if i > 0 {
-			g.buf.WriteString(", ")
-		}
-		g.buf.WriteString(cString(f.Name))
-	}
-	if len(g.polyFns) == 0 {
-		g.buf.WriteString("0")
-	}
-	g.buf.WriteString("};\n")
-	fmt.Fprintf(&g.buf, "static KValue (*k_poly_fns_data[%d])(void) = {", len(g.polyFns)+1)
-	for i, f := range g.polyFns {
-		if i > 0 {
-			g.buf.WriteString(", ")
-		}
-		g.buf.WriteString(g.fnName[f])
-	}
-	if len(g.polyFns) == 0 {
-		g.buf.WriteString("0")
-	}
-	g.buf.WriteString("};\n")
-	fmt.Fprintf(&g.buf, "static int k_poly_nfns_data = %d;\n", len(g.polyFns))
 }
 
 func (g *cgen) emitRuntime() {
@@ -757,9 +706,6 @@ func (g *cgen) emitMain() {
 	fmt.Fprintf(&g.buf, "  k_max_wall_ms = %dLL;\n", wallMS)
 	g.buf.WriteString("  k_structs = k_structs_data;\n")
 	g.buf.WriteString("  k_enums = k_enums_data;\n")
-	g.buf.WriteString("  k_poly_names = k_poly_names_data;\n")
-	g.buf.WriteString("  k_poly_fns = k_poly_fns_data;\n")
-	g.buf.WriteString("  k_poly_nfns = k_poly_nfns_data;\n")
 	g.buf.WriteString("  if (setjmp(k_jmp)) { k_sqlite_cleanup(); k_tcp_cleanup(); fflush(stdout); fprintf(stderr, \"kryndel: %s\\n\", k_errbuf); return 1; }\n")
 	g.buf.WriteString("  k_runtime_deadline_ms = k_max_wall_ms > 0 ? k_tcp_deadline_after(k_tcp_now_ms(), (unsigned long long)k_max_wall_ms) : 0ULL;\n")
 	g.buf.WriteString("  int _fb = k_ndefers;\n")
@@ -1526,28 +1472,9 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_json_string_value(%s)", arg(0))
 	case "json_float":
 		return fmt.Sprintf("k_json_to_float(%s)", arg(0))
-	case "poly_register":
-		return g.polyRegister(e)
-	case "poly_reorder":
-		return g.polyReorder(e)
-	case "poly_dispatch":
-		return fmt.Sprintf("k_poly_dispatch(%s, %s)", arg(0), arg(1))
 	}
 	g.fail("builtin '%s' is not supported by the C AOT backend; use the interpreter for this host integration", b.Name)
 	return "kv_nil()"
-}
-
-// polyRegister lowers poly_register(slot, handler, priority). The checker has
-// already constrained handler to an unambiguous literal function name.
-func (g *cgen) polyRegister(e *KIRExpr) string {
-	args := g.expressionEdges(e, func(row MIRExpression) MIRNodeRefList { return row.Args })
-	return fmt.Sprintf("k_poly_register(%s, %s, %s)", g.expr(args[0]), g.expr(args[1]), g.expr(args[2]))
-}
-
-// polyReorder lowers poly_reorder(slot, handler, before).
-func (g *cgen) polyReorder(e *KIRExpr) string {
-	args := g.expressionEdges(e, func(row MIRExpression) MIRNodeRefList { return row.Args })
-	return fmt.Sprintf("k_poly_reorder(%s, %s, %s)", g.expr(args[0]), g.expr(args[1]), g.expr(args[2]))
 }
 
 // cString renders a Go string as a C string literal.
