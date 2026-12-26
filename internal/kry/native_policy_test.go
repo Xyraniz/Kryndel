@@ -298,6 +298,12 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 	if row := lookup["string_format/linux-x64"]; row.CAOT != "unsupported" || row.ELFDirect != "supported" || row.PEDirect != "supported" {
 		t.Fatalf("unexpected string_format capability after C retirement: %#v", row)
 	}
+	if row := lookup["env_get/linux-x64"]; row.CAOT != "unsupported" || row.ELFDirect != "supported" || row.PEDirect != "unsupported" {
+		t.Fatalf("unexpected env_get capability after C retirement: %#v", row)
+	}
+	if row := lookup["env_get/windows-x64"]; row.CAOT != "unsupported" || row.ELFDirect != "unsupported" || row.PEDirect != "supported" {
+		t.Fatalf("unexpected Windows env_get capability after C retirement: %#v", row)
+	}
 	filesystemBuiltins := []string{
 		"fs_read_text", "fs_write_text", "fs_read_bytes", "fs_write_bytes", "fs_exists",
 		"fs_read_dir", "fs_create_dir", "fs_create_dir_all", "fs_remove_file", "fs_remove_dir_all",

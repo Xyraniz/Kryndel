@@ -35,6 +35,8 @@ Eighth retired family: direct ELF and PE now own `substring`, `string_slice`, `s
 
 Ninth retired family: both direct backends now own all 20 filesystem builtins, including reads and writes, directory operations, metadata, path helpers, and temporary files. The C lowering and its filesystem runtime have been removed, and filesystem differentials now build direct ELF or PE.
 
+Tenth retired family: `env_get` now uses the direct ELF and PE implementations. Its C lowering and helper are removed.
+
 On Windows, Linux/amd64 native builds use `x86_64-linux-gnu-gcc` and Linux/arm64 builds use `aarch64-linux-gnu-gcc` when the selected compiler is on `PATH`. If it is missing and WSL2 has the `Ubuntu` distribution with that compiler, the builder automatically invokes it and translates temporary paths into `/mnt/<drive>/...`; `KRY_WSL_DISTRO` selects another distribution. Windows PE builds currently support amd64 and use the configured MinGW-capable `gcc` on Windows. The test suite executes the ELF AOT parity tests on Linux/amd64 and validates PE/ELF headers on Windows.
 
 Darwin amd64 and arm64 builds use `--format=macho` with the generated-C AOT subset and require a matching native macOS host. Cross-compiling Mach-O is not configured.
@@ -195,7 +197,7 @@ matrix reports lowering coverage, and parity still depends on the targeted
 regression tests for each operation. The C AOT backend supports functions,
 recursion, `if`/`else`, `while`,
 `for`, `match`, structs, enums, arrays, maps, sets, strings, bytes, `Option`,
-`Result`, the `?` operator, and the pure, environment, JSON, crypto,
+`Result`, the `?` operator, and the pure, JSON, crypto,
 process and timing builtins. It also supports runtime polymorphism
 (`poly_register`, `poly_reorder`, `poly_dispatch`). Host-integrated builtins are
 added to the native support matrix only when the generated C runtime has an

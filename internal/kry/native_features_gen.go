@@ -34,7 +34,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"crypto_sha384":                   {},
 	"crypto_sha512":                   {},
 	"crypto_xor":                      {},
-	"env_get":                         {},
 	"err":                             {},
 	"float":                           {},
 	"hex_decode":                      {},

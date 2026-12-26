@@ -1518,8 +1518,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_set_insert(%s, %s)", arg(0), arg(1))
 	case "set_len":
 		return fmt.Sprintf("k_set_len(%s)", arg(0))
-	case "env_get":
-		return fmt.Sprintf("k_env_get(%s)", arg(0))
 	case "http_request":
 		return fmt.Sprintf("k_http_request(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "tcp_connect":
