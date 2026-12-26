@@ -96,6 +96,25 @@ func directPEMapTypes(name string) (string, string, bool) {
 	return arguments[0], arguments[1], true
 }
 
+func directPELenKind(name string) (string, bool) {
+	switch name {
+	case "String", "Bytes":
+		return name, true
+	}
+	kind, arguments, composite := parseKIRContainerType(name)
+	if !composite {
+		return "", false
+	}
+	switch kind {
+	case "Array", "Set":
+		return kind, len(arguments) == 1
+	case "Map":
+		return kind, len(arguments) == 2
+	default:
+		return "", false
+	}
+}
+
 func directPEOptionElementType(name string) (string, bool) {
 	kind, arguments, composite := parseKIRContainerType(name)
 	if !composite || len(arguments) != 1 {

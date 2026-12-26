@@ -36,14 +36,5 @@ static int k_utf8_valid(const char *s, size_t len) {
 
 /* ---- conversions ------------------------------------------------------- */
 /* ---- pure builtins ----------------------------------------------------- */
-static KValue k_len(KValue v) {
-    switch (v.tag) {
-    case K_STRING: return kv_int((long long)k_utf8_count(v.u.s.data,v.u.s.len));
-    case K_BYTES: return kv_int((long long)v.u.s.len);
-    case K_ARRAY: case K_SET: return kv_int((long long)v.u.a.len);
-    case K_MAP: return kv_int((long long)v.u.m.len);
-    }
-    kfail("len expects String, Array, or Bytes"); return kv_nil();
-}
 static KValue k_str(KValue v) { return k_display(v); }
 `

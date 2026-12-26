@@ -2096,14 +2096,11 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return nil
 		case "builtin:len":
 			if len(expression.Args) != 1 || !expression.Args[0].Present || expression.Type != "Int" {
-				return fmt.Errorf("direct PE len requires one String or scalar array")
+				return fmt.Errorf("direct PE len requires one String, Bytes, Array, Map or Set")
 			}
 			argumentType := arena.Expressions[expression.Args[0].Index].Value.Type
-			_, array := directPEArrayElementType(argumentType)
-			_, _, isMap := directPEMapTypes(argumentType)
-			_, isSet := directPESetElementType(argumentType)
-			if argumentType != "String" && argumentType != "Bytes" && !array && !isMap && !isSet {
-				return fmt.Errorf("direct PE len supports String, Bytes, scalar arrays, maps and sets")
+			if _, ok := directPELenKind(argumentType); !ok {
+				return fmt.Errorf("direct PE len supports String, Bytes, arrays, maps and sets")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:array_sum":
@@ -2358,11 +2355,19 @@ func kirPEType(name string) *Type {
 
 func directPETypeNameInArena(name string, allowNil bool, arena *KIRArena) bool {
 	metadata := kirMetadataFromArena(arena)
-	if directPETypeName(name, allowNil) || findKIREnum(metadata, name) != nil || directKIRStruct(metadata, name) != nil {
+	if findKIREnum(metadata, name) != nil || directKIRStruct(metadata, name) != nil {
 		return true
 	}
 	kind, arguments, composite := parseKIRContainerType(name)
-	return composite && (kind == "Shared" || kind == "Actor" || kind == "Thread") && len(arguments) == 1 && directPETypeNameInArena(arguments[0], true, arena)
+	if composite {
+		switch kind {
+		case "Array", "Option", "Set", "Shared", "Actor", "Thread":
+			return len(arguments) == 1 && directPETypeNameInArena(arguments[0], true, arena)
+		case "Map", "Result":
+			return len(arguments) == 2 && directPETypeNameInArena(arguments[0], true, arena) && directPETypeNameInArena(arguments[1], true, arena)
+		}
+	}
+	return directPETypeName(name, allowNil)
 }
 
 func kirPETypeInArena(name string, arena *KIRArena) *Type {
@@ -3901,11 +3906,15 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			if err != nil {
 				return err
 			}
-			if _, _, isMap := directPEMapTypes(argument.Type); isMap {
+			kind, ok := directPELenKind(argument.Type)
+			if !ok {
+				return fmt.Errorf("direct PE len does not support %s", argument.Type)
+			}
+			if kind == "Map" {
 				lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x8b, 0x00, 0x48, 0xd1, 0xe8)
 				return nil
 			}
-			if _, isSet := directPESetElementType(argument.Type); isSet {
+			if kind == "Set" || kind == "Array" || kind == "Bytes" {
 				lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x8b, 0x00)
 				return nil
 			}

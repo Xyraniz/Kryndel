@@ -36,9 +36,6 @@ func validateBuiltinSignatureWithConstraints(builtin Builtin, argumentTypes []st
 		if parseErr != nil {
 			return fmt.Errorf("builtin %q argument %d: %w", builtin.Name, index+1, parseErr)
 		}
-		if builtin.Name == "len" && index == 0 && builtinLenAcceptsMapOrSet(actual) {
-			continue
-		}
 		if matchErr := matchBuiltinTypePattern(builtin.Name, signature.arguments[index].typePattern, actual, bindings, choices, genericConstraints); matchErr != nil {
 			return fmt.Errorf("builtin %q argument %d has type %q: %w", builtin.Name, index+1, encoded, matchErr)
 		}
@@ -63,9 +60,6 @@ func builtinSignatureContextualRules(name string) []string {
 }
 
 var builtinContextualRules = map[string][]string{
-	"len": {
-		"the checker also accepts Map[K,V] and Set[T], omitted from Builtin.Signature",
-	},
 	"none": {
 		"the source checker requires an Option[T] result context",
 	},
@@ -560,18 +554,4 @@ func builtinTypePatternString(pattern *builtinTypePattern) string {
 		parts[index] = builtinTypePatternString(parameter)
 	}
 	return pattern.name + "[" + strings.Join(parts, ",") + "]"
-}
-
-func builtinLenAcceptsMapOrSet(actual *TypeSpec) bool {
-	if actual == nil || actual.Function {
-		return false
-	}
-	switch actual.Name {
-	case "Map":
-		return len(actual.Params) == 2
-	case "Set":
-		return len(actual.Params) == 1
-	default:
-		return false
-	}
 }

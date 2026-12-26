@@ -219,7 +219,7 @@ func TestDifferentialCorpusInterpreterAndNative(t *testing.T) {
 		var native string
 		var code int
 		var err error
-		if strings.Contains(fragment, "set_to_array") || strings.Contains(fragment, "float(") || strings.Contains(fragment, "some(") {
+		if strings.Contains(fragment, "set_to_array") || strings.Contains(fragment, "float(") || strings.Contains(fragment, "some(") || strings.Contains(fragment, "len(") {
 			native, code, err = buildAndRunNativeDirect(t, source)
 		} else {
 			native, code, err = buildAndRunNativeAOT(t, source)
@@ -238,15 +238,15 @@ func TestDifferentialCorpusInterpreterAndNative(t *testing.T) {
 	}{
 		{
 			name: "json_map_format",
-			source: `fn json_size(source: String) -> Result[Int, String] {
+			source: `fn json_text(source: String) -> Result[String, String] {
     let document: Json = json_parse(source)?
-    return ok(len(json_stringify(document)))
+    return ok(json_stringify(document))
 }
 fn main() -> Nil {
-    match json_size("{\"items\":[3,5,8]}") {
-        ok(size) => {
-            let scores: Map[String, Int] = {"answer": size}
-            println("json=" + str(size) + " map=" + str(scores))
+    match json_text("{\"items\":[3,5,8]}") {
+        ok(serialized) => {
+            let scores: Map[String, String] = {"answer": serialized}
+            println("json=" + serialized + " map=" + str(scores))
         }
         err(problem) => { println(problem) }
     }

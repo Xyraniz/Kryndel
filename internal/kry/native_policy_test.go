@@ -295,6 +295,12 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 	if jsonWindows.CAOT != "supported" || jsonWindows.ELFDirect != "unsupported" || jsonWindows.SelfHosted != "unsupported" {
 		t.Fatalf("unexpected Windows x64 json_parse capability: %#v", jsonWindows)
 	}
+	if row := lookup["len/linux-x64"]; row.CAOT != "unsupported" || row.ELFDirect != "supported" {
+		t.Fatalf("unexpected Linux x64 len capability after C retirement: %#v", row)
+	}
+	if row := lookup["len/windows-x64"]; row.CAOT != "unsupported" || row.PEDirect != "supported" {
+		t.Fatalf("unexpected Windows x64 len capability after C retirement: %#v", row)
+	}
 	jsonBoolWindows := lookup["json_bool/windows-x64"]
 	if jsonBoolWindows.CAOT != "unsupported" || jsonBoolWindows.ELFDirect != "unsupported" || jsonBoolWindows.PEDirect != "supported" {
 		t.Fatalf("unexpected Windows x64 json_bool capability: %#v", jsonBoolWindows)
