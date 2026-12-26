@@ -2,6 +2,7 @@ package kry
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"math"
 	"strings"
@@ -1030,6 +1031,16 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return err
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[1], false, functions)
+		case "builtin:json_object_keys":
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 1 || !ok || success != "Array[String]" || failure != "String" {
+				return fmt.Errorf("direct PE json_object_keys requires one Json and returns Result[Array[String],String]")
+			}
+			value, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || value == nil || value.Type != "Json" {
+				return fmt.Errorf("direct PE json_object_keys requires one Json and returns Result[Array[String],String]")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:json_object_keys_allowed":
 			if len(expression.Args) != 2 || expression.Type != "Bool" {
 				return fmt.Errorf("direct PE json_object_keys_allowed requires Json and String and returns Bool")
@@ -3172,8 +3183,19 @@ func (lowerer *kirPEMachine) emitScalarConstant(value KIRValue) error {
 		} else {
 			lowerer.machine.emitMoveImmediate(0)
 		}
-	case "string", "json":
+	case "string":
 		lowerer.machine.emitStringAddress(value.String)
+	case "json":
+		// Json constants enter KIR as raw text. Canonicalize valid constants at
+		// the native boundary so object-key limits can count distinct members
+		// before allocating; invalid text remains available for runtime errors.
+		text := value.String
+		if raw, err := decodeJSONNode(text); err == nil {
+			if canonical, err := json.Marshal(normalizeJSON(raw)); err == nil {
+				text = string(canonical)
+			}
+		}
+		lowerer.machine.emitStringAddress(text)
 	default:
 		return fmt.Errorf("direct PE does not support constant kind %s", value.Kind)
 	}
@@ -3401,6 +3423,15 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			}
 			lowerer.machine.code = append(lowerer.machine.code, 0x49, 0x89, 0xc1, 0x41, 0x58) // r9=rax; pop r8
 			return lowerer.machine.emitJSONObjectGet(func(tag uint64) error { return lowerer.emitBox(byte(tag)) })
+		case "builtin:json_object_keys":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			return lowerer.machine.emitJSONObjectKeys(
+				func(tag uint64) error { return lowerer.emitBox(byte(tag)) },
+				func() error { return lowerer.emitArrayAllocFromLength() },
+				lowerer.maxArrayElements,
+			)
 		case "builtin:json_object_keys_allowed":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

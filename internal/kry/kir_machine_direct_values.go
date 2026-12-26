@@ -67,6 +67,11 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if len(args) != 2 || args[0].Type != "Json" || args[1].Type != "String" || !ok || result[0] != "Json" || result[1] != "String" {
 			return unsupported()
 		}
+	case "json_object_keys":
+		result, ok := container(expression.Type, "Result", 2)
+		if !singleArg() || args[0].Type != "Json" || !ok || result[0] != "Array[String]" || result[1] != "String" {
+			return unsupported()
+		}
 	case "json_object_keys_allowed":
 		if len(args) != 2 || args[0].Type != "Json" || args[1].Type != "String" || expression.Type != "Bool" {
 			return unsupported()
@@ -1133,6 +1138,11 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		}
 		machine.code = append(machine.code, 0x49, 0x89, 0xc1, 0x41, 0x58) // r9=rax; pop r8
 		return machine.emitJSONObjectGet(machine.emitBoxCall)
+	case "json_object_keys":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		return machine.emitJSONObjectKeys(machine.emitBoxCall, machine.emitArrayAllocCall, builder.limits.MaxArrayElements)
 	case "json_object_keys_allowed":
 		if err := builder.emitExpr(args[0]); err != nil {
 			return err

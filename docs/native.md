@@ -288,25 +288,29 @@ checking the instruction limit on each step.
 
 Direct ELF and PE lower `json_array_get`, `json_array_len`, `json_bool`,
 `json_int`, `json_is_null`, `json_kind`, `json_object_fields_empty_except`,
-`json_object_get`, `json_object_keys_allowed`, `json_string`, `json_stringify`,
-and `json_uint` from validated `Json` slices. `json_stringify` returns the
-validated serialized slice. `json_array_len` counts root items without building
-a tree; `json_object_fields_empty_except` streams object keys, accepts missing
-or null candidate fields, and permits an empty array for names listed in
-`empty_array_fields`. Escaped keys are decoded before comparison and the last
-duplicate value decides the result. `json_int` and `json_uint` parse decimal
-integers with checked overflow, with `json_uint` retaining the full UInt64
-range. The scalar checks skip surrounding JSON whitespace and preserve the
-interpreter's type and range errors.
+`json_object_get`, `json_object_keys`, `json_object_keys_allowed`, `json_string`,
+`json_stringify`, and `json_uint` from validated `Json` slices.
+`json_stringify` returns the validated serialized slice. `json_array_len` counts
+root items without building a tree; `json_object_fields_empty_except` streams
+object keys, accepts missing or null candidate fields, and permits an empty
+array for names listed in `empty_array_fields`. Escaped keys are decoded before
+comparison and the last duplicate value decides the result. `json_int` and
+`json_uint` parse decimal integers with checked overflow, with `json_uint`
+retaining the full UInt64 range. The scalar checks skip surrounding JSON
+whitespace and preserve the interpreter's type and range errors.
+`json_object_keys` decodes keys, sorts them by UTF-8 byte order, removes
+duplicate decoded names, and applies the configured array-element limit before
+allocating its result.
 
-C AOT still owns `json_parse`, `json_object_keys`, and `json_float`; these are
-the remaining JSON builtins without direct ELF or PE lowering. Its parser
+The C AOT implementation of `json_object_keys` remains until native parity is
+verified. C AOT still owns `json_parse` and `json_float`; these are the
+remaining JSON builtins without direct ELF or PE lowering. Its parser
 canonicalizes output, replaces invalid UTF-8 and unpaired surrogate escapes
 with U+FFFD, keeps the last duplicate object key, and rejects documents nested
-deeper than 256 containers. `json_object_keys` returns sorted unique member
-names and respects the configured array-element limit. Direct builds reject
-the three remaining operations with a builtin-specific diagnostic until their
-native lowering is complete.
+deeper than 256 containers. Native `json_parse` must preserve this canonical
+`Json` representation so object-key limits count distinct names before
+allocation. Direct builds still reject `json_parse` and `json_float` with a
+builtin-specific diagnostic until their native lowering is complete.
 
 C AOT also implements the TCP client builtins `tcp_connect`, `tcp_send`,
 `tcp_receive`, and `tcp_close` for Linux amd64/arm64 and Windows amd64.
