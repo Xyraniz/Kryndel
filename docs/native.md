@@ -13,6 +13,10 @@ Kryndel exposes three distinct products. `kry run` checks source and enters the 
 
 The executable does not require C, Python, Rust, Node.js, or an equivalent runtime to execute interpreted Kryndel programs. Building the Go toolchain requires Go and the modules listed in `go.mod`; Go builds include those dependencies in the resulting executable. Windows webcam capture additionally uses the external `ffmpeg` executable. Host integrations that need Go libraries or platform frameworks are rejected by native backends with their builtin name instead of embedding or invoking the VM.
 
+## Gradual C AOT retirement
+
+Port native coverage one builtin or language feature at a time. Keep its generated-C implementation while any target promised by C AOT still lacks equivalent direct support. Retire that C path only after native output matches successful results and failure behavior across those targets; compare the existing runtime and memory benchmarks before changing the default build route. Explicit direct formats continue to reject unsupported source before writing an artifact, and `kry capabilities --builtins` remains the source of truth for current backend coverage.
+
 On Windows, Linux/amd64 native builds use `x86_64-linux-gnu-gcc` and Linux/arm64 builds use `aarch64-linux-gnu-gcc` when the selected compiler is on `PATH`. If it is missing and WSL2 has the `Ubuntu` distribution with that compiler, the builder automatically invokes it and translates temporary paths into `/mnt/<drive>/...`; `KRY_WSL_DISTRO` selects another distribution. Windows PE builds currently support amd64 and use the configured MinGW-capable `gcc` on Windows. The test suite executes the ELF AOT parity tests on Linux/amd64 and validates PE/ELF headers on Windows.
 
 Darwin amd64 and arm64 builds use `--format=macho` with the generated-C AOT subset and require a matching native macOS host. Cross-compiling Mach-O is not configured.
