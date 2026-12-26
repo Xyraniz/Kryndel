@@ -3,12 +3,6 @@ package kry
 
 var generatedCAOTBuiltinCases = map[string]struct{}{
 	"abs":                             {},
-	"actor_channel":                   {},
-	"actor_channel_with_capacity":     {},
-	"actor_close":                     {},
-	"actor_receive_timeout":           {},
-	"actor_send":                      {},
-	"actor_try_receive":               {},
 	"array_concat":                    {},
 	"array_contains":                  {},
 	"array_drop":                      {},
@@ -138,10 +132,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"set_len":                         {},
 	"set_remove":                      {},
 	"set_to_array":                    {},
-	"shared_new":                      {},
-	"shared_read":                     {},
-	"shared_swap":                     {},
-	"shared_write":                    {},
 	"sign":                            {},
 	"sin":                             {},
 	"sleep_ms":                        {},

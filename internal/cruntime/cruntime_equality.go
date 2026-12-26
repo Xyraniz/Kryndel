@@ -31,9 +31,7 @@ static int k_equal(KValue a, KValue b) {
         return !a.u.opt.present || k_equal(*a.u.opt.inner,*b.u.opt.inner);
     case K_RESULT:
         return a.u.res.ok==b.u.res.ok && k_equal(*a.u.res.inner,*b.u.res.inner);
-    case K_SHARED: return a.u.sh.cell==b.u.sh.cell;
     case K_TCP: return a.u.tcp.socket==b.u.tcp.socket;
-    case K_ACTOR: case K_CHANNEL: return a.u.ac.ch==b.u.ac.ch;
     case K_THREAD: case K_TASKGROUP: return a.u.hd.h==b.u.hd.h;
     }
     return 0;

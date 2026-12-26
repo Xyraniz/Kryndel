@@ -162,23 +162,21 @@ available only for its documented subset and rejects unsupported source before
 emitting an executable. `--format=c` emits C source for inspection or later use
 with a separately managed toolchain; this command itself does not invoke one.
 
-The C AOT runtime implements immutable values with an arena budget, checked
-arithmetic, and per-block `defer` unwinding for its accepted subset. Those
-implementation choices do not establish parity for every interpreter input;
-the capability matrix reports lowering coverage, and parity still depends on
-the targeted regression tests for each operation. The backend supports
-functions, recursion, `if`/`else`, `while`,
+Direct ELF and PE now own `Shared[T]` cells and actor mailboxes; the C AOT
+route no longer lowers those builtins. The C AOT runtime implements immutable
+values with an arena budget, checked arithmetic, and per-block `defer`
+unwinding for its accepted subset. Those implementation choices do not
+establish parity for every interpreter input; the capability matrix reports
+lowering coverage, and parity still depends on the targeted regression tests
+for each operation. The C AOT backend supports functions, recursion,
+`if`/`else`, `while`,
 `for`, `match`, structs, enums, arrays, maps, sets, strings, bytes, `Option`,
 `Result`, the `?` operator, and the pure, filesystem, environment, JSON, crypto,
-process and timing builtins. It also supports the deterministic concurrency
-surface: `shared_new`/`shared_read`/`shared_write`/`shared_swap`, actor
-mailboxes (`actor_channel`, `actor_send`, `actor_try_receive`,
-`actor_receive_timeout`, `actor_close`), task groups (`task_group`,
+process and timing builtins. It also supports task groups (`task_group`,
 `task_spawn`, `task_group_cancel`, `task_group_wait`), worker threads
 (`thread_spawn`, `await`, `await_timeout`) and runtime polymorphism
 (`poly_register`, `poly_reorder`, `poly_dispatch`). Because values are
-immutable, shared cells are heap pointers and actor mailboxes are FIFO queues;
-worker threads are not executed concurrently but are run on demand by `await`,
+immutable, worker threads are not executed concurrently but are run on demand by `await`,
 which preserves the observable result for the deterministic subset. Host-
 integrated builtins are added to the native support matrix only when the
 generated C runtime has an implementation for the selected target; until then

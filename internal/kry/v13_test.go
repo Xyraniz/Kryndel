@@ -539,13 +539,11 @@ func TestNativeBackendExtendedBuiltins(t *testing.T) {
 	}
 }
 
-// TestNativeBackendConcurrency builds a program that exercises shared cells,
-// actors, task groups, threads and runtime polymorphism natively and checks the
-// output matches the interpreter byte-for-byte.
+// TestNativeBackendConcurrency keeps the remaining C AOT worker and task-group
+// routes covered while the direct backends own shared cells and actor mailboxes.
 func TestNativeBackendConcurrency(t *testing.T) {
 	src := `fn worker() -> Int {
-    shared_write(shared, 7)
-    return shared_read(shared)
+    return 7
 }
 fn first() -> Int { return 4 }
 fn second() -> Int { return 8 }
@@ -557,21 +555,9 @@ fn show(slot: String) -> Nil {
         err(message) => { println("error: " + message) }
     }
 }
-let shared: Shared[Int] = shared_new(0)
 let thread: Thread[Int] = thread_spawn("worker")
 let result: Int = await(thread)
 println(result)
-println(shared_read(shared))
-let old: Int = shared_swap(shared, 9)
-println(old)
-println(shared_read(shared))
-let actor: Actor[Int] = actor_channel()
-actor_send(actor, 5)
-match actor_try_receive(actor) {
-    ok(v) => { println(v) }
-    err(e) => { println(e) }
-}
-actor_close(actor)
 let group: TaskGroup = task_group()
 let a: Thread[Int] = task_spawn(group, "first")
 let b: Thread[Int] = task_spawn(group, "second")
@@ -594,7 +580,7 @@ show("format")
 	if err != nil {
 		t.Fatalf("concurrency builtins must be supported by the native backend: %v", err)
 	}
-	want := "7\n7\n7\n9\n5\ngroup ok\n12\nprefix:value\nvalue:suffix\n"
+	want := "7\ngroup ok\n12\nprefix:value\nvalue:suffix\n"
 	if interpreted != want || status != 0 || native != interpreted {
 		t.Fatalf("native concurrency output mismatch:\ninterpreter: %q\nAOT (%d): %q\nwant %q", interpreted, status, native, want)
 	}

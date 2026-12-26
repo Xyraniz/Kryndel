@@ -1768,26 +1768,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_sign(%s)", arg(0))
 	case "clamp":
 		return fmt.Sprintf("k_clamp(%s, %s, %s)", arg(0), arg(1), arg(2))
-	case "shared_new":
-		return fmt.Sprintf("k_shared_new(%s)", arg(0))
-	case "shared_read":
-		return fmt.Sprintf("k_shared_read(%s)", arg(0))
-	case "shared_write":
-		return fmt.Sprintf("k_shared_write(%s, %s)", arg(0), arg(1))
-	case "shared_swap":
-		return fmt.Sprintf("k_shared_swap(%s, %s)", arg(0), arg(1))
-	case "actor_channel":
-		return "k_actor_channel()"
-	case "actor_channel_with_capacity":
-		return fmt.Sprintf("k_actor_channel_cap(%s)", arg(0))
-	case "actor_send":
-		return fmt.Sprintf("k_actor_send(%s, %s)", arg(0), arg(1))
-	case "actor_try_receive":
-		return fmt.Sprintf("k_actor_try_receive(%s)", arg(0))
-	case "actor_receive_timeout":
-		return fmt.Sprintf("k_actor_receive_timeout(%s, %s)", arg(0), arg(1))
-	case "actor_close":
-		return fmt.Sprintf("k_actor_close(%s)", arg(0))
 	case "task_group":
 		return "k_task_group()"
 	case "task_spawn":

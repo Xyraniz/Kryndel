@@ -121,8 +121,6 @@ struct KValue {
         KEnum en;
         struct { int present; KValue *inner; } opt;
         struct { int ok; KValue *inner; } res;
-        struct { KValue *cell; } sh;
-        struct { struct KChan *ch; } ac;
         struct { struct KHandle *h; } hd;
         struct { KTcpSocket *socket; } tcp;
         struct { KSQLiteHandle *database; } sqlite;
@@ -140,7 +138,7 @@ static _Thread_local int k_tail_pending = 0;
 
 enum { K_NIL=0, K_INT, K_FLOAT, K_BOOL, K_STRING, K_BYTES, K_ARRAY,
        K_STRUCT, K_ENUM, K_OPTION, K_RESULT, K_MAP, K_SET, K_JSON,
-       K_SHARED, K_ACTOR, K_THREAD, K_TASKGROUP, K_CHANNEL,
+       K_THREAD, K_TASKGROUP,
        K_UINT, K_JSON_NUMBER, K_TCP, K_SQLITE };
 
 static KValue kv_nil(void) { KValue v; memset(&v,0,sizeof(v)); v.tag=K_NIL; return v; }
