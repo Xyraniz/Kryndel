@@ -436,6 +436,14 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !ok || resultTypes[0] != "Nil" || resultTypes[1] != "String" {
 			return unsupported()
 		}
+	case "shared_new", "shared_read", "shared_write", "shared_swap":
+		argumentTypes := make([]string, len(args))
+		for index, argument := range args {
+			argumentTypes[index] = argument.Type
+		}
+		if !directKIRSharedBuiltinSignature(expression.Name, expression.Type, argumentTypes) {
+			return unsupported()
+		}
 	case "array_push":
 		if len(args) != 2 || args[0] == nil || args[1] == nil {
 			return unsupported()
@@ -1059,6 +1067,8 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return fmt.Errorf("yield_now requires no arguments and returns Nil")
 		}
 		return machine.emitYieldNow()
+	case "shared_new", "shared_read", "shared_write", "shared_swap":
+		return builder.emitSharedBuiltin(expression)
 	case "print", "println":
 		return builder.emitPrint(expression)
 	case "str":

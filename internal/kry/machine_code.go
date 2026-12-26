@@ -3060,6 +3060,9 @@ func machineScalarType(name string) (*Type, bool) {
 		if strings.HasPrefix(name, "Set[") && strings.HasSuffix(name, "]") {
 			return SetOf(TUnknown), true
 		}
+		if strings.HasPrefix(name, "Shared[") && strings.HasSuffix(name, "]") {
+			return TBytes, true
+		}
 		return nil, false
 	}
 }

@@ -1175,6 +1175,23 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE yield_now requires no arguments and returns Nil")
 			}
 			return nil
+		case "builtin:shared_new", "builtin:shared_read", "builtin:shared_write", "builtin:shared_swap":
+			argumentTypes := make([]string, len(expression.Args))
+			for index, reference := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, reference)
+				if err != nil || argument == nil {
+					return fmt.Errorf("direct PE %s has an invalid argument", expression.CallTarget)
+				}
+				argumentTypes[index] = argument.Type
+				if err := validateKIRDirectPEExpr(arena, reference, false, functions); err != nil {
+					return err
+				}
+			}
+			name := strings.TrimPrefix(expression.CallTarget, "builtin:")
+			if !directKIRSharedBuiltinSignature(name, expression.Type, argumentTypes) {
+				return fmt.Errorf("direct PE %s has incompatible types", name)
+			}
+			return nil
 		case "builtin:array_pop":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE array_pop requires one array")
@@ -2177,7 +2194,11 @@ func kirPEType(name string) *Type {
 
 func directPETypeNameInArena(name string, allowNil bool, arena *KIRArena) bool {
 	metadata := kirMetadataFromArena(arena)
-	return directPETypeName(name, allowNil) || findKIREnum(metadata, name) != nil || directKIRStruct(metadata, name) != nil
+	if directPETypeName(name, allowNil) || findKIREnum(metadata, name) != nil || directKIRStruct(metadata, name) != nil {
+		return true
+	}
+	kind, arguments, composite := parseKIRContainerType(name)
+	return composite && kind == "Shared" && len(arguments) == 1 && directPETypeNameInArena(arguments[0], true, arena)
 }
 
 func kirPETypeInArena(name string, arena *KIRArena) *Type {
@@ -3212,6 +3233,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.machine.emitSleepMS(lowerer.runtimeFailureLabel("sleep duration cannot be negative"), lowerer.emitWallClockCheck)
 		case "builtin:yield_now":
 			return lowerer.machine.emitYieldNow()
+		case "builtin:shared_new", "builtin:shared_read", "builtin:shared_write", "builtin:shared_swap":
+			return lowerer.emitSharedBuiltin(expression)
 		case "builtin:array_pop":
 			return lowerer.emitArrayPop(expression.Args[0])
 		case "builtin:array_slice_range":
