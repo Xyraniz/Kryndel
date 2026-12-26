@@ -106,12 +106,6 @@ static void k_json_write(KBuf *b, KValue v) {
         default: kb_puts(b,"null");
     }
 }
-static KValue k_json_stringify(KValue v) {
-    if (v.tag==K_JSON) { v.tag=K_STRING; v.json_root=NULL; return v; }
-    KBuf b; kb_init(&b); k_json_write(&b, v);
-    return kv_str_take(b.buf, b.len);
-}
-
 typedef struct { const char *p; size_t n; size_t i; int depth; } KJson;
 typedef struct { KValue key; KValue value; size_t order; } KJsonObjectEntry;
 static int k_json_object_entry_compare(const void *left, const void *right) {
@@ -420,3 +414,4 @@ static KValue k_json_to_float(KValue value) {
     return kv_res(1,kv_float(parsed));
 }
 `
+

@@ -1019,6 +1019,15 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return err
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[1], false, functions)
+		case "builtin:json_stringify":
+			if len(expression.Args) != 1 || expression.Type != "String" {
+				return fmt.Errorf("direct PE json_stringify requires one Json and returns String")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "Json" {
+				return fmt.Errorf("direct PE json_stringify requires one Json and returns String")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:json_bool":
 			success, failure, ok := directPEResultElementTypes(expression.Type)
 			if len(expression.Args) != 1 || !ok || success != "Bool" || failure != "String" {
@@ -3283,6 +3292,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			}
 			lowerer.machine.code = append(lowerer.machine.code, 0x49, 0x89, 0xc1, 0x41, 0x58) // r9=rax; pop r8
 			return lowerer.machine.emitJSONObjectGet(func(tag uint64) error { return lowerer.emitBox(byte(tag)) })
+		case "builtin:json_stringify":
+			return lowerer.emitExpr(expression.Args[0])
 		case "builtin:json_bool":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err
@@ -4300,3 +4311,4 @@ func (lowerer *kirPEMachine) emitFunctionCall(expression *kirPEExpression) error
 	}
 	return nil
 }
+

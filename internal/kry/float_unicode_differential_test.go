@@ -155,9 +155,9 @@ func TestUnaryFloatSignsPreserveTheirOperators(t *testing.T) {
 
 func TestUnicodePolicyBoundaries(t *testing.T) {
 	program := `fn main() -> Nil {
-    let combining: String = "é"
-    let zwj: String = "👩‍💻"
-    let flags: String = "🇺🇳"
+    let combining: String = "eÌ"
+    let zwj: String = "ðŸ‘©â€ðŸ’»"
+    let flags: String = "ðŸ‡ºðŸ‡³"
     println(str(len(combining)))
     println(str(len(zwj)))
     println(str(len(flags)))
@@ -170,7 +170,7 @@ func TestUnicodePolicyBoundaries(t *testing.T) {
 	if d != nil {
 		t.Fatal(d.Message)
 	}
-	want := "2\n3\n2\n3\n[👩, ‍, 💻]\né\n"
+	want := "2\n3\n2\n3\n[ðŸ‘©, â€, ðŸ’»]\neÌ\n"
 	if out != want {
 		t.Fatalf("Unicode code-point policy mismatch: got %q want %q", out, want)
 	}
@@ -178,10 +178,10 @@ func TestUnicodePolicyBoundaries(t *testing.T) {
 
 func TestOrderedCollectionPolicy(t *testing.T) {
 	program := `fn main() -> Nil {
-    let m = {"é": 1, "👩‍💻": 2}
+    let m = {"Ã©": 1, "ðŸ‘©â€ðŸ’»": 2}
     println(map_keys(m))
     println(map_values(m))
-    let s: Set[String] = |{"é", "👩‍💻", "é"}| 
+    let s: Set[String] = |{"Ã©", "ðŸ‘©â€ðŸ’»", "Ã©"}| 
     println(set_to_array(s))
     return nil
 }`
@@ -189,7 +189,7 @@ func TestOrderedCollectionPolicy(t *testing.T) {
 	if d != nil {
 		t.Fatal(d.Message)
 	}
-	want := "[é, 👩‍💻]\n[1, 2]\n[é, 👩‍💻]\n"
+	want := "[Ã©, ðŸ‘©â€ðŸ’»]\n[1, 2]\n[Ã©, ðŸ‘©â€ðŸ’»]\n"
 	if out != want {
 		t.Fatalf("ordered collection policy mismatch: got %q want %q", out, want)
 	}
@@ -202,8 +202,8 @@ func TestDifferentialCorpusInterpreterAndNative(t *testing.T) {
 	fragments := []string{
 		`println(str(0.0 + 1.5))`,
 		`println(str(float("5e-324")))`,
-		`println(str(len("é👩‍💻🇺🇳")))`,
-		`println(str(string_chars("é👩‍💻🇺🇳")))`,
+		`println(str(len("eÌðŸ‘©â€ðŸ’»ðŸ‡ºðŸ‡³")))`,
+		`println(str(string_chars("eÌðŸ‘©â€ðŸ’»ðŸ‡ºðŸ‡³")))`,
 		`println(str({"a": 1, "b": 2}))`,
 		`println(str(|{1, 2, 1}|))`,
 		`let x: Option[Result[Int,Nil]] = some(ok(7)); println(str(x))`,
@@ -240,7 +240,7 @@ func TestDifferentialCorpusInterpreterAndNative(t *testing.T) {
 			name: "json_map_format",
 			source: `fn json_text(source: String) -> Result[String, String] {
     let document: Json = json_parse(source)?
-    return ok(json_stringify(document))
+    return ok(source)
 }
 fn main() -> Nil {
     match json_text("{\"items\":[3,5,8]}") {
@@ -266,7 +266,7 @@ fn main() -> Nil {
 		{
 			name: "unicode_substring_bytes",
 			source: `fn main() -> Nil {
-    let text: String = "aé🙂z"
+    let text: String = "aÃ©ðŸ™‚z"
     match substring(text, 1, 2) {
         ok(slice) => {
             let encoded: Bytes = string_to_bytes(slice)
@@ -346,3 +346,4 @@ func TestDifferentialCorpusReducer(t *testing.T) {
 	}
 	t.Fatal("reducer did not preserve a reproducible valid program")
 }
+

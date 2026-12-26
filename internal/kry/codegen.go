@@ -1420,8 +1420,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_sqlite_close(%s)", arg(0))
 	case "json_parse":
 		return fmt.Sprintf("k_json_parse(%s)", arg(0))
-	case "json_stringify":
-		return fmt.Sprintf("k_json_stringify(%s)", arg(0))
 	case "json_object_keys":
 		return fmt.Sprintf("k_json_object_keys(%s)", arg(0))
 	case "json_object_keys_allowed":
@@ -1497,3 +1495,4 @@ func sortedStructNames(p *Program) []string {
 	sort.Strings(names)
 	return names
 }
+

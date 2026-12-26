@@ -8,7 +8,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"json_object_keys":                {},
 	"json_object_keys_allowed":        {},
 	"json_parse":                      {},
-	"json_stringify":                  {},
 	"print":                           {},
 	"println":                         {},
 	"sqlite_close":                    {},
@@ -126,6 +125,7 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"json_kind":                   {},
 	"json_object_get":             {},
 	"json_string":                 {},
+	"json_stringify":              {},
 	"json_uint":                   {},
 	"len":                         {},
 	"log":                         {},
@@ -303,6 +303,7 @@ var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"json_kind":                   {},
 	"json_object_get":             {},
 	"json_string":                 {},
+	"json_stringify":              {},
 	"json_uint":                   {},
 	"len":                         {},
 	"log":                         {},
@@ -1228,3 +1229,4 @@ var generatedSelfHostedUnaryOperators = map[string]struct{}{
 	"BANG":  {},
 	"MINUS": {},
 }
+
