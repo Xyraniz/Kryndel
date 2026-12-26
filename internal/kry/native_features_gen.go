@@ -20,7 +20,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"sqlite_open":                     {},
 	"sqlite_query":                    {},
 	"str":                             {},
-	"string_to_bytes":                 {},
 	"tcp_close":                       {},
 	"tcp_connect":                     {},
 	"tcp_receive":                     {},

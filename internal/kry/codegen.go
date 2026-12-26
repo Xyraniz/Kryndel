@@ -1400,8 +1400,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("({ k_print(%s, 1); kv_nil(); })", arg(0))
 	case "len":
 		return fmt.Sprintf("k_len(%s)", arg(0))
-	case "string_to_bytes":
-		return fmt.Sprintf("k_string_to_bytes(%s)", arg(0))
 	case "str":
 		return fmt.Sprintf("k_str(%s)", arg(0))
 	case "ok":
