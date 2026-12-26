@@ -587,12 +587,16 @@ show("format")
 }
 
 func buildAndRunNativeDirect(t *testing.T, source string) (string, int, error) {
+	return buildAndRunNativeDirectWithLimits(t, source, DefaultLimits())
+}
+
+func buildAndRunNativeDirectWithLimits(t *testing.T, source string, limits Limits) (string, int, error) {
 	t.Helper()
-	program, diagnostic := Parse(&Source{Name: "native-direct.kry", Text: source}, DefaultLimits())
+	program, diagnostic := Parse(&Source{Name: "native-direct.kry", Text: source}, limits)
 	if diagnostic != nil {
 		return "", 0, diagnostic
 	}
-	checker, diagnostic := Check(program, DefaultLimits())
+	checker, diagnostic := Check(program, limits)
 	if diagnostic != nil {
 		return "", 0, diagnostic
 	}

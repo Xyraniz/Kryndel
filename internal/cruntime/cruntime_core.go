@@ -32,7 +32,6 @@ typedef SOCKET KSocketFD;
 #define K_INVALID_SOCKET INVALID_SOCKET
 #define k_mkdir(p) _mkdir(p)
 #define k_rmdir(p) _rmdir(p)
-static void k_sleep_ms(long long m) { Sleep((DWORD)m); }
 #else
 #include <netdb.h>
 #include <sys/select.h>
@@ -44,7 +43,6 @@ typedef int KSocketFD;
 #define K_INVALID_SOCKET (-1)
 #define k_mkdir(p) mkdir((p), 0755)
 #define k_rmdir(p) rmdir(p)
-static void k_sleep_ms(long long m) { struct timespec ts; ts.tv_sec=m/1000; ts.tv_nsec=(m%1000)*1000000LL; nanosleep(&ts,NULL); }
 #endif
 
 /* ---- error handling ---------------------------------------------------- */

@@ -1598,10 +1598,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_array_indices(%s)", arg(0))
 	case "array_zip":
 		return fmt.Sprintf("k_array_zip(%s, %s)", arg(0), arg(1))
-	case "sleep_ms":
-		return fmt.Sprintf("k_sleep(%s)", arg(0))
-	case "yield_now":
-		return "k_yield_now()"
 	case "process_run":
 		return fmt.Sprintf("k_process_run(%s, %s)", arg(0), arg(1))
 	case "array_sort":

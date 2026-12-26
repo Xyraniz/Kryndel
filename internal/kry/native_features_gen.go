@@ -78,7 +78,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"set_len":                         {},
 	"set_remove":                      {},
 	"set_to_array":                    {},
-	"sleep_ms":                        {},
 	"some":                            {},
 	"sqlite_close":                    {},
 	"sqlite_exec":                     {},
@@ -91,7 +90,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"tcp_receive":                     {},
 	"tcp_send":                        {},
 	"unwrap_or":                       {},
-	"yield_now":                       {},
 }
 var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"abs":                         {},

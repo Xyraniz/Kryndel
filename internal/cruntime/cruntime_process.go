@@ -1,23 +1,7 @@
 package cruntime
 
-// Process execution and timing builtins.
-const cRuntimeProcess = `/* ---- process and timing ------------------------------------------------ */
-static KValue k_sleep(KValue ms) {
-    long long m = ms.u.i;
-    if (m < 0) return kv_res(0, kv_cstr("sleep duration must be non-negative"));
-    if (k_runtime_deadline_ms) {
-        unsigned long long now=k_tcp_now_ms();
-        if (now>=k_runtime_deadline_ms) return kv_res(0,kv_cstr("sleep cancelled"));
-        unsigned long long remaining=k_runtime_deadline_ms-now;
-        if ((unsigned long long)m>=remaining) {
-            k_sleep_ms((long long)remaining);
-            return kv_res(0,kv_cstr("sleep cancelled"));
-        }
-    }
-    k_sleep_ms(m);
-    return kv_res(1, kv_nil());
-}
-static KValue k_yield_now(void) { return kv_nil(); }
+// Process execution builtin.
+const cRuntimeProcess = `/* ---- process execution -------------------------------------------------- */
 static KValue k_process_run(KValue prog, KValue args) {
     char *p = k_cpath(prog);
     size_t n = args.u.a.len;

@@ -2,54 +2,12 @@ package kry
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 )
-
-func buildAndRunFilesystemDirectWithLimits(t *testing.T, source string, limits Limits) (string, int, error) {
-	t.Helper()
-	if runtime.GOARCH != "amd64" || (runtime.GOOS != "linux" && runtime.GOOS != "windows") {
-		t.Skip("direct filesystem backend requires Linux or Windows amd64")
-	}
-	program, diagnostic := Parse(&Source{Name: "filesystem-direct.kry", Text: source}, limits)
-	if diagnostic != nil {
-		return "", 0, diagnostic
-	}
-	checker, diagnostic := Check(program, limits)
-	if diagnostic != nil {
-		return "", 0, diagnostic
-	}
-	target := NativeTarget{OS: runtime.GOOS, Arch: runtime.GOARCH}
-	var image []byte
-	var err error
-	extension := ""
-	if runtime.GOOS == "linux" {
-		image, err = BuildDirectELF(program, checker, target)
-	} else {
-		image, err = BuildDirectPE(program, checker, target)
-		extension = ".exe"
-	}
-	if err != nil {
-		return "", 0, err
-	}
-	path := filepath.Join(t.TempDir(), "filesystem-direct"+extension)
-	if err := os.WriteFile(path, image, 0o700); err != nil {
-		return "", 0, err
-	}
-	output, err := exec.Command(path).CombinedOutput()
-	outputText := strings.ReplaceAll(string(output), "\r\n", "\n")
-	if err == nil {
-		return outputText, 0, nil
-	}
-	if exit, ok := err.(*exec.ExitError); ok {
-		return outputText, exit.ExitCode(), nil
-	}
-	return outputText, -1, err
-}
 
 func TestNativeDirectFilesystemReadLimitMatchesInterpreter(t *testing.T) {
 	if !((runtime.GOOS == "linux" || runtime.GOOS == "windows") && runtime.GOARCH == "amd64") {
@@ -66,7 +24,7 @@ func TestNativeDirectFilesystemReadLimitMatchesInterpreter(t *testing.T) {
 	if diagnostic != nil {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
-	native, status, err := buildAndRunFilesystemDirectWithLimits(t, source, limits)
+	native, status, err := buildAndRunNativeDirectWithLimits(t, source, limits)
 	if err != nil || status != 0 || native != interpreted || !strings.Contains(native, "file exceeds configured input limit") {
 		t.Fatalf("read limits differ: interpreter=%q native=%q status=%d err=%v", interpreted, native, status, err)
 	}

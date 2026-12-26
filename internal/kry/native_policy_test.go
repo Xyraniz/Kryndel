@@ -304,6 +304,20 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 	if row := lookup["env_get/windows-x64"]; row.CAOT != "unsupported" || row.ELFDirect != "unsupported" || row.PEDirect != "supported" {
 		t.Fatalf("unexpected Windows env_get capability after C retirement: %#v", row)
 	}
+	for _, name := range []string{"sleep_ms", "yield_now"} {
+		for _, target := range []string{"linux-x64", "windows-x64"} {
+			row := lookup[name+"/"+target]
+			wantELF, wantPE := "unsupported", "unsupported"
+			if target == "linux-x64" {
+				wantELF = "supported"
+			} else {
+				wantPE = "supported"
+			}
+			if row.CAOT != "unsupported" || row.ELFDirect != wantELF || row.PEDirect != wantPE {
+				t.Errorf("unexpected %s capability on %s after timing retirement: %#v", name, target, row)
+			}
+		}
+	}
 	filesystemBuiltins := []string{
 		"fs_read_text", "fs_write_text", "fs_read_bytes", "fs_write_bytes", "fs_exists",
 		"fs_read_dir", "fs_create_dir", "fs_create_dir_all", "fs_remove_file", "fs_remove_dir_all",

@@ -602,7 +602,7 @@ println(index)
 	assertNativeRuntimeFailureOutcome(t, format, native, interpreter, "wall-clock execution limit exceeded")
 }
 
-func TestCAOTZeroWallClockLimitDisablesExecutionDeadline(t *testing.T) {
+func TestNativeDirectZeroWallClockLimitDisablesExecutionDeadline(t *testing.T) {
 	const source = `let waited: Result[Nil, String] = sleep_ms(30)
 println(is_ok(waited))
 `
@@ -612,15 +612,10 @@ println(is_ok(waited))
 	if interpreter.diagnostic != nil || interpreter.stdout != "true\n" {
 		t.Fatalf("interpreter disabled-wall-time outcome = %#v, want true", interpreter)
 	}
-	target, format, _, ok := nativeHostCAOTTarget()
-	if !ok {
-		t.Skip("C AOT zero wall-time parity requires a supported native host")
+	native, status, err := buildAndRunNativeDirectWithLimits(t, source, limits)
+	if err != nil || status != 0 || native != interpreter.stdout {
+		t.Fatalf("direct disabled-wall-time outcome = %q, status=%d, err=%v; want %q", native, status, err, interpreter.stdout)
 	}
-	if !optionResultCompilerAvailable(target) {
-		t.Skipf("C AOT zero wall-time parity needs the compiler for %s-%s", target.OS, target.Arch)
-	}
-	native := buildAndRunOptionResultNative(t, source, target, format, limits)
-	assertOptionResultOutcome(t, "C AOT zero wall-time limit", native, interpreter)
 }
 
 func TestCAOTCallDepthLimitMatchesInterpreter(t *testing.T) {
