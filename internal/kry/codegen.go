@@ -1505,14 +1505,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_err(%s)", arg(0))
 	case "substring":
 		return fmt.Sprintf("k_substring(%s, %s, %s)", arg(0), arg(1), arg(2))
-	case "contains":
-		return fmt.Sprintf("k_contains(%s, %s)", arg(0), arg(1))
-	case "starts_with":
-		return fmt.Sprintf("k_starts_with(%s, %s)", arg(0), arg(1))
-	case "ends_with":
-		return fmt.Sprintf("k_ends_with(%s, %s)", arg(0), arg(1))
-	case "trim":
-		return fmt.Sprintf("k_trim(%s)", arg(0))
 	case "split":
 		return fmt.Sprintf("k_split(%s, %s)", arg(0), arg(1))
 	case "replace":
@@ -1677,22 +1669,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return "k_yield_now()"
 	case "process_run":
 		return fmt.Sprintf("k_process_run(%s, %s)", arg(0), arg(1))
-	case "string_repeat":
-		return fmt.Sprintf("k_string_repeat(%s, %s)", arg(0), arg(1))
-	case "string_index_of":
-		return fmt.Sprintf("k_string_index_of(%s, %s)", arg(0), arg(1))
-	case "string_pad_start":
-		return fmt.Sprintf("k_string_pad(%s, %s, %s, 1)", arg(0), arg(1), arg(2))
-	case "string_pad_end":
-		return fmt.Sprintf("k_string_pad(%s, %s, %s, 0)", arg(0), arg(1), arg(2))
-	case "string_lines":
-		return fmt.Sprintf("k_string_lines(%s)", arg(0))
-	case "string_chars":
-		return fmt.Sprintf("k_string_chars(%s)", arg(0))
-	case "string_to_upper":
-		return fmt.Sprintf("k_string_case(%s, 1)", arg(0))
-	case "string_to_lower":
-		return fmt.Sprintf("k_string_case(%s, 0)", arg(0))
 	case "array_sort":
 		return fmt.Sprintf("k_array_sort(%s)", arg(0))
 	case "array_index_of":

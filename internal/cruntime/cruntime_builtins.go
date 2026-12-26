@@ -171,27 +171,6 @@ static KValue k_substring(KValue v, KValue s, KValue n) {
     size_t b1=k_utf8_off(v.u.s.data,v.u.s.len,(size_t)(start+cnt));
     return kv_res(1,kv_strn(v.u.s.data+b0,b1-b0));
 }
-static KValue k_contains(KValue v, KValue n) {
-    if (n.u.s.len==0) return kv_bool(1);
-    if (n.u.s.len>v.u.s.len) return kv_bool(0);
-    for (size_t i=0;i+n.u.s.len<=v.u.s.len;i++) if (memcmp(v.u.s.data+i,n.u.s.data,n.u.s.len)==0) return kv_bool(1);
-    return kv_bool(0);
-}
-static KValue k_starts_with(KValue v, KValue p) {
-    if (p.u.s.len>v.u.s.len) return kv_bool(0);
-    return kv_bool(memcmp(v.u.s.data,p.u.s.data,p.u.s.len)==0);
-}
-static KValue k_ends_with(KValue v, KValue p) {
-    if (p.u.s.len>v.u.s.len) return kv_bool(0);
-    return kv_bool(memcmp(v.u.s.data+v.u.s.len-p.u.s.len,p.u.s.data,p.u.s.len)==0);
-}
-static int k_is_space(unsigned char c) { return c==' '||c=='\t'||c=='\n'||c=='\r'||c=='\v'||c=='\f'; }
-static KValue k_trim(KValue v) {
-    size_t a=0,b=v.u.s.len;
-    while (a<b && k_is_space((unsigned char)v.u.s.data[a])) a++;
-    while (b>a && k_is_space((unsigned char)v.u.s.data[b-1])) b--;
-    return kv_strn(v.u.s.data+a,b-a);
-}
 static KValue k_split(KValue v, KValue sep) {
     if (sep.u.s.len==0) {
         size_t n=k_utf8_count(v.u.s.data,v.u.s.len);
