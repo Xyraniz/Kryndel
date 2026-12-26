@@ -32,6 +32,7 @@ type directMachine struct {
 	boxAllocLabel          int
 	boxRuntimeUsed         bool
 	stringAllocLabel       int
+	stringAllocUsed        bool
 	heapAllocLabel         int
 	heapAllocUsed          bool
 	stringCharsLabel       int

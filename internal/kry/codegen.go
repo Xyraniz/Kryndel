@@ -1400,12 +1400,8 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("({ k_print(%s, 1); kv_nil(); })", arg(0))
 	case "len":
 		return fmt.Sprintf("k_len(%s)", arg(0))
-	case "bytes":
-		return fmt.Sprintf("k_bytes(%s)", arg(0))
 	case "string_to_bytes":
 		return fmt.Sprintf("k_string_to_bytes(%s)", arg(0))
-	case "bytes_to_string":
-		return fmt.Sprintf("k_bytes_to_string(%s)", arg(0))
 	case "str":
 		return fmt.Sprintf("k_str(%s)", arg(0))
 	case "some":
@@ -1446,8 +1442,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_json_object_keys_allowed(%s, %s)", arg(0), arg(1))
 	case "json_object_fields_empty_except":
 		return fmt.Sprintf("k_json_object_fields_empty_except(%s, %s, %s, %s)", arg(0), arg(1), arg(2), arg(3))
-	case "json_array_get":
-		return fmt.Sprintf("k_json_array_get(%s, %s)", arg(0), arg(1))
 	case "json_string":
 		return fmt.Sprintf("k_json_string_value(%s)", arg(0))
 	case "json_float":

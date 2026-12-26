@@ -141,7 +141,7 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
-	if machine.sha256Used || machine.sha1Used || machine.md5Used || machine.sha512Used || machine.rfc3339NanoUsed {
+	if machine.sha256Used || machine.sha1Used || machine.md5Used || machine.sha512Used || machine.rfc3339NanoUsed || machine.stringAllocUsed {
 		if err := machine.emitStringAllocRuntime(); err != nil {
 			return nil, err
 		}
@@ -991,6 +991,20 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE json_is_null requires one Json and returns Bool")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:json_array_get":
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 2 || !ok || success != "Json" || failure != "String" {
+				return fmt.Errorf("direct PE json_array_get requires Json and Int and returns Result[Json,String]")
+			}
+			value, valueErr := kirPEExpressionAt(arena, expression.Args[0])
+			index, indexErr := kirPEExpressionAt(arena, expression.Args[1])
+			if valueErr != nil || value == nil || value.Type != "Json" || indexErr != nil || index == nil || index.Type != "Int" {
+				return fmt.Errorf("direct PE json_array_get requires Json and Int and returns Result[Json,String]")
+			}
+			if err := validateKIRDirectPEExpr(arena, expression.Args[0], false, functions); err != nil {
+				return err
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[1], false, functions)
 		case "builtin:json_bool":
 			success, failure, ok := directPEResultElementTypes(expression.Type)
 			if len(expression.Args) != 1 || !ok || success != "Bool" || failure != "String" {
@@ -3220,6 +3234,16 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				return err
 			}
 			return lowerer.machine.emitJSONIsNull()
+		case "builtin:json_array_get":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			lowerer.machine.code = append(lowerer.machine.code, 0x50) // push rax
+			if err := lowerer.emitExpr(expression.Args[1]); err != nil {
+				return err
+			}
+			lowerer.machine.code = append(lowerer.machine.code, 0x49, 0x89, 0xc3, 0x41, 0x58) // r11=rax; pop r8
+			return lowerer.machine.emitJSONArrayGet(func(tag uint64) error { return lowerer.emitBox(byte(tag)) })
 		case "builtin:json_bool":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

@@ -71,16 +71,16 @@ func TestCAOTTCPClientMatchesInterpreter(t *testing.T) {
     match tcp_connect("127.0.0.1", %d) {
         ok(socket) => {
             println(tcp_send(socket, string_to_bytes("ping")))
-            let mut response: String = ""
+            let mut response: Bytes = string_to_bytes("")
             let mut index: Int = 0
             while index < 4 {
                 match tcp_receive(socket, 1) {
-                    ok(part) => { response = response + bytes_to_string(part) }
-                    err(problem) => { response = response + "read error: " + problem }
+                    ok(part) => { response = response + part }
+                    err(problem) => { println("read error") }
                 }
                 index = index + 1
             }
-            println(response)
+            println(response == string_to_bytes("pong"))
             println(tcp_receive(socket, 0))
             println(tcp_receive(socket, %d))
             tcp_close(socket)

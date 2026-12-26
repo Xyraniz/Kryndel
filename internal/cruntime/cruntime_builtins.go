@@ -45,21 +45,7 @@ static KValue k_len(KValue v) {
     }
     kfail("len expects String, Array, or Bytes"); return kv_nil();
 }
-static KValue k_bytes(KValue v) {
-    if (v.tag!=K_ARRAY) kfail("bytes expects Array[Int]");
-    char *p=(char*)kalloc(v.u.a.len+1);
-    for (size_t i=0;i<v.u.a.len;i++) {
-        KValue x=v.u.a.items[i];
-        if (x.tag!=K_INT || x.u.i<0 || x.u.i>255) kfail("bytes element must be in range 0..255");
-        p[i]=(char)x.u.i;
-    }
-    return kv_bytesn(p,v.u.a.len);
-}
 static KValue k_string_to_bytes(KValue v) { return kv_bytesn(v.u.s.data,v.u.s.len); }
-static KValue k_bytes_to_string(KValue v) {
-    if (!k_utf8_valid(v.u.s.data,v.u.s.len)) kfail("bytes are not valid UTF-8");
-    return kv_strn(v.u.s.data,v.u.s.len);
-}
 static KValue k_some(KValue v) { return kv_opt(1,v); }
 static KValue k_none(void) { return kv_opt(0,kv_nil()); }
 static KValue k_ok(KValue v) { return kv_res(1,v); }

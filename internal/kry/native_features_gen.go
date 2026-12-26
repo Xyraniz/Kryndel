@@ -2,11 +2,8 @@
 package kry
 
 var generatedCAOTBuiltinCases = map[string]struct{}{
-	"bytes":                           {},
-	"bytes_to_string":                 {},
 	"err":                             {},
 	"http_request":                    {},
-	"json_array_get":                  {},
 	"json_float":                      {},
 	"json_object_fields_empty_except": {},
 	"json_object_get":                 {},
@@ -129,6 +126,7 @@ var generatedDirectELFBuiltinCases = map[string]struct{}{
 	"is_none":                     {},
 	"is_ok":                       {},
 	"is_some":                     {},
+	"json_array_get":              {},
 	"json_array_len":              {},
 	"json_bool":                   {},
 	"json_int":                    {},
@@ -303,6 +301,7 @@ var generatedDirectPEBuiltinCases = map[string]struct{}{
 	"is_none":                     {},
 	"is_ok":                       {},
 	"is_some":                     {},
+	"json_array_get":              {},
 	"json_array_len":              {},
 	"json_bool":                   {},
 	"json_int":                    {},
