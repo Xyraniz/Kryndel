@@ -62,6 +62,11 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !singleArg() || args[0].Type != "Json" || !ok || result[0] != "Bool" || result[1] != "String" {
 			return unsupported()
 		}
+	case "json_array_len":
+		result, ok := container(expression.Type, "Result", 2)
+		if !singleArg() || args[0].Type != "Json" || !ok || result[0] != "Int" || result[1] != "String" {
+			return unsupported()
+		}
 	case "poly_register", "poly_reorder", "poly_dispatch":
 		want := []string{"String", "String"}
 		if expression.Name == "poly_register" {
@@ -1076,6 +1081,11 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 			return err
 		}
 		return machine.emitJSONBool(machine.emitBoxCall)
+	case "json_array_len":
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		return machine.emitJSONArrayLen(machine.emitBoxCall)
 	case "poly_register", "poly_reorder":
 		for _, argument := range args {
 			if err := builder.emitExpr(argument); err != nil {

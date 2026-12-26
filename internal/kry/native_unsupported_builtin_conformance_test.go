@@ -13,7 +13,6 @@ func TestDirectBackendsRejectUnsupportedJSONSQLiteAndTCPClientBuiltins(t *testin
 		{name: "json_parse", source: `fn subject(value: String) -> Result[Json, String] { return json_parse(value) }`},
 		{name: "json_stringify", source: `fn subject(value: Json) -> String { return json_stringify(value) }`},
 		{name: "json_object_get", source: `fn subject(value: Json) -> Result[Json, String] { return json_object_get(value, "key") }`},
-		{name: "json_array_len", source: `fn subject(value: Json) -> Result[Int, String] { return json_array_len(value) }`},
 		{name: "json_array_get", source: `fn subject(value: Json) -> Result[Json, String] { return json_array_get(value, 0) }`},
 		{name: "json_string", source: `fn subject(value: Json) -> Result[String, String] { return json_string(value) }`},
 		{name: "json_int", source: `fn subject(value: Json) -> Result[Int, String] { return json_int(value) }`},

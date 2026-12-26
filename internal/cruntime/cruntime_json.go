@@ -425,11 +425,6 @@ static KValue k_json_object_fields_empty_except(KValue value, KValue candidates,
     }
     return kv_bool(1);
 }
-static KValue k_json_array_len(KValue value) {
-    KValue node=k_json_unwrap(value);
-    if (node.tag!=K_ARRAY) return kv_res(0,kv_cstr("JSON value is not an array"));
-    return kv_res(1,kv_int((long long)node.u.a.len));
-}
 static KValue k_json_array_get(KValue value, KValue index) {
     KValue node=k_json_unwrap(value);
     if (node.tag!=K_ARRAY) return kv_res(0,kv_cstr("JSON value is not an array"));

@@ -42,7 +42,6 @@ func TestCAOTJSONAccessorsMatchInterpreter(t *testing.T) {
     let controls: Json = json_object_get(doc, "controls")?
     println(json_string(controls))
     let items: Json = json_object_get(doc, "items")?
-    println(json_array_len(items))
     let fraction: Json = json_array_get(items, 3)?
     println(json_float(fraction))
     let unsigned_value: Json = json_array_get(items, 4)?
@@ -144,7 +143,6 @@ func TestCAOTJSONAccessorErrorsMatchInterpreter(t *testing.T) {
     let negative: Json = json_parse("-1")?
     println(json_object_get(array, "missing"))
     println(json_object_get(object, "missing"))
-    println(json_array_len(object))
     println(json_array_get(object, 0))
     println(json_array_get(array, -1))
     println(json_string(number))
@@ -319,7 +317,6 @@ func TestDirectELFRejectsJSONBuiltinsWithExplicitDiagnostics(t *testing.T) {
 		"json_stringify":   `fn use(doc: Json) -> String { return json_stringify(doc) }`,
 		"json_object_get":  `fn use(doc: Json) -> Result[Json, String] { return json_object_get(doc, "x") }`,
 		"json_object_keys": `fn use(doc: Json) -> Result[Array[String], String] { return json_object_keys(doc) }`,
-		"json_array_len":   `fn use(doc: Json) -> Result[Int, String] { return json_array_len(doc) }`,
 		"json_array_get":   `fn use(doc: Json) -> Result[Json, String] { return json_array_get(doc, 0) }`,
 		"json_string":      `fn use(doc: Json) -> Result[String, String] { return json_string(doc) }`,
 		"json_int":         `fn use(doc: Json) -> Result[Int, String] { return json_int(doc) }`,
