@@ -153,15 +153,21 @@ func TestJSONBuiltinCorpusMatchesRuntimeAndKIRForSourceAndKexe(t *testing.T) {
 	}
 }
 
-func TestProcessRunCAOTMatchesRuntimeForSuccessAndNonzeroExit(t *testing.T) {
+func TestProcessRunNativeMatchesRuntimeForSuccessAndNonzeroExit(t *testing.T) {
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("KRY_TEST_PROCESS_RUN_CONFORMANCE_HELPER", "1")
 	source := fmt.Sprintf(`fn main() -> Nil {
-    println(process_run(%s, ["-test.run=^TestProcessRunNativeConformanceHelper$", "--", "success"]))
-    println(process_run(%s, ["-test.run=^TestProcessRunNativeConformanceHelper$", "--", "exit-23"]))
+    match process_run(%s, ["-test.run=^TestProcessRunNativeConformanceHelper$", "--", "success"]) {
+        ok(value) => { println("ok(" + str(value) + ")") }
+        err(problem) => { println("err(" + problem + ")") }
+    }
+    match process_run(%s, ["-test.run=^TestProcessRunNativeConformanceHelper$", "--", "exit-23"]) {
+        ok(value) => { println("ok(" + str(value) + ")") }
+        err(problem) => { println("err(" + problem + ")") }
+    }
     return nil
 }
 `, kryStringLiteral(executable), kryStringLiteral(executable))
@@ -170,12 +176,12 @@ func TestProcessRunCAOTMatchesRuntimeForSuccessAndNonzeroExit(t *testing.T) {
 	if diagnostic != nil {
 		t.Fatalf("Runtime process_run failed: %s", diagnostic.Message)
 	}
-	native, status, err := buildAndRunNativeAOT(t, source)
+	native, status, err := buildAndRunNativeDirect(t, source)
 	if err != nil || status != 0 {
-		t.Fatalf("C AOT process_run failed: status=%d err=%v output=%q", status, err, native)
+		t.Fatalf("native process_run failed: status=%d err=%v output=%q", status, err, native)
 	}
 	if native != interpreted {
-		t.Fatalf("C AOT and Runtime process_run differ: Runtime %q, C AOT %q", interpreted, native)
+		t.Fatalf("native and Runtime process_run differ: Runtime %q, native %q", interpreted, native)
 	}
 	want := "ok(0)\nerr(process exited with code 23)\n"
 	if interpreted != want {

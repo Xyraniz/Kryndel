@@ -438,6 +438,11 @@ func (builder *kirDirectBuilder) build() ([]byte, error) {
 				return nil, err
 			}
 		}
+		if machine.processRunUsed {
+			if err := machine.emitProcessRunRuntime(); err != nil {
+				return nil, err
+			}
+		}
 		if machine.fsJoinPathUsed {
 			if err := machine.emitFSJoinPathRuntime(); err != nil {
 				return nil, err

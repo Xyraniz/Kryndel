@@ -151,7 +151,7 @@ Projects use `kry.toml` and a lock file. Package archives are reproducible, depe
 
 ## Runtime and safety
 
-Kryndel uses a bounded runtime. Source size, artifact size, instruction count, wall-clock time, memory, output, network responses, process output, and collection sizes are limited. Threads and channels are shut down on normal exit and on failure. Process execution does not invoke a shell.
+Kryndel uses a bounded runtime. Source size, artifact size, instruction count, wall-clock time, memory, output, network responses, and collection sizes are limited. Threads and channels are shut down on normal exit and on failure. Process execution does not invoke a shell.
 
 `check` runs before evaluation for `run`, `build`, and formatting. Diagnostics include stable categories and can be emitted as JSON with `--json`.
 

@@ -198,6 +198,12 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if len(args) != 0 || expression.Type != "Array[String]" {
 			return unsupported()
 		}
+	case "process_run":
+		result, ok := container(expression.Type, "Result", 2)
+		if len(args) != 2 || args[0].Type != "String" || args[1].Type != "Array[String]" ||
+			!ok || result[0] != "Int" || result[1] != "String" {
+			return unsupported()
+		}
 	case "string_chars":
 		if !singleArg() || args[0].Type != "String" || expression.Type != "Array[String]" {
 			return unsupported()
@@ -1604,6 +1610,24 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		machine.arrayRuntimeUsed = true
 		machine.hostRuntimeUsed = true
 		return machine.emitLabelCall(machine.processArgsLabel)
+	case "process_run":
+		if len(args) != 2 {
+			return fmt.Errorf("direct KIR ELF process_run expects a program and an argument array")
+		}
+		if err := builder.emitExpr(args[0]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x50)
+		if err := builder.emitExpr(args[1]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x89, 0xc6, 0x5f)
+		machine.processRunUsed = true
+		machine.hostRuntimeUsed = true
+		machine.stringConcatUsed = true
+		machine.intToStringUsed = true
+		machine.boxRuntimeUsed = true
+		return machine.emitLabelCall(machine.processRunLabel)
 	case "string_chars":
 		if len(args) != 1 {
 			return fmt.Errorf("direct KIR ELF string_chars expects one argument")

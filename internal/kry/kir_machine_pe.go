@@ -196,6 +196,11 @@ func lowerDirectPEKIR(mir *ValidatedMIR, limits Limits) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if machine.processRunUsed {
+		if err := machine.emitWindowsProcessRunRuntime(); err != nil {
+			return nil, err
+		}
+	}
 	if machine.fsStatUsed {
 		if err := machine.emitWindowsFSStatRuntime(); err != nil {
 			return nil, err
@@ -1078,6 +1083,25 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 		case "builtin:process_args":
 			if len(expression.Args) != 0 || expression.Type != "Array[String]" {
 				return fmt.Errorf("direct PE process_args returns Array[String] and takes no arguments")
+			}
+			return nil
+		case "builtin:process_run":
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 2 || !ok || success != "Int" || failure != "String" {
+				return fmt.Errorf("direct PE process_run requires String and Array[String] and returns Result[Int,String]")
+			}
+			for index, ref := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, ref)
+				want := "String"
+				if index == 1 {
+					want = "Array[String]"
+				}
+				if err != nil || argument == nil || argument.Type != want {
+					return fmt.Errorf("direct PE process_run argument %d requires %s", index+1, want)
+				}
+				if err := validateKIRDirectPEExpr(arena, ref, false, functions); err != nil {
+					return err
+				}
 			}
 			return nil
 		case "builtin:fs_is_file", "builtin:fs_is_dir", "builtin:fs_exists", "builtin:fs_file_size", "builtin:fs_file_modified_time":
@@ -3210,6 +3234,22 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			machine := lowerer.machine
 			machine.processArgsUsed = true
 			return machine.emitLabelCall(machine.processArgsLabel)
+		case "builtin:process_run":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			machine := lowerer.machine
+			machine.code = append(machine.code, 0x50)
+			machine.windowsStackDepth += 8
+			if err := lowerer.emitExpr(expression.Args[1]); err != nil {
+				machine.windowsStackDepth -= 8
+				return err
+			}
+			machine.code = append(machine.code, 0x48, 0x89, 0xc6, 0x5f)
+			machine.windowsStackDepth -= 8
+			machine.processRunUsed = true
+			machine.boxRuntimeUsed = true
+			return machine.emitLabelCall(machine.processRunLabel)
 		case "builtin:fs_is_file", "builtin:fs_is_dir", "builtin:fs_exists", "builtin:fs_file_size", "builtin:fs_file_modified_time":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

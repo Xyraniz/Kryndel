@@ -266,9 +266,12 @@ func buildDirectStaticPE(output [][]byte, gui bool, limits Limits) ([]byte, erro
 }
 
 // The .idata section contains the descriptor, ILT/IAT entries, and import names.
-func peImportData(idataRVA uint32, withBcrypt, withNT bool) (data []byte, iat [peImportCount]uint32) {
+func peImportData(idataRVA uint32, withBcrypt, withNT, withCRT bool) (data []byte, iat [peImportCount]uint32) {
 	kernel := [...]string{"GetStdHandle", "WriteFile", "ExitProcess", "GetProcessHeap", "HeapAlloc", "GetTickCount64", "SwitchToThread", "Sleep", "HeapFree", "MultiByteToWideChar", "WideCharToMultiByte", "GetEnvironmentVariableW", "SetLastError", "GetLastError", "GetFileAttributesW", "CreateFileW", "GetFileInformationByHandle", "CloseHandle", "GetFullPathNameW", "GetCommandLineW", "ReadFile", "HeapReAlloc", "CreateDirectoryW", "DeleteFileW", "RemoveDirectoryW", "MoveFileExW", "GetModuleHandleW", "GetProcAddress", "GetTempPathW", "FlushFileBuffers", "FindFirstFileW", "FindNextFileW", "FindClose", "GetFileInformationByHandleEx", "SetFileInformationByHandle", "GetSystemTimeAsFileTime"}
 	descriptors := 40 // one descriptor followed by the null terminator
+	if withCRT {
+		descriptors += 20
+	}
 	if withBcrypt {
 		descriptors += 20
 	}
@@ -307,14 +310,16 @@ func peImportData(idataRVA uint32, withBcrypt, withNT bool) (data []byte, iat [p
 		pePut32(data, descriptor+16, idataRVA+iatStart)
 	}
 	addModule(0, "KERNEL32.dll", 0, kernel[:])
+	descriptor := 20
+	if withCRT {
+		addModule(descriptor, "ucrtbase.dll", peImportSpawnVP, []string{"_spawnvp"})
+		descriptor += 20
+	}
 	if withBcrypt {
-		addModule(20, "bcrypt.dll", peImportBCryptGenRandom, []string{"BCryptGenRandom"})
+		addModule(descriptor, "bcrypt.dll", peImportBCryptGenRandom, []string{"BCryptGenRandom"})
+		descriptor += 20
 	}
 	if withNT {
-		descriptor := 20
-		if withBcrypt {
-			descriptor += 20
-		}
 		addModule(descriptor, "ntdll.dll", peImportNtCreateFile, []string{"NtCreateFile"})
 	}
 	return data, iat
@@ -349,7 +354,7 @@ func buildDirectDynamicPE(code, rdata []byte, dataRefs []machineDataRef, importR
 		return nil, fmt.Errorf("direct PE import section exceeds the 32-bit RVA range")
 	}
 	idataRVA := uint32(idataRVA64)
-	withBcrypt, withNT := false, false
+	withBcrypt, withNT, withCRT := false, false, false
 	for _, ref := range importRefs {
 		if ref.importIndex == peImportBCryptGenRandom {
 			withBcrypt = true
@@ -357,8 +362,11 @@ func buildDirectDynamicPE(code, rdata []byte, dataRefs []machineDataRef, importR
 		if ref.importIndex == peImportNtCreateFile {
 			withNT = true
 		}
+		if ref.importIndex == peImportSpawnVP {
+			withCRT = true
+		}
 	}
-	idata, iat := peImportData(idataRVA, withBcrypt, withNT)
+	idata, iat := peImportData(idataRVA, withBcrypt, withNT, withCRT)
 
 	code = append([]byte(nil), code...)
 	for _, ref := range dataRefs {
@@ -446,6 +454,9 @@ func buildDirectDynamicPE(code, rdata []byte, dataRefs []machineDataRef, importR
 		importDirectorySize += 20
 	}
 	if withNT {
+		importDirectorySize += 20
+	}
+	if withCRT {
 		importDirectorySize += 20
 	}
 	pePut32(image, opt+112+12, importDirectorySize)

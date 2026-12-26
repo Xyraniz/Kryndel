@@ -55,6 +55,8 @@ type directMachine struct {
 	bytesFromArrayLabel    int
 	processArgsLabel       int
 	processArgsUsed        bool
+	processRunLabel        int
+	processRunUsed         bool
 	fsJoinPathLabel        int
 	fsAbsolutePathLabel    int
 	fsCreateDirLabel       int
@@ -200,6 +202,7 @@ func newDirectMachine() *directMachine {
 	m.mapRemoveLabel = m.newLabel()
 	m.bytesFromArrayLabel = m.newLabel()
 	m.processArgsLabel = m.newLabel()
+	m.processRunLabel = m.newLabel()
 	m.fsJoinPathLabel = m.newLabel()
 	m.fsAbsolutePathLabel = m.newLabel()
 	m.fsCreateDirLabel = m.newLabel()
@@ -551,6 +554,7 @@ const (
 	peImportGetSystemTimeAsFileTime
 	peImportBCryptGenRandom
 	peImportNtCreateFile
+	peImportSpawnVP
 	peImportCount
 )
 

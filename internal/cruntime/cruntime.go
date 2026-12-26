@@ -19,7 +19,6 @@ var cRuntimeParts = [...]string{
 	cRuntimeBuiltins,
 	cRuntimeIndex,
 	cRuntimeJSON,
-	cRuntimeProcess,
 	cRuntimeDispatch,
 	cRuntimeCollections,
 	cRuntimeTCP,
