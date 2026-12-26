@@ -3025,7 +3025,7 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 		}
 		constant := lowerer.arena.Values[expression.Const.Index].Value
 		switch constant.Kind {
-		case "int", "uint", "float", "bool", "string":
+		case "int", "uint", "float", "bool", "string", "json":
 			return lowerer.emitScalarConstant(constant)
 		case "array":
 			items, err := lowerer.arena.indexList(lowerer.arena.ValueRefs, lowerer.arena.Values[expression.Const.Index].Array)
