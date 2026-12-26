@@ -1566,32 +1566,10 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_json_bool(%s)", arg(0))
 	case "json_is_null":
 		return fmt.Sprintf("k_json_is_null(%s)", arg(0))
-	case "crypto_sha256":
-		return fmt.Sprintf("k_crypto_sha256(%s)", arg(0))
-	case "crypto_hmac_sha256":
-		return fmt.Sprintf("k_crypto_hmac_sha256(%s, %s)", arg(0), arg(1))
-	case "crypto_random_bytes":
-		return fmt.Sprintf("k_crypto_random_bytes(%s)", arg(0))
-	case "crypto_sha512":
-		return fmt.Sprintf("k_crypto_sha512(%s)", arg(0))
-	case "crypto_sha384":
-		return fmt.Sprintf("k_crypto_sha384(%s)", arg(0))
-	case "crypto_sha1":
-		return fmt.Sprintf("k_crypto_sha1(%s)", arg(0))
-	case "crypto_md5":
-		return fmt.Sprintf("k_crypto_md5(%s)", arg(0))
 	case "crypto_aes_gcm_encrypt":
 		return fmt.Sprintf("k_crypto_aes_gcm_encrypt(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "crypto_aes_gcm_decrypt":
 		return fmt.Sprintf("k_crypto_aes_gcm_decrypt(%s, %s, %s)", arg(0), arg(1), arg(2))
-	case "crypto_pbkdf2_sha256":
-		return fmt.Sprintf("k_crypto_pbkdf2_sha256(%s, %s, %s, %s)", arg(0), arg(1), arg(2), arg(3))
-	case "crypto_hkdf_sha256":
-		return fmt.Sprintf("k_crypto_hkdf_sha256(%s, %s, %s, %s)", arg(0), arg(1), arg(2), arg(3))
-	case "crypto_constant_time_equal":
-		return fmt.Sprintf("k_crypto_constant_time_equal(%s, %s)", arg(0), arg(1))
-	case "crypto_xor":
-		return fmt.Sprintf("k_crypto_xor(%s, %s)", arg(0), arg(1))
 	case "array_slice_range":
 		return fmt.Sprintf("k_array_slice_range(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "array_indices":

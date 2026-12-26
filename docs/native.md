@@ -39,6 +39,8 @@ Tenth retired family: `env_get` now uses the direct ELF and PE implementations. 
 
 Eleventh retired family: `sleep_ms` and `yield_now` now use direct ELF and PE lowerings. Their generated-C routes and timing helpers are removed; the zero-wall-clock-limit differential now runs on the direct backend.
 
+Twelfth retired family: `crypto_constant_time_equal`, `crypto_hkdf_sha256`, `crypto_hmac_sha256`, `crypto_md5`, `crypto_pbkdf2_sha256`, `crypto_random_bytes`, `crypto_sha1`, `crypto_sha256`, `crypto_sha384`, `crypto_sha512`, and `crypto_xor` now use direct ELF and PE implementations. Their C lowerings and helper implementations are removed. AES-GCM remains on C AOT until both direct targets have a complete implementation.
+
 On Windows, Linux/amd64 native builds use `x86_64-linux-gnu-gcc` and Linux/arm64 builds use `aarch64-linux-gnu-gcc` when the selected compiler is on `PATH`. If it is missing and WSL2 has the `Ubuntu` distribution with that compiler, the builder automatically invokes it and translates temporary paths into `/mnt/<drive>/...`; `KRY_WSL_DISTRO` selects another distribution. Windows PE builds currently support amd64 and use the configured MinGW-capable `gcc` on Windows. The test suite executes the ELF AOT parity tests on Linux/amd64 and validates PE/ELF headers on Windows.
 
 Darwin amd64 and arm64 builds use `--format=macho` with the generated-C AOT subset and require a matching native macOS host. Cross-compiling Mach-O is not configured.
@@ -199,7 +201,7 @@ matrix reports lowering coverage, and parity still depends on the targeted
 regression tests for each operation. The C AOT backend supports functions,
 recursion, `if`/`else`, `while`,
 `for`, `match`, structs, enums, arrays, maps, sets, strings, bytes, `Option`,
-`Result`, the `?` operator, and the pure, JSON, crypto,
+`Result`, the `?` operator, and the pure, JSON, remaining AES-GCM crypto,
 and process builtins. It also supports runtime polymorphism
 (`poly_register`, `poly_reorder`, `poly_dispatch`). Host-integrated builtins are
 added to the native support matrix only when the generated C runtime has an
@@ -339,18 +341,15 @@ Differential execution tests cover Windows amd64 and Linux amd64/WSL; Linux
 arm64 is listed as a supported C AOT target but is not runtime-tested by this
 matrix.
 
-### Cryptography in the native runtime
+### Cryptography in native backends
 
-The C runtime implements the full crypto surface so native executables do not
-depend on the interpreter: SHA-256/384/512/1, MD5, HMAC-SHA-256, AES-256-GCM,
-PBKDF2-HMAC-SHA-256, HKDF-SHA-256, constant-time comparison, XOR and
-base64/base64url. Each primitive is verified against published vectors and
-against the Go implementation, and the test suite asserts byte-for-byte parity
-between the interpreter, the Linux ELF and the Windows PE for the whole crypto
-surface. Two subtle bugs were found and fixed during this work: the SHA-1 block
-used a right-rotation where the algorithm requires a left-rotation, and the GCM
-counter started at `IV||1` instead of `IV||2` (the first data block must use
-`J0 + 1`). Both are now covered by regression tests.
+Direct ELF and PE implement SHA-256/384/512/1, MD5, HMAC-SHA-256,
+PBKDF2-HMAC-SHA-256, HKDF-SHA-256, random bytes, constant-time comparison,
+XOR, and base64/base64url. Their C lowering and duplicate runtime code have
+been removed after direct parity coverage was in place. AES-256-GCM remains
+available through C AOT while its direct ELF and PE implementations are
+unfinished. The C AES-GCM implementation uses `J0 + 1` for its first data
+block, as required by GCM.
 
 ### String-literal obfuscation
 

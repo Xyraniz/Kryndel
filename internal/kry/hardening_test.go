@@ -334,16 +334,18 @@ fn main() -> Nil { return nil }
 }
 
 // TestNativeCryptoParity builds a program that exercises the crypto builtins
-// natively and checks the ELF output matches the interpreter byte-for-byte.
+// natively and checks the direct backend matches the interpreter byte-for-byte.
 func TestNativeCryptoParity(t *testing.T) {
-	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		t.Skip("native parity test requires linux/amd64")
+	if !((runtime.GOOS == "linux" || runtime.GOOS == "windows") && runtime.GOARCH == "amd64") {
+		t.Skip("native crypto parity requires Linux or Windows amd64")
 	}
 	src := `fn main() -> Nil {
     println(hex_encode(crypto_sha512(string_to_bytes("abc"))))
     println(hex_encode(crypto_sha384(string_to_bytes("abc"))))
     println(hex_encode(crypto_sha1(string_to_bytes("abc"))))
     println(hex_encode(crypto_md5(string_to_bytes("abc"))))
+    println(hex_encode(crypto_sha256(string_to_bytes("abc"))))
+    println(hex_encode(crypto_hmac_sha256(string_to_bytes("key"), string_to_bytes("msg"))))
     match crypto_pbkdf2_sha256(string_to_bytes("password"), string_to_bytes("salt"), 4096, 32) {
         ok(dk) => { println(hex_encode(dk)) }
         err(e) => { println("pbkdf2 err") }
@@ -361,9 +363,9 @@ func TestNativeCryptoParity(t *testing.T) {
 }
 `
 	want := runInterp(t, src)
-	got := runNativeELF(t, src)
-	if got != want {
-		t.Fatalf("native crypto parity mismatch:\n got %q\nwant %q", got, want)
+	got, status, err := buildAndRunNativeDirect(t, src)
+	if err != nil || status != 0 || got != want {
+		t.Fatalf("native crypto parity mismatch: status=%d err=%v\n got %q\nwant %q", status, err, got, want)
 	}
 }
 
@@ -447,14 +449,11 @@ func TestNativeObfuscation(t *testing.T) {
 	}
 }
 
-// TestNativePEParity builds a Windows PE for the crypto surface and, when wine
+// TestNativePEParity builds a direct Windows PE for the crypto surface and, when wine
 // is available, checks it produces the same output as the interpreter.
 func TestNativePEParity(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("PE parity test requires linux/amd64")
-	}
-	if _, err := exec.LookPath("x86_64-w64-mingw32-gcc"); err != nil {
-		t.Skip("mingw-w64 not installed")
 	}
 	src := `fn main() -> Nil {
     println(hex_encode(crypto_sha1(string_to_bytes("abc"))))
@@ -475,7 +474,7 @@ func TestNativePEParity(t *testing.T) {
 	if d != nil {
 		t.Fatal(d)
 	}
-	pe, err := BuildNative(p, c, NativeTarget{OS: "windows", Arch: "amd64"}, "exe")
+	pe, err := BuildDirectPE(p, c, NativeTarget{OS: "windows", Arch: "amd64"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -494,32 +493,6 @@ func TestNativePEParity(t *testing.T) {
 	if got != want {
 		t.Fatalf("PE parity mismatch:\n got %q\nwant %q", got, want)
 	}
-}
-
-// runNativeELF compiles src to a Linux ELF, runs it and returns its stdout.
-func runNativeELF(t *testing.T, src string) string {
-	t.Helper()
-	p, d := Parse(&Source{Name: "main.kry", Text: src}, DefaultLimits())
-	if d != nil {
-		t.Fatal(d)
-	}
-	c, d := Check(p, DefaultLimits())
-	if d != nil {
-		t.Fatal(d)
-	}
-	elf, err := BuildNative(p, c, NativeTarget{OS: "linux", Arch: "amd64"}, "elf")
-	if err != nil {
-		t.Fatalf("native build: %v", err)
-	}
-	path := filepath.Join(t.TempDir(), "program")
-	if err := os.WriteFile(path, elf, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	out, err := exec.Command(path).Output()
-	if err != nil {
-		t.Fatalf("native executable failed: %v", err)
-	}
-	return string(out)
 }
 
 // TestCryptoHelperVectors re-checks the Go-level helpers directly so a

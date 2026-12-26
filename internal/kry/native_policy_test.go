@@ -519,6 +519,13 @@ func TestNativeBuildPreflightsGeneratedBuiltinCapabilities(t *testing.T) {
 	if _, err := BuildDirectELF(p, c, NativeTarget{OS: "linux", Arch: "amd64"}); err == nil || !strings.Contains(err.Error(), `builtin "tcp_connect" is not listed as supported by the elf-direct backend`) {
 		t.Fatalf("direct ELF API should reject unsupported builtins during capability preflight, got %v", err)
 	}
+	p, c = testProgram(t, `println(hex_encode(crypto_sha256(bytes([1, 2, 3]))))`)
+	if _, err := BuildNative(p, c, NativeTarget{OS: "linux", Arch: "amd64"}, "c"); err == nil || !strings.Contains(err.Error(), `builtin "crypto_sha256" is not listed as supported by the c backend`) {
+		t.Fatalf("C source output should reject crypto builtins retired from C, got %v", err)
+	}
+	if _, err := BuildDirectELF(p, c, NativeTarget{OS: "linux", Arch: "amd64"}); err != nil {
+		t.Fatalf("direct ELF should retain crypto_sha256 support, got %v", err)
+	}
 }
 
 func TestNativeTargetIsRejectedBeforeFeatureLowering(t *testing.T) {

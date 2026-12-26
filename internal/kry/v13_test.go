@@ -432,17 +432,14 @@ fn main() -> Nil {
 	}
 }
 
-// TestNativeBackendBuiltinsParity builds a program that exercises JSON, crypto
-// and filesystem builtins natively and checks the output matches the
-// interpreter byte-for-byte.
+// TestNativeBackendBuiltinsParity builds a program that exercises JSON and
+// filesystem builtins through C AOT and compares its output to the interpreter.
 func TestNativeBackendBuiltinsParity(t *testing.T) {
 	src := `fn main() -> Nil {
     match json_parse("{\"b\":2,\"a\":[1,2,3]}") {
         ok(doc) => { println(json_stringify(doc)) }
         err(problem) => { println("err") }
     }
-    println(hex_encode(crypto_sha256(string_to_bytes("abc"))))
-    println(hex_encode(crypto_hmac_sha256(string_to_bytes("key"), string_to_bytes("msg"))))
     println(fs_join_path("/tmp", ["a", "b"]))
     return nil
 }
@@ -456,8 +453,6 @@ func TestNativeBackendBuiltinsParity(t *testing.T) {
 		t.Fatalf("AOT build failed: %v", err)
 	}
 	want := "{\"a\":[1,2,3],\"b\":2}\n" +
-		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n" +
-		"2d93cbc1be167bcb1637a4a23cbff01a7878f0c50ee833954ea5221bb1b8c628\n" +
 		filepath.Clean("/tmp/a/b") + "\n"
 	if interpreted != want || status != 0 || native != interpreted {
 		t.Fatalf("native builtin output mismatch:\ninterpreter: %q\nAOT (%d): %q\nwant: %q", interpreted, status, native, want)

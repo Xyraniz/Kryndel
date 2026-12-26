@@ -18,7 +18,6 @@ func TestSourceAssemblesRuntimePartsOnceInDependencyOrder(t *testing.T) {
 		cRuntimeOutput,
 		cRuntimeBuiltins,
 		cRuntimeIndex,
-		cRuntimeSHA256,
 		cRuntimeJSON,
 		cRuntimeProcess,
 		cRuntimeDispatch,

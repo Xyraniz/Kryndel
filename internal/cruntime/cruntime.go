@@ -18,7 +18,6 @@ var cRuntimeParts = [...]string{
 	cRuntimeOutput,
 	cRuntimeBuiltins,
 	cRuntimeIndex,
-	cRuntimeSHA256,
 	cRuntimeJSON,
 	cRuntimeProcess,
 	cRuntimeDispatch,
