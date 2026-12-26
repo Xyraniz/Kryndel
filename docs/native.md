@@ -205,7 +205,7 @@ matrix reports lowering coverage, and parity still depends on the targeted
 regression tests for each operation. The C AOT backend supports functions,
 recursion, `if`/`else`, `while`,
 `for`, `match`, structs, enums, arrays, maps, sets, strings, bytes, `Option`,
-`Result`, the `?` operator, and the pure, JSON, remaining AES-GCM crypto,
+`Result`, the `?` operator, and the pure and JSON crypto,
 and process builtins. It also supports runtime polymorphism
 (`poly_register`, `poly_reorder`, `poly_dispatch`). Host-integrated builtins are
 added to the native support matrix only when the generated C runtime has an
@@ -349,11 +349,9 @@ matrix.
 
 Direct ELF and PE implement SHA-256/384/512/1, MD5, HMAC-SHA-256,
 PBKDF2-HMAC-SHA-256, HKDF-SHA-256, random bytes, constant-time comparison,
-XOR, and base64/base64url. Their C lowering and duplicate runtime code have
-been removed after direct parity coverage was in place. AES-256-GCM remains
-available through C AOT while its direct ELF and PE implementations are
-unfinished. The C AES-GCM implementation uses `J0 + 1` for its first data
-block, as required by GCM.
+XOR, base64/base64url, and AES-256-GCM. Their C lowering and duplicate runtime
+code have been removed after direct parity coverage was in place. AES-GCM
+uses AES-NI and returns an explicit error on CPUs without that instruction set.
 
 ### String-literal obfuscation
 
