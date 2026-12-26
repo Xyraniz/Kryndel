@@ -589,4 +589,3 @@ func validateDirectKIRValueArena(view *kirExecArenaView, metadata KIRMetadata, s
 	}
 	return nil
 }
-

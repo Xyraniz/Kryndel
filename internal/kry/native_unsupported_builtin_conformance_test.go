@@ -46,4 +46,3 @@ func TestDirectBackendsRejectUnsupportedJSONSQLiteAndTCPClientBuiltins(t *testin
 		}
 	}
 }
-

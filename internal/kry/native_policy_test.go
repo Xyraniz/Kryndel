@@ -581,4 +581,3 @@ func TestGUIIsRejectedByBackendsWithoutWindowsSubsystemSupport(t *testing.T) {
 		t.Fatalf("expected clear C AOT GUI rejection, got %v", err)
 	}
 }
-

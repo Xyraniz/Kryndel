@@ -286,4 +286,3 @@ func TestDirectELFRejectsJSONBuiltinsWithExplicitDiagnostics(t *testing.T) {
 		})
 	}
 }
-

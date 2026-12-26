@@ -2439,4 +2439,3 @@ func (builder *kirDirectBuilder) emitResultUnwrap(call, value *KIRExpr) error {
 	}
 	return machine.bind(join)
 }
-

@@ -1229,4 +1229,3 @@ var generatedSelfHostedUnaryOperators = map[string]struct{}{
 	"BANG":  {},
 	"MINUS": {},
 }
-

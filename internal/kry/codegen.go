@@ -1495,4 +1495,3 @@ func sortedStructNames(p *Program) []string {
 	sort.Strings(names)
 	return names
 }
-

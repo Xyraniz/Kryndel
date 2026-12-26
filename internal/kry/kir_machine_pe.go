@@ -4311,4 +4311,3 @@ func (lowerer *kirPEMachine) emitFunctionCall(expression *kirPEExpression) error
 	}
 	return nil
 }
-

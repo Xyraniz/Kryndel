@@ -346,4 +346,3 @@ func TestDifferentialCorpusReducer(t *testing.T) {
 	}
 	t.Fatal("reducer did not preserve a reproducible valid program")
 }
-
