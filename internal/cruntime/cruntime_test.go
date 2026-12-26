@@ -56,7 +56,6 @@ func TestSourceContainsCoreRuntimeAndHostIntegrationMarkers(t *testing.T) {
 		"static void k_disp(",           // display
 		"static int k_equal(",           // equality
 		"static long long k_add_i(",     // checked arithmetic
-		"static KValue k_map_remove(",   // collections
 		"static KValue k_tcp_connect(",  // TCP host integration
 		"static KValue k_http_request(", // HTTP host integration
 		"static KValue k_sqlite_open(",  // SQLite host integration

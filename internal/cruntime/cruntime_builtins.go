@@ -181,28 +181,6 @@ static KValue k_hex_decode(KValue v) {
     }
     return kv_res(1,kv_bytesn(p,n));
 }
-static KValue k_map_get(KValue m, KValue key) {
-    if (m.tag!=K_MAP) kfail("map_get expects Map[K,V]");
-    for (size_t i=0;i<m.u.m.len;i++) if (k_equal(m.u.m.keys[i],key)) return kv_opt(1,m.u.m.vals[i]);
-    return kv_opt(0,kv_nil());
-}
-static KValue k_map_insert(KValue m, KValue key, KValue val) {
-    if (m.tag!=K_MAP) kfail("map_insert expects Map[K,V]");
-    size_t n=m.u.m.len;
-    KValue *keys=(KValue*)kalloc(sizeof(KValue)*(n+1));
-    KValue *vals=(KValue*)kalloc(sizeof(KValue)*(n+1));
-    int found=0;
-    for (size_t i=0;i<n;i++) { keys[i]=m.u.m.keys[i]; vals[i]=m.u.m.vals[i]; if (k_equal(keys[i],key)) { vals[i]=val; found=1; } }
-    if (!found) { keys[n]=key; vals[n]=val; n++; }
-    return kv_map(keys,vals,n);
-}
-static KValue k_map_keys(KValue m) {
-    if (m.tag!=K_MAP) kfail("map_keys expects Map[K,V]");
-    size_t n=m.u.m.len;
-    KValue *p=(KValue*)kalloc(sizeof(KValue)*(n?n:1));
-    for (size_t i=0;i<n;i++) p[i]=m.u.m.keys[i];
-    return kv_arr(p,n);
-}
 static KValue k_assert_eq(KValue a, KValue b) { if (!k_equal(a,b)) kfail("assertion failed: values are not equal"); return kv_nil(); }
 static KValue k_str(KValue v) { return k_display(v); }
 static KValue k_bool(KValue v) { return kv_bool(k_to_bool(v)); }

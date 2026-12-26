@@ -243,6 +243,10 @@ Out-of-range lookups and empty extrema return `none`.
 Both direct backends implement `set_contains`, `set_insert`, `set_len`,
 `set_remove`, and `set_to_array`. C AOT no longer lowers these set builtins.
 
+Both direct backends implement `map_contains_key`, `map_get`, `map_insert`,
+`map_keys`, `map_values`, and `map_remove`. C AOT no longer lowers these map
+builtins.
+
 Direct PE also supports `Result` with integer, Bool, and String payloads.
 `ok`, `err`, `is_ok`, `is_err`, `result_error`, and `result_unwrap` use
 the same tagged values as ELF. Unwrapping an error prints its payload to

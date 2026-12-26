@@ -1506,12 +1506,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_hex_encode(%s)", arg(0))
 	case "hex_decode":
 		return fmt.Sprintf("k_hex_decode(%s)", arg(0))
-	case "map_get":
-		return fmt.Sprintf("k_map_get(%s, %s)", arg(0), arg(1))
-	case "map_insert":
-		return fmt.Sprintf("k_map_insert(%s, %s, %s)", arg(0), arg(1), arg(2))
-	case "map_keys":
-		return fmt.Sprintf("k_map_keys(%s)", arg(0))
 	case "http_request":
 		return fmt.Sprintf("k_http_request(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "tcp_connect":
@@ -1562,12 +1556,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_array_take_drop(%s, %s, 1)", arg(0), arg(1))
 	case "array_drop":
 		return fmt.Sprintf("k_array_take_drop(%s, %s, 0)", arg(0), arg(1))
-	case "map_contains_key":
-		return fmt.Sprintf("k_map_contains_key(%s, %s)", arg(0), arg(1))
-	case "map_values":
-		return fmt.Sprintf("k_map_values(%s)", arg(0))
-	case "map_remove":
-		return fmt.Sprintf("k_map_remove(%s, %s)", arg(0), arg(1))
 	case "poly_register":
 		return g.polyRegister(e)
 	case "poly_reorder":
