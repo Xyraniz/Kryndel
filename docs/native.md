@@ -213,14 +213,18 @@ per-block `defer` unwinding for its accepted subset. Those implementation
 choices do not establish parity for every interpreter input; the capability
 matrix reports lowering coverage, and parity still depends on the targeted
 regression tests for each operation. The C AOT backend supports functions,
-recursion, `if`/`else`, `while`,
-`for`, `match`, structs, enums, arrays, maps, sets, strings, bytes, `Option`,
-`Result`, the `?` operator, and the pure and JSON crypto,
-and process builtins. It also supports runtime polymorphism
-(`poly_register`, `poly_reorder`, `poly_dispatch`). Host-integrated builtins are
-added to the native support matrix only when the generated C runtime has an
+recursion, `if`/`else`, `while`, `for`, `match`, structs, enums, arrays, maps,
+sets, strings, bytes, `Option`, `Result`, `defer`, and closed generic
+monomorphization. Its builtin subset is reported by the capability matrix.
+C AOT no longer lowers the `?` operator. Host-integrated builtins are added to
+the native support matrix only when the generated C runtime has an
 implementation for the selected target; until then they are rejected with a
 categorized diagnostic instead of silently degrading.
+
+Twentieth retired feature: `?` now lowers directly for Linux amd64 ELF and Windows
+amd64 PE. It returns the original `none` or `err` on failure, unwraps the
+success payload, and preserves the wrapper for `return value?`. Its generated-C
+lowering has been removed. `defer` remains C-only.
 
 Direct ELF and PE own filesystem access on their supported hosts. The C AOT
 backend rejects `fs_*` builtins; use `--format=elf-direct` on Linux amd64 or
@@ -282,31 +286,27 @@ Output is never mislabeled as native merely because a file has a native-looking
 suffix. ELF-direct samples its wall-clock deadline every 64 KIR steps while
 checking the instruction limit on each step.
 
-C AOT JSON support includes `json_parse`, `json_stringify`,
-`json_object_get`, `json_object_keys`, `json_array_get`, `json_string`,
-`json_float`. `json_int`, `json_uint`, `json_bool`, `json_kind`, and
-`json_is_null` are lowered directly by ELF-direct and PE-direct from validated
-`Json` slices. `json_array_len` counts root items without building a tree;
-`json_object_fields_empty_except` also runs directly on ELF-direct and PE-direct:
-it streams object keys, accepts missing or null candidate fields, and permits an
-empty array for names listed in `empty_array_fields`. Escaped keys are decoded
-before comparison and the last duplicate value decides the result.
-`json_int` and `json_uint` parse decimal integers with checked overflow, with
-`json_uint` retaining the full UInt64 range. The scalar checks skip surrounding
-JSON whitespace and preserve the interpreter's type and range errors. The
-remaining C AOT and interpreter accessors replace invalid UTF-8 and unpaired
-surrogate escapes with U+FFFD, keep the last duplicate object
-key, and reject documents nested deeper than 256 containers with the same
-`Result` error. `json_object_keys` returns sorted unique member names and
-respects the configured array-element limit. The remaining JSON builtins stay
-unsupported by the direct backends until their native lowering is complete;
-the capability matrix reports that explicitly, and a build using one fails
-with a builtin-specific diagnostic. Differential regression tests execute the interpreter and C AOT
-output on Linux amd64, including accessor errors, number boundaries, escaped
-duplicate keys, large objects, nesting limits, and invalid UTF-8 through the C
-runtime. The generated C implementation is advertised for Linux amd64, Linux
-arm64, and Windows amd64; the differential suite does not claim runtime
-verification on arm64 or Windows.
+Direct ELF and PE lower `json_array_get`, `json_array_len`, `json_bool`,
+`json_int`, `json_is_null`, `json_kind`, `json_object_fields_empty_except`,
+`json_object_get`, `json_object_keys_allowed`, `json_string`, `json_stringify`,
+and `json_uint` from validated `Json` slices. `json_stringify` returns the
+validated serialized slice. `json_array_len` counts root items without building
+a tree; `json_object_fields_empty_except` streams object keys, accepts missing
+or null candidate fields, and permits an empty array for names listed in
+`empty_array_fields`. Escaped keys are decoded before comparison and the last
+duplicate value decides the result. `json_int` and `json_uint` parse decimal
+integers with checked overflow, with `json_uint` retaining the full UInt64
+range. The scalar checks skip surrounding JSON whitespace and preserve the
+interpreter's type and range errors.
+
+C AOT still owns `json_parse`, `json_object_keys`, and `json_float`; these are
+the remaining JSON builtins without direct ELF or PE lowering. Its parser
+canonicalizes output, replaces invalid UTF-8 and unpaired surrogate escapes
+with U+FFFD, keeps the last duplicate object key, and rejects documents nested
+deeper than 256 containers. `json_object_keys` returns sorted unique member
+names and respects the configured array-element limit. Direct builds reject
+the three remaining operations with a builtin-specific diagnostic until their
+native lowering is complete.
 
 C AOT also implements the TCP client builtins `tcp_connect`, `tcp_send`,
 `tcp_receive`, and `tcp_close` for Linux amd64/arm64 and Windows amd64.

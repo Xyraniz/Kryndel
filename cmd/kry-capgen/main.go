@@ -27,7 +27,7 @@ func main() {
 	directELFExprKinds, err := kirLanguageKinds("kir_machine_direct.go", "emitExpr", "Kind", map[string]string{
 		"int": "ExInt", "float": "ExFloat", "bool": "ExBool", "string": "ExString", "nil": "ExNil", "struct": "ExStruct",
 		"field": "ExField", "array": "ExArray", "map": "ExMap", "set": "ExSet", "index": "ExIndex", "var": "ExVar",
-		"unary": "ExUnary", "binary": "ExBinary", "call": "ExCall", "enum": "ExEnum",
+		"unary": "ExUnary", "binary": "ExBinary", "call": "ExCall", "enum": "ExEnum", "propagate": "ExPropagate",
 	})
 	if err != nil {
 		fail(err)
@@ -81,7 +81,7 @@ func main() {
 	}
 	directPEExprKinds, err := kirLanguageKinds("kir_machine_pe.go", "validateKIRDirectPEExpr", "Kind", map[string]string{
 		"int": "ExInt", "float": "ExFloat", "bool": "ExBool", "string": "ExString", "var": "ExVar",
-		"nil": "ExNil", "unary": "ExUnary", "binary": "ExBinary", "call": "ExCall", "array": "ExArray", "map": "ExMap", "set": "ExSet", "index": "ExIndex", "enum": "ExEnum", "struct": "ExStruct", "field": "ExField",
+		"nil": "ExNil", "unary": "ExUnary", "binary": "ExBinary", "call": "ExCall", "array": "ExArray", "map": "ExMap", "set": "ExSet", "index": "ExIndex", "enum": "ExEnum", "struct": "ExStruct", "field": "ExField", "propagate": "ExPropagate",
 	})
 	if err != nil {
 		fail(err)

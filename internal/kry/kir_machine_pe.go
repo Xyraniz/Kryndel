@@ -885,6 +885,17 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			return err
 		}
 		return validateKIRDirectPEExpr(arena, expression.Left, false, functions)
+	case "propagate":
+		operand, err := kirPEExpressionAt(arena, expression.Operand)
+		if err != nil || operand == nil {
+			return fmt.Errorf("direct PE propagation requires a typed Option or Result")
+		}
+		kind, arguments, composite := parseKIRContainerType(operand.Type)
+		validContainer := composite && (kind == "Option" && len(arguments) == 1 || kind == "Result" && len(arguments) == 2)
+		if !validContainer || !compatibleKIRTypes(expression.Type, arguments[0]) {
+			return fmt.Errorf("direct PE propagation requires a typed Option or Result")
+		}
+		return validateKIRDirectPEExpr(arena, expression.Operand, false, functions)
 	case "var":
 		binding, err := kirPEBindingAt(arena, expression.Binding)
 		if err != nil {
@@ -2721,7 +2732,11 @@ func (lowerer *kirPEMachine) emitStatements(statements MIRNodeRefList, topLevel 
 				return err
 			}
 			if result != nil && result.Kind != "nil" {
-				if err := lowerer.emitExpr(statement.Return); err != nil {
+				returnValue := statement.Return
+				if result.Kind == "propagate" {
+					returnValue = result.Operand
+				}
+				if err := lowerer.emitExpr(returnValue); err != nil {
 					return err
 				}
 			}
@@ -3272,6 +3287,47 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 		}
 		lowerer.machine.code = append(lowerer.machine.code, 0x48, 0x8b, 0x44, 0xc8, 0x08)
 		return nil
+	case "propagate":
+		if !lowerer.inFunction || lowerer.current == nil {
+			return fmt.Errorf("direct PE propagation is only valid inside a function")
+		}
+		operand, err := kirPEExpressionAt(lowerer.arena, expression.Operand)
+		if err != nil || operand == nil || !kirPropagateTypesCompatible(lowerer.current.function.Return, expression.Type, operand.Type) {
+			return fmt.Errorf("direct PE propagation requires a matching enclosing Option or Result function")
+		}
+		kind, arguments, composite := parseKIRContainerType(operand.Type)
+		validContainer := composite && (kind == "Option" && len(arguments) == 1 || kind == "Result" && len(arguments) == 2)
+		if !validContainer {
+			return fmt.Errorf("direct PE propagation requires a well-formed Option or Result operand")
+		}
+		if err := lowerer.emitExpr(expression.Operand); err != nil {
+			return err
+		}
+		machine := lowerer.machine
+		failure, done := machine.newLabel(), machine.newLabel()
+		machine.code = append(machine.code, 0x48, 0x85, 0xc0) // test rax, rax
+		if kind == "Option" {
+			if err := machine.emitConditionalJump(0x84, failure); err != nil {
+				return err
+			}
+		} else {
+			if err := machine.emitConditionalJump(0x84, machine.trapLabel); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x48, 0x83, 0x38, 0x00) // cmp qword [rax], 0; tag 0 is ok
+			if err := machine.emitConditionalJump(0x85, failure); err != nil {
+				return err
+			}
+		}
+		machine.code = append(machine.code, 0x48, 0x8b, 0x40, 0x08) // unwrap success payload
+		if err := machine.emitJump(done); err != nil {
+			return err
+		}
+		if err := machine.bind(failure); err != nil {
+			return err
+		}
+		machine.emitFunctionEpilog() // preserve the original none/err box in rax
+		return machine.bind(done)
 	case "var":
 		slot, ok := lowerer.lookupSlot(expression.Binding)
 		if !ok {

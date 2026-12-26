@@ -323,6 +323,16 @@ func validateDirectKIRValueArena(view *kirExecArenaView, metadata KIRMetadata, s
 					}
 					seen[name] = true
 				}
+			case "propagate":
+				operand := executor.exprOperand(expression)
+				kind, arguments, composite := "", []string(nil), false
+				if operand != nil {
+					kind, arguments, composite = parseKIRContainerType(operand.Type)
+				}
+				validContainer := composite && (kind == "Option" && len(arguments) == 1 || kind == "Result" && len(arguments) == 2)
+				if !validContainer || !compatibleKIRTypes(expression.Type, arguments[0]) {
+					return fmt.Errorf("%w: direct KIR ELF propagation requires a typed Option or Result", errKIRSubsetUnsupported)
+				}
 			case "enum":
 				if expression.Type != expression.EnumType {
 					return fmt.Errorf("invalid KIR executable: enum type does not match its declaration")

@@ -862,13 +862,6 @@ func (g *cgen) emitReturn(s *KIRStmt, indent string) {
 	if g.emitTailCallReturn(value, indent) {
 		return
 	}
-	// `return expr?` where the function returns Option/Result yields the
-	// operand itself: some(x) wrapped is identical to the original Option.
-	if value.Kind == "propagate" {
-		operand := g.expressionEdge(value, func(row MIRExpression) MIRRef { return row.Operand })
-		fmt.Fprintf(&g.buf, "%sreturn %s;\n", indent, g.expr(operand))
-		return
-	}
 	fmt.Fprintf(&g.buf, "%sreturn %s;\n", indent, g.expr(value))
 }
 
@@ -1078,8 +1071,6 @@ func (g *cgen) expr(e *KIRExpr) string {
 		return fmt.Sprintf("k_index(%s, %s)", g.expr(base), g.expr(index))
 	case ExField:
 		return g.field(e)
-	case ExPropagate:
-		return g.propagate(e)
 	case ExCall:
 		return g.call(e)
 	}
@@ -1301,11 +1292,6 @@ func (g *cgen) field(e *KIRExpr) string {
 		return "kv_nil()"
 	}
 	return fmt.Sprintf("k_field(%s, %d)", base, idx)
-}
-
-func (g *cgen) propagate(e *KIRExpr) string {
-	operand := g.expr(g.expressionEdge(e, func(row MIRExpression) MIRRef { return row.Operand }))
-	return fmt.Sprintf("({ KValue _p = %s; if (_p.tag == K_OPTION) { if (!_p.u.opt.present) return _p; _p = *_p.u.opt.inner; } else if (_p.tag == K_RESULT) { if (!_p.u.res.ok) return _p; _p = *_p.u.res.inner; } else kfail(\"'?' requires an Option or Result\"); _p; })", operand)
 }
 
 func (g *cgen) call(e *KIRExpr) string {

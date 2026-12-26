@@ -1149,8 +1149,12 @@ func (builder *kirDirectBuilder) emitStmt(statement *KIRStmt) error {
 		}
 		return machine.emitJump(loop.continueLabel)
 	case "return":
-		if builder.stmtReturn(statement) != nil {
-			if err := builder.emitExpr(builder.stmtReturn(statement)); err != nil {
+		result := builder.stmtReturn(statement)
+		if result != nil && result.Kind == "propagate" {
+			result = builder.exprOperand(result)
+		}
+		if result != nil {
+			if err := builder.emitExpr(result); err != nil {
 				return err
 			}
 		} else {
@@ -1366,6 +1370,8 @@ func (builder *kirDirectBuilder) emitExpr(expression *KIRExpr) error {
 		}
 	case "binary":
 		return builder.emitBinary(expression)
+	case "propagate":
+		return builder.emitPropagate(expression)
 	case "call":
 		if strings.HasPrefix(expression.CallTarget, "function:") {
 			return builder.emitFunctionCall(expression)
@@ -1375,6 +1381,53 @@ func (builder *kirDirectBuilder) emitExpr(expression *KIRExpr) error {
 		return fmt.Errorf("direct KIR ELF does not support expression %q", expression.Kind)
 	}
 	return nil
+}
+
+func (builder *kirDirectBuilder) emitPropagate(expression *KIRExpr) error {
+	if builder.currentFunction == nil || expression == nil {
+		return fmt.Errorf("direct KIR ELF propagation is only valid inside a function")
+	}
+	operand := builder.exprOperand(expression)
+	if operand == nil || !kirPropagateTypesCompatible(builder.currentFunction.function.Return, expression.Type, operand.Type) {
+		return fmt.Errorf("direct KIR ELF propagation requires a matching enclosing Option or Result function")
+	}
+	kind, arguments, composite := parseKIRContainerType(operand.Type)
+	if !composite || (kind != "Option" && kind != "Result") || len(arguments) < 1 {
+		return fmt.Errorf("direct KIR ELF propagation requires an Option or Result operand")
+	}
+	if kind == "Option" && len(arguments) != 1 || kind == "Result" && len(arguments) != 2 {
+		return fmt.Errorf("direct KIR ELF propagation has a malformed operand type")
+	}
+
+	machine := builder.machine
+	if err := builder.emitExpr(operand); err != nil {
+		return err
+	}
+	failure, done := machine.newLabel(), machine.newLabel()
+	if kind == "Option" {
+		machine.code = append(machine.code, 0x48, 0x85, 0xc0) // test rax, rax; none is nil
+		if err := machine.emitConditionalJump(0x84, failure); err != nil {
+			return err
+		}
+	} else {
+		machine.code = append(machine.code, 0x48, 0x85, 0xc0) // Result boxes must be non-nil
+		if err := machine.emitConditionalJump(0x84, machine.trapLabel); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x48, 0x83, 0x38, 0x00) // cmp qword [rax], 0; tag 0 is ok
+		if err := machine.emitConditionalJump(0x85, failure); err != nil {
+			return err
+		}
+	}
+	machine.code = append(machine.code, 0x48, 0x8b, 0x40, 0x08) // unwrap success payload
+	if err := machine.emitJump(done); err != nil {
+		return err
+	}
+	if err := machine.bind(failure); err != nil {
+		return err
+	}
+	builder.emitFunctionReturnEpilog() // preserve the original none/err box in rax
+	return machine.bind(done)
 }
 
 func (builder *kirDirectBuilder) emitBinary(expression *KIRExpr) error {
