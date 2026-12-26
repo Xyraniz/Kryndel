@@ -80,7 +80,7 @@ func directKIRType(encoded string, structs map[string]*KIRStruct, enums map[stri
 			if len(parsed) == 1 {
 				return SetOf(parsed[0]), nil
 			}
-		case "Shared":
+		case "Shared", "Actor":
 			if len(parsed) == 1 {
 				return TBytes, nil
 			}
@@ -163,7 +163,7 @@ func directKIRTypeSupported(encoded string, source kirExecMetadataProvider) bool
 		return directKIRStruct(source, name) != nil || findKIREnum(source, name) != nil
 	}
 	switch name {
-	case "Array", "Option", "Set", "Shared":
+	case "Array", "Option", "Set", "Shared", "Actor":
 		return len(arguments) == 1 && directKIRTypeSupported(arguments[0], source)
 	case "Result":
 		return len(arguments) == 2 && directKIRTypeSupported(arguments[0], source) && directKIRTypeSupported(arguments[1], source)

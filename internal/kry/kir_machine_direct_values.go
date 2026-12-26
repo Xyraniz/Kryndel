@@ -444,6 +444,14 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if !directKIRSharedBuiltinSignature(expression.Name, expression.Type, argumentTypes) {
 			return unsupported()
 		}
+	case "actor_channel", "actor_channel_with_capacity", "actor_send", "actor_try_receive", "actor_receive_timeout", "actor_close":
+		argumentTypes := make([]string, len(args))
+		for index, argument := range args {
+			argumentTypes[index] = argument.Type
+		}
+		if !directKIRActorBuiltinSignature(expression.Name, expression.Type, argumentTypes) {
+			return unsupported()
+		}
 	case "array_push":
 		if len(args) != 2 || args[0] == nil || args[1] == nil {
 			return unsupported()
@@ -1069,6 +1077,8 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		return machine.emitYieldNow()
 	case "shared_new", "shared_read", "shared_write", "shared_swap":
 		return builder.emitSharedBuiltin(expression)
+	case "actor_channel", "actor_channel_with_capacity", "actor_send", "actor_try_receive", "actor_receive_timeout", "actor_close":
+		return builder.emitActorBuiltin(expression)
 	case "print", "println":
 		return builder.emitPrint(expression)
 	case "str":

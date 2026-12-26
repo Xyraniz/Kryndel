@@ -1192,6 +1192,23 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE %s has incompatible types", name)
 			}
 			return nil
+		case "builtin:actor_channel", "builtin:actor_channel_with_capacity", "builtin:actor_send", "builtin:actor_try_receive", "builtin:actor_receive_timeout", "builtin:actor_close":
+			argumentTypes := make([]string, len(expression.Args))
+			for index, reference := range expression.Args {
+				argument, err := kirPEExpressionAt(arena, reference)
+				if err != nil || argument == nil {
+					return fmt.Errorf("direct PE %s has an invalid argument", expression.CallTarget)
+				}
+				argumentTypes[index] = argument.Type
+				if err := validateKIRDirectPEExpr(arena, reference, false, functions); err != nil {
+					return err
+				}
+			}
+			name := strings.TrimPrefix(expression.CallTarget, "builtin:")
+			if !directKIRActorBuiltinSignature(name, expression.Type, argumentTypes) {
+				return fmt.Errorf("direct PE %s has incompatible types", name)
+			}
+			return nil
 		case "builtin:array_pop":
 			if len(expression.Args) != 1 {
 				return fmt.Errorf("direct PE array_pop requires one array")
@@ -2198,7 +2215,7 @@ func directPETypeNameInArena(name string, allowNil bool, arena *KIRArena) bool {
 		return true
 	}
 	kind, arguments, composite := parseKIRContainerType(name)
-	return composite && kind == "Shared" && len(arguments) == 1 && directPETypeNameInArena(arguments[0], true, arena)
+	return composite && (kind == "Shared" || kind == "Actor") && len(arguments) == 1 && directPETypeNameInArena(arguments[0], true, arena)
 }
 
 func kirPETypeInArena(name string, arena *KIRArena) *Type {
@@ -3235,6 +3252,8 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			return lowerer.machine.emitYieldNow()
 		case "builtin:shared_new", "builtin:shared_read", "builtin:shared_write", "builtin:shared_swap":
 			return lowerer.emitSharedBuiltin(expression)
+		case "builtin:actor_channel", "builtin:actor_channel_with_capacity", "builtin:actor_send", "builtin:actor_try_receive", "builtin:actor_receive_timeout", "builtin:actor_close":
+			return lowerer.emitActorBuiltin(expression)
 		case "builtin:array_pop":
 			return lowerer.emitArrayPop(expression.Args[0])
 		case "builtin:array_slice_range":

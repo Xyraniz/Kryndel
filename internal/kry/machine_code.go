@@ -3063,6 +3063,9 @@ func machineScalarType(name string) (*Type, bool) {
 		if strings.HasPrefix(name, "Shared[") && strings.HasSuffix(name, "]") {
 			return TBytes, true
 		}
+		if strings.HasPrefix(name, "Actor[") && strings.HasSuffix(name, "]") {
+			return TBytes, true
+		}
 		return nil, false
 	}
 }
