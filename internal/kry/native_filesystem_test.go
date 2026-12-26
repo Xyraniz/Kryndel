@@ -2,6 +2,7 @@ package kry
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -9,7 +10,48 @@ import (
 	"testing"
 )
 
-func TestCAOTFilesystemReadLimitMatchesInterpreter(t *testing.T) {
+func buildAndRunFilesystemDirectWithLimits(t *testing.T, source string, limits Limits) (string, int, error) {
+	t.Helper()
+	if runtime.GOARCH != "amd64" || (runtime.GOOS != "linux" && runtime.GOOS != "windows") {
+		t.Skip("direct filesystem backend requires Linux or Windows amd64")
+	}
+	program, diagnostic := Parse(&Source{Name: "filesystem-direct.kry", Text: source}, limits)
+	if diagnostic != nil {
+		return "", 0, diagnostic
+	}
+	checker, diagnostic := Check(program, limits)
+	if diagnostic != nil {
+		return "", 0, diagnostic
+	}
+	target := NativeTarget{OS: runtime.GOOS, Arch: runtime.GOARCH}
+	var image []byte
+	var err error
+	extension := ""
+	if runtime.GOOS == "linux" {
+		image, err = BuildDirectELF(program, checker, target)
+	} else {
+		image, err = BuildDirectPE(program, checker, target)
+		extension = ".exe"
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	path := filepath.Join(t.TempDir(), "filesystem-direct"+extension)
+	if err := os.WriteFile(path, image, 0o700); err != nil {
+		return "", 0, err
+	}
+	output, err := exec.Command(path).CombinedOutput()
+	outputText := strings.ReplaceAll(string(output), "\r\n", "\n")
+	if err == nil {
+		return outputText, 0, nil
+	}
+	if exit, ok := err.(*exec.ExitError); ok {
+		return outputText, exit.ExitCode(), nil
+	}
+	return outputText, -1, err
+}
+
+func TestNativeDirectFilesystemReadLimitMatchesInterpreter(t *testing.T) {
 	if !((runtime.GOOS == "linux" || runtime.GOOS == "windows") && runtime.GOARCH == "amd64") {
 		t.Skip("native filesystem limit test requires linux/amd64 or windows/amd64")
 	}
@@ -24,15 +66,15 @@ func TestCAOTFilesystemReadLimitMatchesInterpreter(t *testing.T) {
 	if diagnostic != nil {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
-	native, status, err := buildAndRunNativeAOTWithLimits(t, source, limits)
+	native, status, err := buildAndRunFilesystemDirectWithLimits(t, source, limits)
 	if err != nil || status != 0 || native != interpreted || !strings.Contains(native, "file exceeds configured input limit") {
 		t.Fatalf("read limits differ: interpreter=%q native=%q status=%d err=%v", interpreted, native, status, err)
 	}
 }
 
-func TestCAOTFilesystemIOMatchesInterpreter(t *testing.T) {
+func TestNativeDirectFilesystemIOMatchesInterpreter(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		t.Skip("C AOT filesystem differential test requires linux/amd64")
+		t.Skip("native direct filesystem differential test requires linux/amd64")
 	}
 	root := t.TempDir()
 	inputPath := filepath.Join(root, "input.txt")
@@ -65,12 +107,12 @@ func TestCAOTFilesystemIOMatchesInterpreter(t *testing.T) {
 
 	nativeTextPath := filepath.Join(root, "native", "nested", "written.txt")
 	nativeBytesPath := filepath.Join(root, "native", "nested", "written.bin")
-	native, status, err := buildAndRunLinuxELF(t, program(nativeTextPath, nativeBytesPath))
+	native, status, err := buildAndRunNativeDirect(t, program(nativeTextPath, nativeBytesPath))
 	if err != nil {
-		t.Fatalf("C AOT build failed: %v", err)
+		t.Fatalf("native direct build failed: %v", err)
 	}
 	if status != 0 || native != interpreted {
-		t.Fatalf("filesystem results differ:\ninterpreter (%d): %q\nC AOT (%d): %q", 0, interpreted, status, native)
+		t.Fatalf("filesystem results differ:\ninterpreter (%d): %q\nnative direct (%d): %q", 0, interpreted, status, native)
 	}
 	for path, want := range map[string]string{
 		interpreterTextPath:  "written: é\n",
@@ -88,9 +130,9 @@ func TestCAOTFilesystemIOMatchesInterpreter(t *testing.T) {
 	}
 }
 
-func TestCAOTFilesystemReadDirOrderingMatchesInterpreter(t *testing.T) {
+func TestNativeDirectFilesystemReadDirOrderingMatchesInterpreter(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		t.Skip("C AOT filesystem differential test requires linux/amd64")
+		t.Skip("native direct filesystem differential test requires linux/amd64")
 	}
 	root := t.TempDir()
 	for _, name := range []string{"zeta", "éclair", "alpha", "Beta"} {
@@ -103,18 +145,18 @@ func TestCAOTFilesystemReadDirOrderingMatchesInterpreter(t *testing.T) {
 	if diagnostic != nil {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
-	native, status, err := buildAndRunLinuxELF(t, source)
+	native, status, err := buildAndRunNativeDirect(t, source)
 	if err != nil {
-		t.Fatalf("C AOT build failed: %v", err)
+		t.Fatalf("native direct build failed: %v", err)
 	}
 	if status != 0 || native != interpreted {
-		t.Fatalf("directory listings differ:\ninterpreter (%d): %q\nC AOT (%d): %q", 0, interpreted, status, native)
+		t.Fatalf("directory listings differ:\ninterpreter (%d): %q\nnative direct (%d): %q", 0, interpreted, status, native)
 	}
 }
 
-func TestCAOTFilesystemCopyFileMatchesInterpreter(t *testing.T) {
+func TestNativeDirectFilesystemCopyFileMatchesInterpreter(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		t.Skip("C AOT filesystem differential test requires linux/amd64")
+		t.Skip("native direct filesystem differential test requires linux/amd64")
 	}
 	root := t.TempDir()
 	program := func(selfPath, sourcePath, nestedPath, linkPath, targetPath string) string {
@@ -155,12 +197,12 @@ func TestCAOTFilesystemCopyFileMatchesInterpreter(t *testing.T) {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
 	nativePaths := paths("native")
-	native, status, err := buildAndRunLinuxELF(t, program(nativePaths[0], nativePaths[1], nativePaths[2], nativePaths[3], nativePaths[4]))
+	native, status, err := buildAndRunNativeDirect(t, program(nativePaths[0], nativePaths[1], nativePaths[2], nativePaths[3], nativePaths[4]))
 	if err != nil {
-		t.Fatalf("C AOT build failed: %v", err)
+		t.Fatalf("native direct build failed: %v", err)
 	}
 	if status != 0 || native != interpreted {
-		t.Fatalf("fs_copy_file results differ:\ninterpreter (%d): %q\nC AOT (%d): %q", 0, interpreted, status, native)
+		t.Fatalf("fs_copy_file results differ:\ninterpreter (%d): %q\nnative direct (%d): %q", 0, interpreted, status, native)
 	}
 	for _, path := range []string{interpreterPaths[0], nativePaths[0]} {
 		if got, err := os.ReadFile(path); err != nil || string(got) != "self remains intact" {
@@ -180,9 +222,9 @@ func TestCAOTFilesystemCopyFileMatchesInterpreter(t *testing.T) {
 	}
 }
 
-func TestCAOTFilesystemWritesRejectSymlinks(t *testing.T) {
+func TestNativeDirectFilesystemWritesRejectSymlinks(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		t.Skip("C AOT filesystem differential test requires linux/amd64")
+		t.Skip("native direct filesystem differential test requires linux/amd64")
 	}
 	root := t.TempDir()
 	program := func(textPath, bytesPath, targetPath string) string {
@@ -216,12 +258,12 @@ func TestCAOTFilesystemWritesRejectSymlinks(t *testing.T) {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
 	nativePaths := paths("native")
-	native, status, err := buildAndRunLinuxELF(t, program(nativePaths[0], nativePaths[1], nativePaths[2]))
+	native, status, err := buildAndRunNativeDirect(t, program(nativePaths[0], nativePaths[1], nativePaths[2]))
 	if err != nil {
-		t.Fatalf("C AOT build failed: %v", err)
+		t.Fatalf("native direct build failed: %v", err)
 	}
 	if status != 0 || native != interpreted {
-		t.Fatalf("filesystem write results differ:\ninterpreter (%d): %q\nC AOT (%d): %q", 0, interpreted, status, native)
+		t.Fatalf("filesystem write results differ:\ninterpreter (%d): %q\nnative direct (%d): %q", 0, interpreted, status, native)
 	}
 	for _, paths := range [][3]string{interpreterPaths, nativePaths} {
 		if got, err := os.ReadFile(paths[2]); err != nil || string(got) != "unchanged" {
@@ -235,9 +277,9 @@ func TestCAOTFilesystemWritesRejectSymlinks(t *testing.T) {
 	}
 }
 
-func TestCAOTFilesystemMoveFileOverwritesDestination(t *testing.T) {
+func TestNativeDirectFilesystemMoveFileOverwritesDestination(t *testing.T) {
 	if !((runtime.GOOS == "linux" || runtime.GOOS == "windows") && runtime.GOARCH == "amd64") {
-		t.Skip("filesystem AOT differential test requires linux/amd64 or windows/amd64")
+		t.Skip("direct filesystem differential test requires linux/amd64 or windows/amd64")
 	}
 	root := t.TempDir()
 	type movePaths struct {
@@ -268,12 +310,12 @@ func TestCAOTFilesystemMoveFileOverwritesDestination(t *testing.T) {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
 	nativePaths := makePaths("native")
-	native, status, err := buildAndRunNativeAOT(t, program(nativePaths))
+	native, status, err := buildAndRunNativeDirect(t, program(nativePaths))
 	if err != nil {
-		t.Fatalf("C AOT build failed: %v", err)
+		t.Fatalf("native direct build failed: %v", err)
 	}
 	if status != 0 || native != interpreted {
-		t.Fatalf("fs_move_file results differ:\ninterpreter (%d): %q\nC AOT (%d): %q", 0, interpreted, status, native)
+		t.Fatalf("fs_move_file results differ:\ninterpreter (%d): %q\nnative direct (%d): %q", 0, interpreted, status, native)
 	}
 	for _, paths := range []movePaths{interpreterPaths, nativePaths} {
 		if _, err := os.Stat(paths.source); !os.IsNotExist(err) {
@@ -285,9 +327,9 @@ func TestCAOTFilesystemMoveFileOverwritesDestination(t *testing.T) {
 	}
 }
 
-func TestCAOTFilesystemPathHelpersMatchInterpreter(t *testing.T) {
+func TestNativeDirectFilesystemPathHelpersMatchInterpreter(t *testing.T) {
 	if !((runtime.GOOS == "linux" || runtime.GOOS == "windows") && runtime.GOARCH == "amd64") {
-		t.Skip("filesystem AOT differential test requires linux/amd64 or windows/amd64")
+		t.Skip("direct filesystem differential test requires linux/amd64 or windows/amd64")
 	}
 	root := t.TempDir()
 	link := filepath.Join(root, "target-link")
@@ -318,18 +360,18 @@ func TestCAOTFilesystemPathHelpersMatchInterpreter(t *testing.T) {
 	if interpreted != want {
 		t.Fatalf("unexpected interpreter paths: got %q, want %q", interpreted, want)
 	}
-	native, status, err := buildAndRunNativeAOT(t, source)
+	native, status, err := buildAndRunNativeDirect(t, source)
 	if err != nil {
-		t.Fatalf("C AOT build failed: %v", err)
+		t.Fatalf("native direct build failed: %v", err)
 	}
 	if status != 0 || native != interpreted {
-		t.Fatalf("filesystem path helpers differ:\ninterpreter (%d): %q\nC AOT (%d): %q", 0, interpreted, status, native)
+		t.Fatalf("filesystem path helpers differ:\ninterpreter (%d): %q\nnative direct (%d): %q", 0, interpreted, status, native)
 	}
 }
 
-func TestCAOTFilesystemTempFileMatchesInterpreter(t *testing.T) {
+func TestNativeDirectFilesystemTempFileMatchesInterpreter(t *testing.T) {
 	if !((runtime.GOOS == "linux" || runtime.GOOS == "windows") && runtime.GOARCH == "amd64") {
-		t.Skip("filesystem AOT differential test requires linux/amd64 or windows/amd64")
+		t.Skip("direct filesystem differential test requires linux/amd64 or windows/amd64")
 	}
 	root := t.TempDir()
 	if runtime.GOOS == "windows" {
@@ -356,12 +398,12 @@ func TestCAOTFilesystemTempFileMatchesInterpreter(t *testing.T) {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
 	interpreterPath := parseOutput(interpreted)
-	native, status, err := buildAndRunNativeAOT(t, source)
+	native, status, err := buildAndRunNativeDirect(t, source)
 	if err != nil {
-		t.Fatalf("C AOT build failed: %v", err)
+		t.Fatalf("native direct build failed: %v", err)
 	}
 	if status != 0 {
-		t.Fatalf("C AOT exited with status %d: %q", status, native)
+		t.Fatalf("native direct exited with status %d: %q", status, native)
 	}
 	nativePath := parseOutput(native)
 	for _, path := range []string{interpreterPath, nativePath} {
@@ -379,9 +421,9 @@ func TestCAOTFilesystemTempFileMatchesInterpreter(t *testing.T) {
 	}
 }
 
-func TestCAOTFilesystemRemoveDirAllMatchesInterpreter(t *testing.T) {
+func TestNativeDirectFilesystemRemoveDirAllMatchesInterpreter(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		t.Skip("C AOT filesystem differential test requires linux/amd64")
+		t.Skip("native direct filesystem differential test requires linux/amd64")
 	}
 	root := t.TempDir()
 	targets := [2]string{filepath.Join(root, "interpreter-target"), filepath.Join(root, "native-target")}
@@ -421,12 +463,12 @@ func TestCAOTFilesystemRemoveDirAllMatchesInterpreter(t *testing.T) {
 	if diagnostic != nil {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
-	native, status, err := buildAndRunLinuxELF(t, program(files[1], links[1]))
+	native, status, err := buildAndRunNativeDirect(t, program(files[1], links[1]))
 	if err != nil {
-		t.Fatalf("C AOT build failed: %v", err)
+		t.Fatalf("native direct build failed: %v", err)
 	}
 	if status != 0 || native != interpreted {
-		t.Fatalf("fs_remove_dir_all differs:\ninterpreter (%d): %q\nC AOT (%d): %q", 0, interpreted, status, native)
+		t.Fatalf("fs_remove_dir_all differs:\ninterpreter (%d): %q\nnative direct (%d): %q", 0, interpreted, status, native)
 	}
 	for _, path := range []string{files[0], files[1], links[0], links[1]} {
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
@@ -440,7 +482,7 @@ func TestCAOTFilesystemRemoveDirAllMatchesInterpreter(t *testing.T) {
 	}
 }
 
-func TestCAOTFilesystemNULPathsMatchInterpreter(t *testing.T) {
+func TestNativeDirectFilesystemNULPathsMatchInterpreter(t *testing.T) {
 	if !((runtime.GOOS == "linux" || runtime.GOOS == "windows") && runtime.GOARCH == "amd64") {
 		t.Skip("filesystem AOT differential test requires linux/amd64 or windows/amd64")
 	}
@@ -494,12 +536,12 @@ func TestCAOTFilesystemNULPathsMatchInterpreter(t *testing.T) {
 	}
 	nativePaths := makePaths("native")
 	nativeSource := program(nativePaths)
-	native, status, err := buildAndRunNativeAOT(t, nativeSource)
+	native, status, err := buildAndRunNativeDirect(t, nativeSource)
 	if err != nil {
-		t.Fatalf("C AOT build failed: %v", err)
+		t.Fatalf("native direct build failed: %v", err)
 	}
 	if status != 0 || native != interpreted {
-		t.Fatalf("NUL path results differ:\ninterpreter (%d): %q\nC AOT (%d): %q", 0, interpreted, status, native)
+		t.Fatalf("NUL path results differ:\ninterpreter (%d): %q\nnative direct (%d): %q", 0, interpreted, status, native)
 	}
 	for _, paths := range []paths{interpreterPaths, nativePaths} {
 		for path, expected := range map[string]string{paths.protected: "protected", paths.source: "source"} {
@@ -510,28 +552,28 @@ func TestCAOTFilesystemNULPathsMatchInterpreter(t *testing.T) {
 	}
 }
 
-func TestCAOTFilesystemExistsDiagnosticMatchesInterpreter(t *testing.T) {
+func TestNativeDirectFilesystemExistsDiagnosticMatchesInterpreter(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		t.Skip("C AOT filesystem differential test requires linux/amd64")
+		t.Skip("native direct filesystem differential test requires linux/amd64")
 	}
 	source := "fn main() -> Nil { println(fs_exists(\"bad\\x00path\")) }\n"
 	_, diagnostic := runInterpreterCapture(t, source)
 	if diagnostic == nil {
 		t.Fatal("interpreter accepted a path containing NUL")
 	}
-	native, status, err := buildAndRunLinuxELF(t, source)
+	native, status, err := buildAndRunNativeDirect(t, source)
 	if err != nil {
-		t.Fatalf("C AOT build failed: %v", err)
+		t.Fatalf("native direct build failed: %v", err)
 	}
 	want := "kryndel: " + diagnostic.Message + "\n"
 	if status == 0 || native != want {
-		t.Fatalf("filesystem diagnostics differ:\ninterpreter: %q\nC AOT (%d): %q", diagnostic.Message, status, native)
+		t.Fatalf("filesystem diagnostics differ:\ninterpreter: %q\nnative direct (%d): %q", diagnostic.Message, status, native)
 	}
 }
 
-func TestCAOTFilesystemInvalidUTF8MatchesInterpreter(t *testing.T) {
+func TestNativeDirectFilesystemInvalidUTF8MatchesInterpreter(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		t.Skip("C AOT filesystem differential test requires linux/amd64")
+		t.Skip("native direct filesystem differential test requires linux/amd64")
 	}
 	inputPath := filepath.Join(t.TempDir(), "invalid-utf8.bin")
 	if err := os.WriteFile(inputPath, []byte{0xff, 0xfe, 'x'}, 0o600); err != nil {
@@ -545,18 +587,18 @@ func TestCAOTFilesystemInvalidUTF8MatchesInterpreter(t *testing.T) {
 	if diagnostic != nil {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
-	native, status, err := buildAndRunLinuxELF(t, source)
+	native, status, err := buildAndRunNativeDirect(t, source)
 	if err != nil {
-		t.Fatalf("C AOT build failed: %v", err)
+		t.Fatalf("native direct build failed: %v", err)
 	}
 	if status != 0 || native != interpreted {
-		t.Fatalf("invalid UTF-8 results differ:\ninterpreter (%d): %q\nC AOT (%d): %q", 0, interpreted, status, native)
+		t.Fatalf("invalid UTF-8 results differ:\ninterpreter (%d): %q\nnative direct (%d): %q", 0, interpreted, status, native)
 	}
 }
 
-func TestCAOTFilesystemErrorsMatchInterpreter(t *testing.T) {
+func TestNativeDirectFilesystemErrorsMatchInterpreter(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		t.Skip("C AOT filesystem differential test requires linux/amd64")
+		t.Skip("native direct filesystem differential test requires linux/amd64")
 	}
 	missingPath := filepath.Join(t.TempDir(), "missing", "file.txt")
 	blockedParent := filepath.Join(t.TempDir(), "not-a-directory")
@@ -573,11 +615,11 @@ func TestCAOTFilesystemErrorsMatchInterpreter(t *testing.T) {
 	if diagnostic != nil {
 		t.Fatalf("interpreter failed: %s", diagnostic.Message)
 	}
-	native, status, err := buildAndRunLinuxELF(t, source)
+	native, status, err := buildAndRunNativeDirect(t, source)
 	if err != nil {
-		t.Fatalf("C AOT build failed: %v", err)
+		t.Fatalf("native direct build failed: %v", err)
 	}
 	if status != 0 || native != interpreted {
-		t.Fatalf("filesystem errors differ:\ninterpreter (%d): %q\nC AOT (%d): %q", 0, interpreted, status, native)
+		t.Fatalf("filesystem errors differ:\ninterpreter (%d): %q\nnative direct (%d): %q", 0, interpreted, status, native)
 	}
 }

@@ -110,6 +110,8 @@ Kryndel has three build products: `kry run` interprets portable source; `kry bui
 
 Project dependencies are managed with `kry install PACKAGE` and removed with `kry uninstall PACKAGE [PACKAGE ...]`. Uninstall updates `kry.toml`, prunes `vendor/`, and rewrites `kry.lock` while retaining transitive packages still required by another direct dependency. The global download cache is intentionally preserved.
 
+Filesystem builtins now use the direct machine-code backends. Use `--format=elf-direct` on Linux amd64 or `--format=pe-direct` on Windows amd64 for programs that access files.
+
 The public registry includes expanded `async`, `crypto`, and `fs` libraries plus the new `json` library. These expose cancellation-aware sleep and structured groups, SHA-256/HMAC/random bytes, sandboxed text/byte filesystem operations, and safe JSON parse/stringify helpers.
 
 ## Cryptography and executable protection

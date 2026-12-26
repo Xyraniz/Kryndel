@@ -298,6 +298,26 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 	if row := lookup["string_format/linux-x64"]; row.CAOT != "unsupported" || row.ELFDirect != "supported" || row.PEDirect != "supported" {
 		t.Fatalf("unexpected string_format capability after C retirement: %#v", row)
 	}
+	filesystemBuiltins := []string{
+		"fs_read_text", "fs_write_text", "fs_read_bytes", "fs_write_bytes", "fs_exists",
+		"fs_read_dir", "fs_create_dir", "fs_create_dir_all", "fs_remove_file", "fs_remove_dir_all",
+		"fs_copy_file", "fs_move_file", "fs_is_file", "fs_is_dir", "fs_file_size", "fs_file_modified_time",
+		"fs_join_path", "fs_absolute_path", "fs_temp_dir", "fs_temp_file",
+	}
+	for _, name := range filesystemBuiltins {
+		for _, target := range []string{"linux-x64", "windows-x64"} {
+			row := lookup[name+"/"+target]
+			wantELF, wantPE := "unsupported", "unsupported"
+			if target == "linux-x64" {
+				wantELF = "supported"
+			} else {
+				wantPE = "supported"
+			}
+			if row.CAOT != "unsupported" || row.ELFDirect != wantELF || row.PEDirect != wantPE {
+				t.Errorf("unexpected %s capability on %s after filesystem retirement: %#v", name, target, row)
+			}
+		}
+	}
 	websocket := lookup["websocket_connect/linux-x64"]
 	if websocket.Interpreter != "supported" || websocket.CAOT != "unsupported" || websocket.ELFDirect != "unsupported" || websocket.PEDirect != "unsupported" || websocket.SelfHosted != "unsupported" {
 		t.Fatalf("unexpected websocket_connect capability: %#v", websocket)

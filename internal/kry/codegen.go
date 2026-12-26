@@ -751,7 +751,6 @@ func (g *cgen) emitMain() {
 		maxMemory = DefaultLimits().MaxMemoryBytes
 	}
 	fmt.Fprintf(&g.buf, "  k_max_mem = %dLL;\n", maxMemory)
-	fmt.Fprintf(&g.buf, "  k_max_file_read = %dLL;\n", min(g.limits.MaxSourceBytes, g.limits.MaxStringBytes))
 	fmt.Fprintf(&g.buf, "  k_max_tcp_receive = %dLL;\n", g.limits.MaxSourceBytes)
 	fmt.Fprintf(&g.buf, "  k_max_array_elements = %dLL;\n", g.limits.MaxArrayElements)
 	wallMS := g.limits.MaxWallTimeMS
@@ -1519,16 +1518,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_set_insert(%s, %s)", arg(0), arg(1))
 	case "set_len":
 		return fmt.Sprintf("k_set_len(%s)", arg(0))
-	case "fs_read_text":
-		return fmt.Sprintf("k_fs_read_text(%s)", arg(0))
-	case "fs_write_text":
-		return fmt.Sprintf("k_fs_write_text(%s, %s)", arg(0), arg(1))
-	case "fs_read_bytes":
-		return fmt.Sprintf("k_fs_read_bytes(%s)", arg(0))
-	case "fs_write_bytes":
-		return fmt.Sprintf("k_fs_write_bytes(%s, %s)", arg(0), arg(1))
-	case "fs_exists":
-		return fmt.Sprintf("k_fs_exists(%s)", arg(0))
 	case "env_get":
 		return fmt.Sprintf("k_env_get(%s)", arg(0))
 	case "http_request":
@@ -1611,36 +1600,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_array_indices(%s)", arg(0))
 	case "array_zip":
 		return fmt.Sprintf("k_array_zip(%s, %s)", arg(0), arg(1))
-	case "fs_read_dir":
-		return fmt.Sprintf("k_fs_read_dir(%s)", arg(0))
-	case "fs_create_dir":
-		return fmt.Sprintf("k_fs_create_dir(%s)", arg(0))
-	case "fs_create_dir_all":
-		return fmt.Sprintf("k_fs_create_dir_all(%s)", arg(0))
-	case "fs_remove_file":
-		return fmt.Sprintf("k_fs_remove_file(%s)", arg(0))
-	case "fs_remove_dir_all":
-		return fmt.Sprintf("k_fs_remove_dir_all(%s)", arg(0))
-	case "fs_copy_file":
-		return fmt.Sprintf("k_fs_copy_file(%s, %s)", arg(0), arg(1))
-	case "fs_move_file":
-		return fmt.Sprintf("k_fs_move_file(%s, %s)", arg(0), arg(1))
-	case "fs_is_file":
-		return fmt.Sprintf("k_fs_is_file(%s)", arg(0))
-	case "fs_is_dir":
-		return fmt.Sprintf("k_fs_is_dir(%s)", arg(0))
-	case "fs_file_size":
-		return fmt.Sprintf("k_fs_file_size(%s)", arg(0))
-	case "fs_file_modified_time":
-		return fmt.Sprintf("k_fs_file_modified_time(%s)", arg(0))
-	case "fs_join_path":
-		return fmt.Sprintf("k_fs_join_path(%s, %s)", arg(0), arg(1))
-	case "fs_absolute_path":
-		return fmt.Sprintf("k_fs_absolute_path(%s)", arg(0))
-	case "fs_temp_dir":
-		return "k_fs_temp_dir(kv_nil())"
-	case "fs_temp_file":
-		return fmt.Sprintf("k_fs_temp_file(%s)", arg(0))
 	case "sleep_ms":
 		return fmt.Sprintf("k_sleep(%s)", arg(0))
 	case "yield_now":

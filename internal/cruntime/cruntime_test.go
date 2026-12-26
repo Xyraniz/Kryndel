@@ -18,10 +18,9 @@ func TestSourceAssemblesRuntimePartsOnceInDependencyOrder(t *testing.T) {
 		cRuntimeOutput,
 		cRuntimeBuiltins,
 		cRuntimeIndex,
-		cRuntimeFileBase,
+		cRuntimeEnvironment,
 		cRuntimeSHA256,
 		cRuntimeJSON,
-		cRuntimeFileSystem,
 		cRuntimeProcess,
 		cRuntimeDispatch,
 		cRuntimeCollections,
@@ -62,7 +61,7 @@ func TestSourceContainsCoreRuntimeAndHostIntegrationMarkers(t *testing.T) {
 		"static int k_equal(",           // equality
 		"static long long k_add_i(",     // checked arithmetic
 		"static KValue k_map_remove(",   // collections
-		"static KValue k_fs_read_text(", // filesystem host integration
+		"static KValue k_env_get(",      // environment host integration
 		"static KValue k_process_run(",  // process host integration
 		"static KValue k_tcp_connect(",  // TCP host integration
 		"static KValue k_http_request(", // HTTP host integration
