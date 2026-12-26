@@ -183,25 +183,6 @@ static KValue k_array_join(KValue a, KValue sep) {
     }
     return kv_strn(b.buf,b.len);
 }
-static KValue k_abs(KValue v) {
-    if (v.tag==K_INT) { if (v.u.i==LLONG_MIN) kfail("minimum Int cannot be represented by abs"); return kv_int(v.u.i<0?-v.u.i:v.u.i); }
-    if (v.tag==K_FLOAT) { double z=fabs(v.u.f); if(!isfinite(z)) kfail("absolute value must be finite"); return kv_float(z); }
-    kfail("abs expects Int or Float"); return kv_nil();
-}
-static KValue k_sqrt(KValue v) {
-    double z = v.tag==K_INT?(double)v.u.i:v.u.f;
-    if (z<0 || !isfinite(z)) kfail("sqrt domain error");
-    double q=sqrt(z); if(!isfinite(q)) kfail("sqrt result must be finite");
-    return kv_float(q);
-}
-static KValue k_min(KValue a, KValue b) {
-    if (a.tag==K_INT) return kv_int(a.u.i<b.u.i?a.u.i:b.u.i);
-    return kv_float(a.u.f<b.u.f?a.u.f:b.u.f);
-}
-static KValue k_max(KValue a, KValue b) {
-    if (a.tag==K_INT) return kv_int(a.u.i>b.u.i?a.u.i:b.u.i);
-    return kv_float(a.u.f>b.u.f?a.u.f:b.u.f);
-}
 static KValue k_floor(KValue v) { double z=floor(v.u.f); if(z<(double)LLONG_MIN||z>(double)LLONG_MAX) kfail("rounded value is outside Int range"); return kv_int((long long)z); }
 static KValue k_ceil(KValue v) { double z=ceil(v.u.f); if(z<(double)LLONG_MIN||z>(double)LLONG_MAX) kfail("rounded value is outside Int range"); return kv_int((long long)z); }
 static KValue k_round(KValue v) { double z=round(v.u.f); if(z<(double)LLONG_MIN||z>(double)LLONG_MAX) kfail("rounded value is outside Int range"); return kv_int((long long)z); }

@@ -1492,14 +1492,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_assert(%s)", arg(0))
 	case "assert_eq":
 		return fmt.Sprintf("k_assert_eq(%s, %s)", arg(0), arg(1))
-	case "abs":
-		return fmt.Sprintf("k_abs(%s)", arg(0))
-	case "sqrt":
-		return fmt.Sprintf("k_sqrt(%s)", arg(0))
-	case "min":
-		return fmt.Sprintf("k_min(%s, %s)", arg(0), arg(1))
-	case "max":
-		return fmt.Sprintf("k_max(%s, %s)", arg(0), arg(1))
 	case "floor":
 		return fmt.Sprintf("k_floor(%s)", arg(0))
 	case "ceil":

@@ -21,6 +21,8 @@ First retired family: `Shared[T]` cells and actor mailboxes now lower directly t
 
 Second retired family: `array_sum`, `array_min`, and `array_max` now lower directly for `Array[Int]` on Linux amd64 ELF and Windows amd64 PE. Their generated-C lowering and runtime helpers have been removed after both direct backends gained checked sum overflow and empty-array option behavior.
 
+Third retired family: `abs`, `min`, `max`, and `sqrt` now lower directly for matching `Int`, unsigned integer, and `Float` operands where each builtin accepts them, on Linux amd64 ELF and Windows amd64 PE. Their generated-C lowering and runtime helpers have been removed after both direct backends gained the same numeric type coverage.
+
 On Windows, Linux/amd64 native builds use `x86_64-linux-gnu-gcc` and Linux/arm64 builds use `aarch64-linux-gnu-gcc` when the selected compiler is on `PATH`. If it is missing and WSL2 has the `Ubuntu` distribution with that compiler, the builder automatically invokes it and translates temporary paths into `/mnt/<drive>/...`; `KRY_WSL_DISTRO` selects another distribution. Windows PE builds currently support amd64 and use the configured MinGW-capable `gcc` on Windows. The test suite executes the ELF AOT parity tests on Linux/amd64 and validates PE/ELF headers on Windows.
 
 Darwin amd64 and arm64 builds use `--format=macho` with the generated-C AOT subset and require a matching native macOS host. Cross-compiling Mach-O is not configured.
@@ -191,11 +193,10 @@ categorized diagnostic instead of silently degrading.
 Both direct backends support `len(String)` as a count of Unicode code points
 and `len` for scalar arrays. ELF also supports `len(Bytes)`.
 
-Direct ELF and PE lower `abs`, `min`, and `max` for matching `Int` and
-unsigned integer operands. They evaluate arguments from left to right.
+Direct ELF and PE lower `abs`, `min`, and `max` for matching `Int`, unsigned
+integer, and `Float` operands. They evaluate arguments from left to right.
 `abs` reports a runtime error for the minimum `Int`, whose positive value
-cannot be represented. Float operands remain unsupported by these direct
-backends.
+cannot be represented.
 
 Both direct backends implement `contains`, `starts_with`, and `ends_with`
 for String operands using the same byte comparisons. Empty search strings

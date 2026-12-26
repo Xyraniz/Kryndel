@@ -2,7 +2,6 @@
 package kry
 
 var generatedCAOTBuiltinCases = map[string]struct{}{
-	"abs":                             {},
 	"array_concat":                    {},
 	"array_contains":                  {},
 	"array_drop":                      {},
@@ -109,8 +108,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"map_keys":                        {},
 	"map_remove":                      {},
 	"map_values":                      {},
-	"max":                             {},
-	"min":                             {},
 	"none":                            {},
 	"ok":                              {},
 	"poly_dispatch":                   {},
@@ -136,7 +133,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"sqlite_exec":                     {},
 	"sqlite_open":                     {},
 	"sqlite_query":                    {},
-	"sqrt":                            {},
 	"starts_with":                     {},
 	"str":                             {},
 	"string_chars":                    {},
