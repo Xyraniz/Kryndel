@@ -23,6 +23,8 @@ Second retired family: `array_sum`, `array_min`, and `array_max` now lower direc
 
 Third retired family: `abs`, `min`, `max`, and `sqrt` now lower directly for matching `Int`, unsigned integer, and `Float` operands where each builtin accepts them, on Linux amd64 ELF and Windows amd64 PE. Their generated-C lowering and runtime helpers have been removed after both direct backends gained the same numeric type coverage.
 
+Fourth retired family: `int`, `u8`, `u16`, `u32`, `u64`, and `assert` now lower directly on Linux amd64 ELF and Windows amd64 PE. Their generated-C lowering and runtime helpers have been removed after both direct backends gained the same conversion and assertion behavior.
+
 On Windows, Linux/amd64 native builds use `x86_64-linux-gnu-gcc` and Linux/arm64 builds use `aarch64-linux-gnu-gcc` when the selected compiler is on `PATH`. If it is missing and WSL2 has the `Ubuntu` distribution with that compiler, the builder automatically invokes it and translates temporary paths into `/mnt/<drive>/...`; `KRY_WSL_DISTRO` selects another distribution. Windows PE builds currently support amd64 and use the configured MinGW-capable `gcc` on Windows. The test suite executes the ELF AOT parity tests on Linux/amd64 and validates PE/ELF headers on Windows.
 
 Darwin amd64 and arm64 builds use `--format=macho` with the generated-C AOT subset and require a matching native macOS host. Cross-compiling Mach-O is not configured.

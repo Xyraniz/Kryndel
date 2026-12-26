@@ -35,35 +35,6 @@ static int k_utf8_valid(const char *s, size_t len) {
 }
 
 /* ---- conversions ------------------------------------------------------- */
-static KValue k_to_int(KValue v) {
-    if (v.tag==K_INT) return v;
-    if (v.tag==K_UINT) {
-        if (v.u.u64>(unsigned long long)LLONG_MAX) kfail("UInt is outside Int range");
-        return kv_int((long long)v.u.u64);
-    }
-    if (v.tag==K_BOOL) return kv_int(v.u.b?1:0);
-    if (v.tag==K_FLOAT) {
-        if (!isfinite(v.u.f) || v.u.f < (double)LLONG_MIN || v.u.f > (double)LLONG_MAX) kfail("float is outside Int range");
-        return kv_int((long long)v.u.f);
-    }
-    if (v.tag==K_STRING) {
-        char *tmp=(char*)kalloc(v.u.s.len+1); memcpy(tmp,v.u.s.data,v.u.s.len); tmp[v.u.s.len]=0;
-        char *end=NULL; long long n=strtoll(tmp,&end,10);
-        if (end==tmp || *end!=0) kfail("String must be a complete decimal String");
-        return kv_int(n);
-    }
-    kfail("int conversion is unsupported"); return kv_nil();
-}
-static KValue k_to_uint(KValue v, int bits) {
-    unsigned long long n;
-    if (v.tag==K_UINT) n=v.u.u64;
-    else if (v.tag==K_INT) {
-        if (v.u.i<0) kfail("Int is outside unsigned range");
-        n=(unsigned long long)v.u.i;
-    } else { kfail("unsigned conversion is unsupported"); return kv_nil(); }
-    if (bits<64 && n>=1ULL<<bits) kfail("value is outside unsigned range");
-    return kv_uint64(n);
-}
 static KValue k_to_float(KValue v) {
     if (v.tag==K_FLOAT) { if(!isfinite(v.u.f)) kfail("Float must be finite"); return v; }
     if (v.tag==K_INT) { double z=(double)v.u.i; if(!isfinite(z)) kfail("conversion produced non-finite Float"); return kv_float(z); }
@@ -374,7 +345,6 @@ static KValue k_set_insert(KValue s, KValue x) {
     return kv_set(p,n);
 }
 static KValue k_set_len(KValue s) { if(s.tag!=K_SET) kfail("set_len expects Set[T]"); return kv_int((long long)s.u.a.len); }
-static KValue k_assert(KValue c) { if (c.tag!=K_BOOL) kfail("assert expects Bool"); if (!c.u.b) kfail("assertion failed"); return kv_nil(); }
 static KValue k_assert_eq(KValue a, KValue b) { if (!k_equal(a,b)) kfail("assertion failed: values are not equal"); return kv_nil(); }
 static KValue k_str(KValue v) { return k_display(v); }
 static KValue k_bool(KValue v) { return kv_bool(k_to_bool(v)); }
