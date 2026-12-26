@@ -1406,14 +1406,8 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_string_to_bytes(%s)", arg(0))
 	case "bytes_to_string":
 		return fmt.Sprintf("k_bytes_to_string(%s)", arg(0))
-	case "float":
-		return fmt.Sprintf("k_to_float(%s)", arg(0))
 	case "str":
 		return fmt.Sprintf("k_str(%s)", arg(0))
-	case "bool":
-		return fmt.Sprintf("k_bool(%s)", arg(0))
-	case "assert_eq":
-		return fmt.Sprintf("k_assert_eq(%s, %s)", arg(0), arg(1))
 	case "is_some":
 		return fmt.Sprintf("k_is_some(%s)", arg(0))
 	case "is_none":

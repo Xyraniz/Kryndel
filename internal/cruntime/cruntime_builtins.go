@@ -35,33 +35,6 @@ static int k_utf8_valid(const char *s, size_t len) {
 }
 
 /* ---- conversions ------------------------------------------------------- */
-static KValue k_to_float(KValue v) {
-    if (v.tag==K_FLOAT) { if(!isfinite(v.u.f)) kfail("Float must be finite"); return v; }
-    if (v.tag==K_INT) { double z=(double)v.u.i; if(!isfinite(z)) kfail("conversion produced non-finite Float"); return kv_float(z); }
-    if (v.tag==K_STRING) {
-        char *tmp=(char*)kalloc(v.u.s.len+1); memcpy(tmp,v.u.s.data,v.u.s.len); tmp[v.u.s.len]=0;
-        char *end=NULL; double z=strtod(tmp,&end);
-        if (end==tmp || *end!=0 || !isfinite(z)) kfail("invalid complete Float string");
-        return kv_float(z);
-    }
-    kfail("float conversion is unsupported"); return kv_nil();
-}
-static int k_to_bool(KValue v) {
-    switch (v.tag) {
-    case K_NIL: return 0;
-    case K_BOOL: return v.u.b;
-    case K_INT: return v.u.i!=0;
-    case K_UINT: return v.u.u64!=0;
-    case K_FLOAT: return v.u.f!=0 && !isnan(v.u.f);
-    case K_STRING: case K_BYTES: return v.u.s.len>0;
-    case K_ARRAY: case K_SET: return v.u.a.len>0;
-    case K_MAP: return v.u.m.len>0;
-    case K_OPTION: return v.u.opt.present;
-    case K_RESULT: return v.u.res.ok;
-    }
-    return 1;
-}
-
 /* ---- pure builtins ----------------------------------------------------- */
 static KValue k_len(KValue v) {
     switch (v.tag) {
@@ -96,7 +69,5 @@ static KValue k_some(KValue v) { return kv_opt(1,v); }
 static KValue k_none(void) { return kv_opt(0,kv_nil()); }
 static KValue k_ok(KValue v) { return kv_res(1,v); }
 static KValue k_err(KValue v) { return kv_res(0,v); }
-static KValue k_assert_eq(KValue a, KValue b) { if (!k_equal(a,b)) kfail("assertion failed: values are not equal"); return kv_nil(); }
 static KValue k_str(KValue v) { return k_display(v); }
-static KValue k_bool(KValue v) { return kv_bool(k_to_bool(v)); }
 `

@@ -219,7 +219,7 @@ func TestDifferentialCorpusInterpreterAndNative(t *testing.T) {
 		var native string
 		var code int
 		var err error
-		if strings.Contains(fragment, "set_to_array") {
+		if strings.Contains(fragment, "set_to_array") || strings.Contains(fragment, "float(") {
 			native, code, err = buildAndRunNativeDirect(t, source)
 		} else {
 			native, code, err = buildAndRunNativeAOT(t, source)

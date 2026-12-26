@@ -2,12 +2,9 @@
 package kry
 
 var generatedCAOTBuiltinCases = map[string]struct{}{
-	"assert_eq":                       {},
-	"bool":                            {},
 	"bytes":                           {},
 	"bytes_to_string":                 {},
 	"err":                             {},
-	"float":                           {},
 	"http_request":                    {},
 	"is_err":                          {},
 	"is_none":                         {},
