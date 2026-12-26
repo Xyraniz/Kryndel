@@ -440,29 +440,6 @@ static KValue k_array_slice_range(KValue a, KValue s, KValue e) {
     memcpy(p,a.u.a.items+start,sizeof(KValue)*cnt);
     return kv_arr(p,(size_t)cnt);
 }
-static KValue k_string_format(KValue tmpl, KValue args) {
-    if (args.tag!=K_ARRAY) kfail("string_format expects Array[String]");
-    size_t cap=tmpl.u.s.len+1;
-    for (size_t i=0;i<args.u.a.len;i++) cap+=args.u.a.items[i].u.s.len;
-    char *out=(char*)kalloc(cap+1);
-    size_t j=0, next=0;
-    for (size_t i=0;i<tmpl.u.s.len;i++) {
-        char c=tmpl.u.s.data[i];
-        if (c=='{' && i+1<tmpl.u.s.len && tmpl.u.s.data[i+1]=='{') { out[j++]='{'; i++; continue; }
-        if (c=='}' && i+1<tmpl.u.s.len && tmpl.u.s.data[i+1]=='}') { out[j++]='}'; i++; continue; }
-        if (c=='{' && i+1<tmpl.u.s.len && tmpl.u.s.data[i+1]=='}') {
-            if (next<args.u.a.len) {
-                KValue a=args.u.a.items[next++];
-                memcpy(out+j,a.u.s.data,a.u.s.len); j+=a.u.s.len;
-            } else { out[j++]='{'; out[j++]='}'; }
-            i++;
-            continue;
-        }
-        out[j++]=c;
-    }
-    out[j]=0;
-    return kv_strn(out,j);
-}
 static KValue k_array_indices(KValue a) {
     if (a.tag!=K_ARRAY) kfail("array_indices expects Array[T]");
     size_t n=a.u.a.len;

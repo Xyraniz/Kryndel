@@ -1607,8 +1607,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_crypto_xor(%s, %s)", arg(0), arg(1))
 	case "array_slice_range":
 		return fmt.Sprintf("k_array_slice_range(%s, %s, %s)", arg(0), arg(1), arg(2))
-	case "string_format":
-		return fmt.Sprintf("k_string_format(%s, %s)", arg(0), arg(1))
 	case "array_indices":
 		return fmt.Sprintf("k_array_indices(%s)", arg(0))
 	case "array_zip":

@@ -295,6 +295,9 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 	if jsonDarwin.CAOT != "supported" || jsonDarwin.ELFDirect != "unsupported" {
 		t.Fatalf("unexpected Darwin ARM64 json_parse capability: %#v", jsonDarwin)
 	}
+	if row := lookup["string_format/linux-x64"]; row.CAOT != "unsupported" || row.ELFDirect != "supported" || row.PEDirect != "supported" {
+		t.Fatalf("unexpected string_format capability after C retirement: %#v", row)
+	}
 	websocket := lookup["websocket_connect/linux-x64"]
 	if websocket.Interpreter != "supported" || websocket.CAOT != "unsupported" || websocket.ELFDirect != "unsupported" || websocket.PEDirect != "unsupported" || websocket.SelfHosted != "unsupported" {
 		t.Fatalf("unexpected websocket_connect capability: %#v", websocket)

@@ -239,7 +239,7 @@ fn main() -> Nil {
     match json_size("{\"items\":[3,5,8]}") {
         ok(size) => {
             let scores: Map[String, Int] = {"answer": size}
-            println(string_format("json={} map={}", [str(size), str(unwrap_or(map_get(scores, "answer"), -1))]))
+            println("json=" + str(size) + " map=" + str(unwrap_or(map_get(scores, "answer"), -1)))
         }
         err(problem) => { println(problem) }
     }

@@ -391,7 +391,10 @@ fn main() -> Nil {
 }
 `
 	want := runInterp(t, src)
-	got := runNativeELF(t, src)
+	got, status, err := buildAndRunNativeDirect(t, src)
+	if err != nil || status != 0 {
+		t.Fatalf("native direct build/run failed: status=%d err=%v", status, err)
+	}
 	if got != want {
 		t.Fatalf("native convenience parity mismatch:\n got %q\nwant %q", got, want)
 	}
