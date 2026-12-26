@@ -1021,6 +1021,16 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return fmt.Errorf("direct PE json_int requires one Json and returns Result[Int,String]")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
+		case "builtin:json_uint":
+			success, failure, ok := directPEResultElementTypes(expression.Type)
+			if len(expression.Args) != 1 || !ok || success != "UInt64" || failure != "String" {
+				return fmt.Errorf("direct PE json_uint requires one Json and returns Result[UInt64,String]")
+			}
+			argument, err := kirPEExpressionAt(arena, expression.Args[0])
+			if err != nil || argument == nil || argument.Type != "Json" {
+				return fmt.Errorf("direct PE json_uint requires one Json and returns Result[UInt64,String]")
+			}
+			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
 		case "builtin:fs_temp_file":
 			success, failure, ok := directPEResultElementTypes(expression.Type)
 			if len(expression.Args) != 1 || !ok || success != "String" || failure != "String" {
@@ -3225,6 +3235,11 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 				return err
 			}
 			return lowerer.machine.emitJSONInt(func(tag uint64) error { return lowerer.emitBox(byte(tag)) })
+		case "builtin:json_uint":
+			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
+				return err
+			}
+			return lowerer.machine.emitJSONUInt(func(tag uint64) error { return lowerer.emitBox(byte(tag)) })
 		case "builtin:fs_temp_file":
 			if err := lowerer.emitExpr(expression.Args[0]); err != nil {
 				return err

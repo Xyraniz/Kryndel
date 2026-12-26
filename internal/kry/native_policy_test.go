@@ -271,7 +271,7 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 			t.Fatalf("builtin capability matrix is missing %s on Linux x64", name)
 		}
 		wantCAOT, wantELF := "supported", "unsupported"
-		if name == "json_array_len" || name == "json_bool" || name == "json_is_null" || name == "json_kind" || name == "json_int" {
+		if name == "json_array_len" || name == "json_bool" || name == "json_is_null" || name == "json_kind" || name == "json_int" || name == "json_uint" {
 			wantCAOT, wantELF = "unsupported", "supported"
 		}
 		if row.Interpreter != "supported" || row.CAOT != wantCAOT || row.ELFDirect != wantELF {
@@ -306,6 +306,10 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 	jsonIntWindows := lookup["json_int/windows-x64"]
 	if jsonIntWindows.CAOT != "unsupported" || jsonIntWindows.ELFDirect != "unsupported" || jsonIntWindows.PEDirect != "supported" {
 		t.Fatalf("unexpected Windows x64 json_int capability: %#v", jsonIntWindows)
+	}
+	jsonUIntWindows := lookup["json_uint/windows-x64"]
+	if jsonUIntWindows.CAOT != "unsupported" || jsonUIntWindows.ELFDirect != "unsupported" || jsonUIntWindows.PEDirect != "supported" {
+		t.Fatalf("unexpected Windows x64 json_uint capability: %#v", jsonUIntWindows)
 	}
 	jsonDarwin := lookup["json_parse/darwin-arm64"]
 	if jsonDarwin.CAOT != "supported" || jsonDarwin.ELFDirect != "unsupported" {

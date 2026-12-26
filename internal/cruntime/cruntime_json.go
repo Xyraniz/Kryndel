@@ -437,20 +437,6 @@ static KValue k_json_string_value(KValue value) {
     if (node.tag!=K_STRING) return kv_res(0,kv_cstr("JSON value is not a string"));
     return kv_res(1,kv_strn(node.u.s.data,node.u.s.len));
 }
-static KValue k_json_uint(KValue value) {
-    KValue node=k_json_unwrap(value);
-    if (node.tag==K_INT) {
-        if (node.u.i<0) return kv_res(0,kv_cstr("JSON number is not a UInt64"));
-        return kv_res(1,kv_uint64((unsigned long long)node.u.i));
-    }
-    if (node.tag!=K_JSON_NUMBER) return kv_res(0,kv_cstr("JSON value is not a number"));
-    if (node.u.s.len==0 || node.u.s.data[0]=='-') return kv_res(0,kv_cstr("JSON number is not a UInt64"));
-    char *end=NULL; errno=0;
-    unsigned long long parsed=strtoull(node.u.s.data,&end,10);
-    if (errno==ERANGE || end!=node.u.s.data+node.u.s.len)
-        return kv_res(0,kv_cstr("JSON number is not a UInt64"));
-    return kv_res(1,kv_uint64(parsed));
-}
 static KValue k_json_to_float(KValue value) {
     KValue node=k_json_unwrap(value);
     if (node.tag==K_FLOAT) return kv_res(1,node);
