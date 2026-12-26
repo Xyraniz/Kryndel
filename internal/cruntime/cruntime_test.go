@@ -20,7 +20,6 @@ func TestSourceAssemblesRuntimePartsOnceInDependencyOrder(t *testing.T) {
 		cRuntimeIndex,
 		cRuntimeJSON,
 		cRuntimeDispatch,
-		cRuntimeCollections,
 		cRuntimeTCP,
 		cRuntimeHTTP,
 		cRuntimeSQLite,

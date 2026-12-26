@@ -1460,22 +1460,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_string_to_bytes(%s)", arg(0))
 	case "bytes_to_string":
 		return fmt.Sprintf("k_bytes_to_string(%s)", arg(0))
-	case "array_push":
-		return fmt.Sprintf("k_array_push(%s, %s)", arg(0), arg(1))
-	case "array_pop":
-		return fmt.Sprintf("k_array_pop(%s)", arg(0))
-	case "array_get":
-		return fmt.Sprintf("k_array_get(%s, %s)", arg(0), arg(1))
-	case "array_concat":
-		return fmt.Sprintf("k_array_concat(%s, %s)", arg(0), arg(1))
-	case "array_contains":
-		return fmt.Sprintf("k_array_contains(%s, %s)", arg(0), arg(1))
-	case "array_slice":
-		return fmt.Sprintf("k_array_slice(%s, %s, %s)", arg(0), arg(1), arg(2))
-	case "array_reverse":
-		return fmt.Sprintf("k_array_reverse(%s)", arg(0))
-	case "array_join":
-		return fmt.Sprintf("k_array_join(%s, %s)", arg(0), arg(1))
 	case "float":
 		return fmt.Sprintf("k_to_float(%s)", arg(0))
 	case "str":
@@ -1542,20 +1526,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_json_string_value(%s)", arg(0))
 	case "json_float":
 		return fmt.Sprintf("k_json_to_float(%s)", arg(0))
-	case "array_slice_range":
-		return fmt.Sprintf("k_array_slice_range(%s, %s, %s)", arg(0), arg(1), arg(2))
-	case "array_indices":
-		return fmt.Sprintf("k_array_indices(%s)", arg(0))
-	case "array_zip":
-		return fmt.Sprintf("k_array_zip(%s, %s)", arg(0), arg(1))
-	case "array_sort":
-		return fmt.Sprintf("k_array_sort(%s)", arg(0))
-	case "array_index_of":
-		return fmt.Sprintf("k_array_index_of(%s, %s)", arg(0), arg(1))
-	case "array_take":
-		return fmt.Sprintf("k_array_take_drop(%s, %s, 1)", arg(0), arg(1))
-	case "array_drop":
-		return fmt.Sprintf("k_array_take_drop(%s, %s, 0)", arg(0), arg(1))
 	case "poly_register":
 		return g.polyRegister(e)
 	case "poly_reorder":

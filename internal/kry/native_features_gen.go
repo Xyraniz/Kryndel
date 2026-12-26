@@ -2,21 +2,6 @@
 package kry
 
 var generatedCAOTBuiltinCases = map[string]struct{}{
-	"array_concat":                    {},
-	"array_contains":                  {},
-	"array_drop":                      {},
-	"array_get":                       {},
-	"array_index_of":                  {},
-	"array_indices":                   {},
-	"array_join":                      {},
-	"array_pop":                       {},
-	"array_push":                      {},
-	"array_reverse":                   {},
-	"array_slice":                     {},
-	"array_slice_range":               {},
-	"array_sort":                      {},
-	"array_take":                      {},
-	"array_zip":                       {},
 	"assert_eq":                       {},
 	"bool":                            {},
 	"bytes":                           {},

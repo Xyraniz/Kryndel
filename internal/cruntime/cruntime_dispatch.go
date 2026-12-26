@@ -65,48 +65,5 @@ static KValue k_poly_dispatch(KValue slot, KValue input) {
     }
     return kv_res(0, kv_cstr("dispatch slot has no registered handlers"));
 }
-
 `
 
-// Extended string, collection, and math builtins.
-const cRuntimeCollections = `/* ---- extended string, array, collection and math builtins -------------- */
-static int k_less(KValue a, KValue b) {
-    if (a.tag==K_INT && b.tag==K_INT) return a.u.i < b.u.i;
-    if (a.tag==K_FLOAT && b.tag==K_FLOAT) return a.u.f < b.u.f;
-    if (a.tag==K_INT && b.tag==K_FLOAT) return (double)a.u.i < b.u.f;
-    if (a.tag==K_FLOAT && b.tag==K_INT) return a.u.f < (double)b.u.i;
-    if (a.tag==K_STRING && b.tag==K_STRING) {
-        size_t n = a.u.s.len<b.u.s.len?a.u.s.len:b.u.s.len;
-        int c = memcmp(a.u.s.data,b.u.s.data,n);
-        if (c) return c<0;
-        return a.u.s.len < b.u.s.len;
-    }
-    KBuf x,y; kb_init(&x); kb_init(&y); k_disp(&x,a); k_disp(&y,b);
-    return strcmp(x.buf,y.buf) < 0;
-}
-static KValue k_array_sort(KValue arr) {
-    size_t n=arr.u.a.len;
-    KValue *v=(KValue*)kalloc(sizeof(KValue)*(n?n:1));
-    memcpy(v,arr.u.a.items,sizeof(KValue)*n);
-    for (size_t i=1;i<n;i++) {
-        KValue key=v[i]; size_t j=i;
-        while (j>0 && k_less(key,v[j-1])) { v[j]=v[j-1]; j--; }
-        v[j]=key;
-    }
-    return kv_arr(v,n);
-}
-static KValue k_array_index_of(KValue arr, KValue needle) {
-    for (size_t i=0;i<arr.u.a.len;i++)
-        if (k_equal(arr.u.a.items[i],needle)) return kv_opt(1, kv_int((long long)i));
-    return kv_opt(0, kv_nil());
-}
-static KValue k_array_take_drop(KValue arr, KValue cnt, int take) {
-    long long n=cnt.u.i;
-    if (n<0 || n>(long long)arr.u.a.len) kfail("array_take/array_drop count out of range");
-    size_t start = take ? 0 : (size_t)n;
-    size_t len = take ? (size_t)n : arr.u.a.len-(size_t)n;
-    KValue *v=(KValue*)kalloc(sizeof(KValue)*(len?len:1));
-    memcpy(v, arr.u.a.items+start, sizeof(KValue)*len);
-    return kv_arr(v,len);
-}
-`

@@ -1,11 +1,13 @@
 package kry
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
-func TestCAOTArrayReverseReusesImmutableStorage(t *testing.T) {
-	target, format, _, ok := nativeHostCAOTTarget()
-	if !ok || !optionResultCompilerAvailable(target) {
-		t.Skip("C AOT compiler unavailable for this host")
+func TestDirectELFArrayReverseReusesImmutableStorage(t *testing.T) {
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		t.Skip("direct ELF array reversal requires Linux amd64")
 	}
 	const source = `fn main() -> Nil {
     let values: Array[Int] = [1, 2, 3]
@@ -30,8 +32,8 @@ func TestCAOTArrayReverseReusesImmutableStorage(t *testing.T) {
 	// Without reuse, the repeated reversal exceeds this allocation budget.
 	limits := DefaultLimits()
 	limits.MaxMemoryBytes = 16 << 10
-	native := buildAndRunOptionResultNative(t, source, target, format, limits)
-	if native.exitStatus != 0 || native.stderr != "" || native.stdout != "3000\n14\n0\n9\n" {
-		t.Fatalf("native reversal with bounded memory = %#v", native)
+	native, status, err := buildAndRunNativeDirectWithLimits(t, source, limits)
+	if err != nil || status != 0 || native != "3000\n14\n0\n9\n" {
+		t.Fatalf("direct ELF reversal with bounded memory = %q, status=%d, err=%v", native, status, err)
 	}
 }

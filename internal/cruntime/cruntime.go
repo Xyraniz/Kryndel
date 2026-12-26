@@ -7,7 +7,7 @@ import "strings"
 
 // cRuntimeParts is the single source order for emitted C and C runtime tests.
 // Keep dependencies in order: the common value model, primitive operations,
-// indexing and collections, then remaining host APIs.
+// indexing, then remaining host APIs.
 var cRuntimeParts = [...]string{
 	cRuntimePrelude,
 	cRuntimeStrings,
@@ -20,7 +20,6 @@ var cRuntimeParts = [...]string{
 	cRuntimeIndex,
 	cRuntimeJSON,
 	cRuntimeDispatch,
-	cRuntimeCollections,
 	cRuntimeTCP,
 	cRuntimeHTTP,
 	cRuntimeSQLite,
