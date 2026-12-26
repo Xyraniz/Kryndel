@@ -1177,6 +1177,9 @@ func (builder *kirDirectBuilder) emitPrint(expression *KIRExpr) error {
 	machine.outputLimitLabel, machine.trapLabel = limitLabel, streamLabel
 	var err error
 	switch builder.exprArgs(expression)[0].Type {
+	case "Nil":
+		machine.emitStringAddress("nil")
+		err = machine.emitStringOutput(lineFeed)
 	case "Int":
 		err = machine.emitInteger(false, lineFeed)
 	case "UInt8", "UInt16", "UInt32", "UInt64":

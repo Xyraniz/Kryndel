@@ -2223,7 +2223,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			}
 			argumentType := arena.Expressions[argument.Index].Value.Type
 			_, thread := directThreadElementType(argumentType)
-			if argumentType != "Int" && argumentType != "Bool" && argumentType != "String" && argumentType != "TaskGroup" && !thread && !strings.HasPrefix(argumentType, "UInt") && findKIREnum(kirMetadataFromArena(arena), argumentType) == nil {
+			if argumentType != "Int" && argumentType != "Bool" && argumentType != "Nil" && argumentType != "String" && argumentType != "TaskGroup" && !thread && !strings.HasPrefix(argumentType, "UInt") && findKIREnum(kirMetadataFromArena(arena), argumentType) == nil {
 				return fmt.Errorf("direct PE str supports Int, UInt, Bool, and String values")
 			}
 			return validateKIRDirectPEExpr(arena, argument, false, functions)
@@ -2236,7 +2236,7 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 			}
 			argumentType := arena.Expressions[expression.Args[0].Index].Value.Type
 			_, thread := directThreadElementType(argumentType)
-			if !(directIntegerNumericType(argumentType) || argumentType == "Bool" || argumentType == "String" || argumentType == "TaskGroup" || thread || findKIREnum(kirMetadataFromArena(arena), argumentType) != nil) {
+			if !(directIntegerNumericType(argumentType) || argumentType == "Bool" || argumentType == "Nil" || argumentType == "String" || argumentType == "TaskGroup" || thread || findKIREnum(kirMetadataFromArena(arena), argumentType) != nil) {
 				return fmt.Errorf("direct PE print supports scalar and String values only")
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[0], false, functions)
@@ -2736,6 +2736,9 @@ func (lowerer *kirPEMachine) emitOutput(ref MIRRef) error {
 		return err
 	}
 	switch argumentView.Type {
+	case "Nil":
+		lowerer.machine.emitStringAddress("nil")
+		return lowerer.machine.emitStringOutput(newline)
 	case "String":
 		return lowerer.machine.emitStringOutput(newline)
 	case "Bool":
@@ -2793,6 +2796,9 @@ func (lowerer *kirPEMachine) emitStringConversion(ref MIRRef) error {
 		return err
 	}
 	switch argument.Type {
+	case "Nil":
+		lowerer.machine.emitStringAddress("nil")
+		return nil
 	case "String":
 		return nil
 	case "TaskGroup":

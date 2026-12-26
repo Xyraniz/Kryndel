@@ -35,7 +35,7 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		return encoded == "Int" || strings.HasPrefix(encoded, "UInt")
 	}
 	supportedPrint := func(encoded string) bool {
-		return encoded == "Int" || encoded == "Bool" || encoded == "String" || encoded == "UInt8" || encoded == "UInt16" || encoded == "UInt32" || encoded == "UInt64" || findKIREnum(document, encoded) != nil
+		return encoded == "Int" || encoded == "Bool" || encoded == "Nil" || encoded == "String" || encoded == "UInt8" || encoded == "UInt16" || encoded == "UInt32" || encoded == "UInt64" || findKIREnum(document, encoded) != nil
 	}
 	supportedEqual := func(encoded string) bool {
 		return supportedPrint(encoded) || encoded == "Nil"
