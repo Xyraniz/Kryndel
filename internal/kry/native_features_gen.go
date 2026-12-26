@@ -12,7 +12,6 @@ var generatedCAOTBuiltinCases = map[string]struct{}{
 	"json_string":                     {},
 	"json_stringify":                  {},
 	"len":                             {},
-	"ok":                              {},
 	"print":                           {},
 	"println":                         {},
 	"sqlite_close":                    {},

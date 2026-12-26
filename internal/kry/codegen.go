@@ -1402,8 +1402,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_len(%s)", arg(0))
 	case "str":
 		return fmt.Sprintf("k_str(%s)", arg(0))
-	case "ok":
-		return fmt.Sprintf("k_ok(%s)", arg(0))
 	case "http_request":
 		return fmt.Sprintf("k_http_request(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "tcp_connect":

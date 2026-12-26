@@ -45,6 +45,5 @@ static KValue k_len(KValue v) {
     }
     kfail("len expects String, Array, or Bytes"); return kv_nil();
 }
-static KValue k_ok(KValue v) { return kv_res(1,v); }
 static KValue k_str(KValue v) { return k_display(v); }
 `
