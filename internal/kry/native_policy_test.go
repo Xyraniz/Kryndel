@@ -271,7 +271,7 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 			t.Fatalf("builtin capability matrix is missing %s on Linux x64", name)
 		}
 		wantCAOT, wantELF := "supported", "unsupported"
-		if name == "json_array_len" || name == "json_array_get" || name == "json_bool" || name == "json_is_null" || name == "json_kind" || name == "json_object_get" || name == "json_object_keys_allowed" || name == "json_int" || name == "json_uint" || name == "json_string" || name == "json_stringify" {
+		if name == "json_array_len" || name == "json_array_get" || name == "json_bool" || name == "json_is_null" || name == "json_kind" || name == "json_object_fields_empty_except" || name == "json_object_get" || name == "json_object_keys_allowed" || name == "json_int" || name == "json_uint" || name == "json_string" || name == "json_stringify" {
 			wantCAOT, wantELF = "unsupported", "supported"
 		}
 		if row.Interpreter != "supported" || row.CAOT != wantCAOT || row.ELFDirect != wantELF {
@@ -320,6 +320,10 @@ func TestBuiltinCapabilityMatrixListsEveryBackendAndTarget(t *testing.T) {
 	jsonObjectKeysAllowedWindows := lookup["json_object_keys_allowed/windows-x64"]
 	if jsonObjectKeysAllowedWindows.CAOT != "unsupported" || jsonObjectKeysAllowedWindows.ELFDirect != "unsupported" || jsonObjectKeysAllowedWindows.PEDirect != "supported" {
 		t.Fatalf("unexpected Windows x64 json_object_keys_allowed capability: %#v", jsonObjectKeysAllowedWindows)
+	}
+	jsonObjectFieldsEmptyExceptWindows := lookup["json_object_fields_empty_except/windows-x64"]
+	if jsonObjectFieldsEmptyExceptWindows.CAOT != "unsupported" || jsonObjectFieldsEmptyExceptWindows.ELFDirect != "unsupported" || jsonObjectFieldsEmptyExceptWindows.PEDirect != "supported" {
+		t.Fatalf("unexpected Windows x64 json_object_fields_empty_except capability: %#v", jsonObjectFieldsEmptyExceptWindows)
 	}
 	jsonStringifyWindows := lookup["json_stringify/windows-x64"]
 	if jsonStringifyWindows.CAOT != "unsupported" || jsonStringifyWindows.ELFDirect != "unsupported" || jsonStringifyWindows.PEDirect != "supported" {

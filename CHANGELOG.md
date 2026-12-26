@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Native JSON child validation
+
+`json_object_fields_empty_except` now uses streaming ELF-direct and PE-direct lowering, including escaped keys and last-duplicate semantics. Its C AOT lowering and helpers are removed.
+
 ## Unreleased — Qt polling subscriptions
 
 `disconnect` removes polling subscriptions for an object and signal, including their pending events.

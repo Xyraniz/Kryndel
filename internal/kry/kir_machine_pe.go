@@ -1032,6 +1032,20 @@ func validateKIRDirectPEExpr(arena *KIRArena, ref MIRRef, allowOutput bool, func
 				return err
 			}
 			return validateKIRDirectPEExpr(arena, expression.Args[1], false, functions)
+		case "builtin:json_object_fields_empty_except":
+			if len(expression.Args) != 4 || expression.Type != "Bool" {
+				return fmt.Errorf("direct PE json_object_fields_empty_except requires Json and three String values and returns Bool")
+			}
+			for index, expected := range []string{"Json", "String", "String", "String"} {
+				argument, argumentErr := kirPEExpressionAt(arena, expression.Args[index])
+				if argumentErr != nil || argument == nil || argument.Type != expected {
+					return fmt.Errorf("direct PE json_object_fields_empty_except requires Json and three String values and returns Bool")
+				}
+				if err := validateKIRDirectPEExpr(arena, expression.Args[index], false, functions); err != nil {
+					return err
+				}
+			}
+			return nil
 		case "builtin:json_stringify":
 			if len(expression.Args) != 1 || expression.Type != "String" {
 				return fmt.Errorf("direct PE json_stringify requires one Json and returns String")
@@ -3341,6 +3355,20 @@ func (lowerer *kirPEMachine) emitExpr(ref MIRRef) error {
 			}
 			lowerer.machine.code = append(lowerer.machine.code, 0x49, 0x89, 0xc1, 0x41, 0x58) // r9=rax; pop r8
 			return lowerer.machine.emitJSONObjectKeysAllowed()
+		case "builtin:json_object_fields_empty_except":
+			for _, argument := range expression.Args[:3] {
+				if err := lowerer.emitExpr(argument); err != nil {
+					return err
+				}
+				lowerer.machine.code = append(lowerer.machine.code, 0x50) // push rax
+				lowerer.machine.windowsStackDepth += 8
+			}
+			if err := lowerer.emitExpr(expression.Args[3]); err != nil {
+				return err
+			}
+			lowerer.machine.code = append(lowerer.machine.code, 0x49, 0x89, 0xc3, 0x41, 0x5a, 0x41, 0x59, 0x41, 0x58) // r11=empty arrays; pop r10/r9/r8
+			lowerer.machine.windowsStackDepth -= 24
+			return lowerer.machine.emitJSONObjectFieldsEmptyExcept()
 		case "builtin:json_stringify":
 			return lowerer.emitExpr(expression.Args[0])
 		case "builtin:json_bool":

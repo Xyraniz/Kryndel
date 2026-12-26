@@ -287,6 +287,10 @@ C AOT JSON support includes `json_parse`, `json_stringify`,
 `json_float`. `json_int`, `json_uint`, `json_bool`, `json_kind`, and
 `json_is_null` are lowered directly by ELF-direct and PE-direct from validated
 `Json` slices. `json_array_len` counts root items without building a tree;
+`json_object_fields_empty_except` also runs directly on ELF-direct and PE-direct:
+it streams object keys, accepts missing or null candidate fields, and permits an
+empty array for names listed in `empty_array_fields`. Escaped keys are decoded
+before comparison and the last duplicate value decides the result.
 `json_int` and `json_uint` parse decimal integers with checked overflow, with
 `json_uint` retaining the full UInt64 range. The scalar checks skip surrounding
 JSON whitespace and preserve the interpreter's type and range errors. The

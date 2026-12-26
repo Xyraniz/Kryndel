@@ -71,6 +71,10 @@ func validateDirectKIRBuiltinCall(expression *KIRExpr, args []*KIRExpr, document
 		if len(args) != 2 || args[0].Type != "Json" || args[1].Type != "String" || expression.Type != "Bool" {
 			return unsupported()
 		}
+	case "json_object_fields_empty_except":
+		if len(args) != 4 || args[0].Type != "Json" || args[1].Type != "String" || args[2].Type != "String" || args[3].Type != "String" || expression.Type != "Bool" {
+			return unsupported()
+		}
 	case "json_stringify":
 		if !singleArg() || args[0].Type != "Json" || expression.Type != "String" {
 			return unsupported()
@@ -1139,6 +1143,18 @@ func (builder *kirDirectBuilder) emitBuiltin(expression *KIRExpr) error {
 		}
 		machine.code = append(machine.code, 0x49, 0x89, 0xc1, 0x41, 0x58) // r9=rax; pop r8
 		return machine.emitJSONObjectKeysAllowed()
+	case "json_object_fields_empty_except":
+		for _, argument := range args[:3] {
+			if err := builder.emitExpr(argument); err != nil {
+				return err
+			}
+			machine.code = append(machine.code, 0x50) // push rax
+		}
+		if err := builder.emitExpr(args[3]); err != nil {
+			return err
+		}
+		machine.code = append(machine.code, 0x49, 0x89, 0xc3, 0x41, 0x5a, 0x41, 0x59, 0x41, 0x58) // r11=empty arrays; pop r10/r9/r8
+		return machine.emitJSONObjectFieldsEmptyExcept()
 	case "json_stringify":
 		return builder.emitExpr(args[0])
 	case "json_bool":

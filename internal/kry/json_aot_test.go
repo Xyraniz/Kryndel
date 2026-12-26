@@ -76,22 +76,6 @@ fn main() -> Nil { return nil }`}, DefaultLimits())
 	}
 }
 
-func TestCAOTJSONObjectFieldsEmptyExceptMatchInterpreter(t *testing.T) {
-	source := `fn main() -> Result[Nil, String] {
-    let valid: Json = json_parse("{\"kind\":\"binary\",\"left\":1,\"right\":2,\"args\":[],\"map_keys\":[]}")?
-    let scalar_child: Json = json_parse("{\"kind\":\"int\",\"left\":1}")?
-    let null_child: Json = json_parse("{\"kind\":\"int\",\"left\":null}")?
-    println(json_object_fields_empty_except(valid, "|left|right|args|map_keys|", "|kind|left|right|", "|args|map_keys|"))
-    println(json_object_fields_empty_except(valid, "|left|right|args|map_keys|", "|kind|left|right|", "|args|"))
-    println(json_object_fields_empty_except(scalar_child, "|left|", "|kind|", ""))
-    println(json_object_fields_empty_except(null_child, "|left|", "|kind|", ""))
-    println(json_object_fields_empty_except(json_parse("[]")?, "|left|", "|kind|", ""))
-    println(json_object_fields_empty_except(valid, "|left|right|args|map_keys|", "kind", "|args|map_keys|"))
-    return ok(nil)
-}`
-	requireJSONNativeParity(t, source)
-}
-
 func TestCAOTJSONObjectKeysRespectArrayElementLimit(t *testing.T) {
 	if !((runtime.GOOS == "linux" || runtime.GOOS == "windows") && runtime.GOARCH == "amd64") {
 		t.Skip("C AOT JSON differential tests require linux/amd64 or windows/amd64")
