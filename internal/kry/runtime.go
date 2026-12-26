@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 34723)
-Total output lines: 4903
-
 package kry
 
 import (
@@ -1584,7 +1581,1903 @@ func matchPattern(v Value, p Pattern) bool {
 	case PatWildcard:
 		return true
 	case PatNil:
-		return v.Kind == VNil |…14723 tokens truncated…al(err.Error())), nil
+		return v.Kind == VNil || (v.Kind == VOption && !v.Present)
+	case PatBool:
+		return v.Kind == VBool && v.Bool == p.Bool
+	case PatInt:
+		return v.Kind == VInt && v.I == p.Int
+	case PatString:
+		return v.Kind == VString && v.S == p.Str
+	case PatEnum:
+		return v.Kind == VEnum && v.Variant == p.Variant && (p.TypeName == "" || v.Enum.Name == p.TypeName)
+	case PatOption:
+		return v.Kind == VOption && v.Present == p.Present
+	case PatResult:
+		return v.Kind == VResult && v.OK == p.OK
+	}
+	return false
+}
+func (r *Runtime) evalExpr(sc *RunScope, e *Expr) (Value, *Diagnostic) {
+	if d := r.Ctx.step(e.Tok.Source, e.Tok.Line, e.Tok.Column); d != nil {
+		return nilVal(), d
+	}
+	if e.ConstValue != nil {
+		return cloneValue(*e.ConstValue), nil
+	}
+	switch e.Kind {
+	case ExInt:
+		return intVal(e.Int), nil
+	case ExFloat:
+		return floatVal(e.Float), nil
+	case ExBool:
+		return boolVal(e.Bool), nil
+	case ExNil:
+		return nilVal(), nil
+	case ExString:
+		return stringVal(e.Str), nil
+	case ExVar:
+		b, ok := sc.get(e.Name)
+		if !ok {
+			if e.Function != nil {
+				if d := r.Ctx.account(48, e.Tok.Source, e.Tok.Line, e.Tok.Column); d != nil {
+					return nilVal(), d
+				}
+				return Value{Kind: VFunction, Callable: &FunctionValue{Function: e.Function, Environment: r.Global}}, nil
+			}
+			return nilVal(), r.fail(e, "unknown name '%s'", e.Name)
+		}
+		return b.Value, nil
+	case ExLambda:
+		if e.Lambda == nil {
+			return nilVal(), r.fail(e, "malformed closure expression")
+		}
+		if d := r.Ctx.account(64+int64(len(e.Captures))*24, e.Tok.Source, e.Tok.Line, e.Tok.Column); d != nil {
+			return nilVal(), d
+		}
+		return Value{Kind: VFunction, Callable: &FunctionValue{Function: e.Lambda, Environment: sc}}, nil
+	case ExEnum:
+		t := r.Checker.Env.Types[e.EnumType]
+		return Value{Kind: VEnum, Enum: t.Enum, Variant: e.EnumVariant}, nil
+	case ExMap:
+		m := make([]MapEntry, 0, len(e.MapKeys))
+		for i, keyExpr := range e.MapKeys {
+			key, d := r.evalExpr(sc, keyExpr)
+			if d != nil {
+				return nilVal(), d
+			}
+			value, d := r.evalExpr(sc, e.Values[i])
+			if d != nil {
+				return nilVal(), d
+			}
+			for _, old := range m {
+				if equalValue(old.Key, key) {
+					return nilVal(), r.fail(e, "duplicate map key")
+				}
+			}
+			m = append(m, MapEntry{Key: cloneValue(key), Value: cloneValue(value)})
+		}
+		if int64(len(m))*48 > r.Lim.MaxMemoryBytes {
+			return nilVal(), r.fail(e, "map allocation exceeds memory budget")
+		}
+		return Value{Kind: VMap, Map: m}, nil
+	case ExSet:
+		s := make([]Value, 0, len(e.Items))
+		for _, itemExpr := range e.Items {
+			item, d := r.evalExpr(sc, itemExpr)
+			if d != nil {
+				return nilVal(), d
+			}
+			found := false
+			for _, old := range s {
+				if equalValue(old, item) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				s = append(s, cloneValue(item))
+			}
+		}
+		return Value{Kind: VSet, Set: s}, nil
+	case ExArray:
+		a := make([]Value, len(e.Items))
+		for i, x := range e.Items {
+			v, d := r.evalExpr(sc, x)
+			if d != nil {
+				return nilVal(), d
+			}
+			a[i] = v
+		}
+		if d := r.Ctx.account(int64(len(a))*32, e.Tok.Source, e.Tok.Line, e.Tok.Column); d != nil {
+			return nilVal(), d
+		}
+		return arrVal(a), nil
+	case ExStruct:
+		t := r.Checker.Env.Types[e.StructName]
+		if t == nil || t.Struct == nil {
+			return nilVal(), r.fail(e, "unknown struct '%s'", e.StructName)
+		}
+		vals := make([]Value, len(t.Struct.Fields))
+		for i, n := range e.Fields {
+			idx := -1
+			for j, f := range t.Struct.Fields {
+				if f.Name == n {
+					idx = j
+				}
+			}
+			if idx < 0 {
+				return nilVal(), r.fail(e, "unknown field '%s'", n)
+			}
+			v, d := r.evalExpr(sc, e.Values[i])
+			if d != nil {
+				return nilVal(), d
+			}
+			vals[idx] = v
+		}
+		instanceType := substituteType(e.Type, sc.typeParameters(), 0)
+		if instanceType == nil || instanceType.Kind != TyStruct || instanceType.Struct == nil {
+			return nilVal(), r.fail(e, "generic struct type could not be instantiated at runtime")
+		}
+		return Value{Kind: VStruct, Struct: instanceType.Struct, StructType: instanceType, Fields: vals}, nil
+	case ExUnary:
+		v, d := r.evalExpr(sc, e.Operand)
+		if d != nil {
+			return nilVal(), d
+		}
+		if e.Op == BANG {
+			if v.Kind != VBool {
+				return nilVal(), r.fail(e, "'!' expects Bool")
+			}
+			return boolVal(!v.Bool), nil
+		}
+		if v.Kind == VInt {
+			if e.Op == PLUS {
+				return v, nil
+			}
+			if e.Op != MINUS {
+				return nilVal(), r.fail(e, "unsupported unary operator %s for Int", opText(e.Op))
+			}
+			if v.I == math.MinInt64 {
+				return nilVal(), r.fail(e, "negation overflow")
+			}
+			return intVal(-v.I), nil
+		}
+		if v.Kind == VUInt {
+			if e.Op == PLUS {
+				return v, nil
+			}
+			if e.Op == BITNOT {
+				return uintVal(v.UBits, ^v.U), nil
+			}
+			return nilVal(), r.fail(e, "unary '-' is not defined for UInt")
+		}
+		if v.Kind == VFloat {
+			if e.Op == PLUS {
+				return v, nil
+			}
+			if e.Op != MINUS {
+				return nilVal(), r.fail(e, "unsupported unary operator %s for Float", opText(e.Op))
+			}
+			z := -v.F
+			if !isFinite(z) {
+				return nilVal(), r.fail(e, "floating-point result must be finite")
+			}
+			return floatVal(z), nil
+		}
+		return nilVal(), r.fail(e, "unary sign expects numeric value")
+	case ExBinary:
+		return r.evalBinary(sc, e)
+	case ExIndex:
+		base, d := r.evalExpr(sc, e.Base)
+		if d != nil {
+			return nilVal(), d
+		}
+		ix, d := r.evalExpr(sc, e.Left)
+		if d != nil {
+			return nilVal(), d
+		}
+		if base.Kind != VMap && (ix.Kind != VInt || ix.I < 0) {
+			return nilVal(), r.fail(e, "index must be a non-negative Int")
+		}
+		if base.Kind == VMap {
+			for _, item := range base.Map {
+				if equalValue(item.Key, ix) {
+					return cloneValue(item.Value), nil
+				}
+			}
+			return nilVal(), r.fail(e, "map key not found")
+		}
+		i := ix.I
+		if base.Kind == VArray {
+			if i >= int64(arrayLength(base)) {
+				return nilVal(), r.fail(e, "array index out of range")
+			}
+			return cloneValue(arrayAt(base, int(i))), nil
+		}
+		if base.Kind == VString {
+			runes := []rune(base.S)
+			if i >= int64(len(runes)) {
+				return nilVal(), r.fail(e, "string index out of range")
+			}
+			return stringVal(string(runes[i])), nil
+		}
+		if base.Kind == VBytes {
+			if i >= int64(len(base.Bytes)) {
+				return nilVal(), r.fail(e, "byte index out of range")
+			}
+			return intVal(int64(base.Bytes[i])), nil
+		}
+		if base.Kind == VMap {
+			for _, item := range base.Map {
+				if equalValue(item.Key, ix) {
+					return cloneValue(item.Value), nil
+				}
+			}
+			return nilVal(), r.fail(e, "map key not found")
+		}
+		return nilVal(), r.fail(e, "indexing expects String, Bytes, Array, or Map")
+	case ExField:
+		base, d := r.evalExpr(sc, e.Base)
+		if d != nil {
+			return nilVal(), d
+		}
+		if base.Kind != VStruct {
+			return nilVal(), r.fail(e, "field access expects a struct")
+		}
+		for i, f := range base.Struct.Fields {
+			if f.Name == e.Field {
+				return cloneValue(base.Fields[i]), nil
+			}
+		}
+		return nilVal(), r.fail(e, "unknown field '%s'", e.Field)
+	case ExPropagate:
+		v, d := r.evalExpr(sc, e.Operand)
+		if d != nil {
+			return nilVal(), d
+		}
+		if v.Kind == VOption {
+			if !v.Present {
+				x := cloneValue(v)
+				r.propagated = &x
+				return nilVal(), nil
+			}
+			return cloneValue(*v.Inner), nil
+		}
+		if v.Kind == VResult {
+			if !v.OK {
+				x := cloneValue(v)
+				r.propagated = &x
+				return nilVal(), nil
+			}
+			return cloneValue(*v.Inner), nil
+		}
+		return nilVal(), r.fail(e, "'?' requires an Option or Result")
+	case ExCall:
+		return r.evalCall(sc, e)
+	}
+
+	return nilVal(), r.fail(e, "invalid expression")
+}
+func (r *Runtime) evalBinary(sc *RunScope, e *Expr) (Value, *Diagnostic) {
+	l, d := r.evalExpr(sc, e.Left)
+	if d != nil {
+		return nilVal(), d
+	}
+	if e.Op == AND || e.Op == OR {
+		if l.Kind != VBool {
+			return nilVal(), r.fail(e, "logical operators require Bool")
+		}
+		if e.Op == AND && !l.Bool {
+			return boolVal(false), nil
+		}
+		if e.Op == OR && l.Bool {
+			return boolVal(true), nil
+		}
+		rr, d := r.evalExpr(sc, e.Right)
+		if d != nil {
+			return nilVal(), d
+		}
+		if rr.Kind != VBool {
+			return nilVal(), r.fail(e, "logical operators require Bool")
+		}
+		return boolVal(rr.Bool), nil
+	}
+	rr, d := r.evalExpr(sc, e.Right)
+	if d != nil {
+		return nilVal(), d
+	}
+	if e.Op == EQEQ {
+		return boolVal(equalValue(l, rr)), nil
+	}
+	if e.Op == NEQ {
+		return boolVal(!equalValue(l, rr)), nil
+	}
+	if e.Op == PLUS && (l.Kind == VString && rr.Kind == VString) {
+		if d := r.Ctx.account(int64(len(l.S)+len(rr.S)), e.Tok.Source, e.Tok.Line, e.Tok.Column); d != nil {
+			return nilVal(), d
+		}
+		return stringVal(l.S + rr.S), nil
+	}
+	if e.Op == PLUS && (l.Kind == VBytes && rr.Kind == VBytes) {
+		return bytesVal(append(append([]byte{}, l.Bytes...), rr.Bytes...)), nil
+	}
+	if e.Op == PLUS && (l.Kind == VArray && rr.Kind == VArray) {
+		left, right := arrayValues(l), arrayValues(rr)
+		if len(left) > r.Lim.MaxArrayElements-len(right) {
+			return nilVal(), r.fail(e, "array size limit exceeded")
+		}
+		return arrVal(append(append([]Value{}, left...), right...)), nil
+	}
+	if l.Kind == VInt && rr.Kind == VInt {
+		var z int64
+		var ok bool
+		switch e.Op {
+		case PLUS:
+			z, ok = addI(l.I, rr.I)
+		case MINUS:
+			z, ok = subI(l.I, rr.I)
+		case STAR:
+			z, ok = mulI(l.I, rr.I)
+		case SLASH:
+			z, ok = divI(l.I, rr.I)
+		case PERCENT:
+			z, ok = remI(l.I, rr.I)
+		case LESS:
+			return boolVal(l.I < rr.I), nil
+		case LEQ:
+			return boolVal(l.I <= rr.I), nil
+		case GREATER:
+			return boolVal(l.I > rr.I), nil
+		case GEQ:
+			return boolVal(l.I >= rr.I), nil
+		}
+		if !ok {
+			if (e.Op == SLASH || e.Op == PERCENT) && rr.I == 0 {
+				if e.Op == PERCENT {
+					return nilVal(), r.fail(e, "remainder by zero")
+				}
+				return nilVal(), r.fail(e, "division by zero")
+			}
+			return nilVal(), r.fail(e, "checked integer arithmetic overflow")
+		}
+		return intVal(z), nil
+	}
+	if l.Kind == VUInt && rr.Kind == VUInt {
+		if l.UBits != rr.UBits {
+			return nilVal(), r.fail(e, "bitwise and unsigned arithmetic operands must have matching UInt widths")
+		}
+		bits := l.UBits
+		if e.Op == PIPE {
+			return uintVal(bits, l.U|rr.U), nil
+		}
+		if e.Op == BITAND {
+			return uintVal(bits, l.U&rr.U), nil
+		}
+		if e.Op == BITXOR {
+			return uintVal(bits, l.U^rr.U), nil
+		}
+		var z uint64
+		switch e.Op {
+		case PLUS:
+			z = l.U + rr.U
+		case MINUS:
+			z = l.U - rr.U
+		case STAR:
+			z = l.U * rr.U
+		case SLASH:
+			if rr.U == 0 {
+				return nilVal(), r.fail(e, "division by zero")
+			}
+			z = l.U / rr.U
+		case PERCENT:
+			if rr.U == 0 {
+				return nilVal(), r.fail(e, "remainder by zero")
+			}
+			z = l.U % rr.U
+		case LESS:
+			return boolVal(l.U < rr.U), nil
+		case LEQ:
+			return boolVal(l.U <= rr.U), nil
+		case GREATER:
+			return boolVal(l.U > rr.U), nil
+		case GEQ:
+			return boolVal(l.U >= rr.U), nil
+		default:
+			return nilVal(), r.fail(e, "operator operands have incompatible types")
+		}
+		return uintVal(bits, z), nil
+	}
+	if l.Kind == VUInt && rr.Kind == VInt {
+		if rr.I < 0 || uint64(rr.I) >= uint64(l.UBits) {
+			return nilVal(), r.fail(e, "shift count must be between 0 and UInt width minus one")
+		}
+		shift := uint(rr.I)
+		switch e.Op {
+		case SHL:
+			return uintVal(l.UBits, l.U<<shift), nil
+		case SHR:
+			return uintVal(l.UBits, l.U>>shift), nil
+		default:
+			return nilVal(), r.fail(e, "operator operands have incompatible types")
+		}
+	}
+	if l.Kind == VFloat && rr.Kind == VFloat {
+		if e.Op == LESS {
+			return boolVal(l.F < rr.F), nil
+		}
+		if e.Op == LEQ {
+			return boolVal(l.F <= rr.F), nil
+		}
+		if e.Op == GREATER {
+			return boolVal(l.F > rr.F), nil
+		}
+		if e.Op == GEQ {
+			return boolVal(l.F >= rr.F), nil
+		}
+		var z float64
+		switch e.Op {
+		case PLUS:
+			z = l.F + rr.F
+		case MINUS:
+			z = l.F - rr.F
+		case STAR:
+			z = l.F * rr.F
+		case SLASH:
+			if rr.F == 0 {
+				return nilVal(), r.fail(e, "floating division by zero")
+			}
+			z = l.F / rr.F
+		}
+		if !isFinite(z) {
+			return nilVal(), r.fail(e, "floating-point result must be finite")
+		}
+		return floatVal(z), nil
+	}
+	return nilVal(), r.fail(e, "operator operands have incompatible types")
+}
+func addI(a, b int64) (int64, bool) {
+	if b > 0 && a > math.MaxInt64-b || b < 0 && a < math.MinInt64-b {
+		return 0, false
+	}
+	return a + b, true
+}
+func subI(a, b int64) (int64, bool) {
+	if b < 0 && a > math.MaxInt64+b || b > 0 && a < math.MinInt64+b {
+		return 0, false
+	}
+	return a - b, true
+}
+func mulI(a, b int64) (int64, bool) {
+	if a == 0 || b == 0 {
+		return 0, true
+	}
+	if a == math.MinInt64 && b == -1 || b == math.MinInt64 && a == -1 {
+		return 0, false
+	}
+	z := a * b
+	if z/b != a {
+		return 0, false
+	}
+	return z, true
+}
+func divI(a, b int64) (int64, bool) {
+	if b == 0 || (a == math.MinInt64 && b == -1) {
+		return 0, false
+	}
+	return a / b, true
+}
+func remI(a, b int64) (int64, bool) {
+	if b == 0 || (a == math.MinInt64 && b == -1) {
+		return 0, false
+	}
+	return a % b, true
+}
+
+func (r *Runtime) evalCall(sc *RunScope, e *Expr) (Value, *Diagnostic) {
+	var callable *FunctionValue
+	if e.Receiver == nil && e.Callee != nil && (e.Callee.Kind != ExVar || func() bool { _, ok := sc.get(e.Callee.Name); return ok }()) {
+		value, d := r.evalExpr(sc, e.Callee)
+		if d != nil {
+			return nilVal(), d
+		}
+		if value.Kind != VFunction || value.Callable == nil || value.Callable.Function == nil {
+			return nilVal(), r.fail(e.Callee, "value is not callable")
+		}
+		callable = value.Callable
+	}
+	if e.Receiver == nil && callable == nil {
+		if b, ok := r.Checker.Env.Builtins[e.Name]; ok {
+			if !r.Sandbox.allowsBuiltin(b) {
+				return nilVal(), r.fail(e, "builtin %q is unavailable with --restricted", b.Name)
+			}
+			args := make([]Value, len(e.Args))
+			for i, a := range e.Args {
+				v, d := r.evalExpr(sc, a)
+				if d != nil {
+					return nilVal(), d
+				}
+				args[i] = v
+			}
+			return r.evalBuiltin(e, b, args)
+		}
+	}
+	var receiver *Value
+	var f *Function
+	functionEnv := r.Global
+	if e.Receiver != nil {
+		v, d := r.evalExpr(sc, e.Receiver)
+		if d != nil {
+			return nilVal(), d
+		}
+		if p := r.takePropagated(); p != nil {
+			r.propagated = p
+			return nilVal(), nil
+		}
+		x := cloneValue(v)
+		receiver = &x
+		if e.TraitName != "" {
+			typ := receiver.StructType
+			if typ == nil && receiver.Struct != nil {
+				typ = &Type{Kind: TyStruct, Name: receiver.Struct.Name, Struct: receiver.Struct}
+			}
+			if typ != nil {
+				if implementation := r.Checker.Env.TraitImpls[e.TraitName][typ.String()]; implementation != nil {
+					for _, method := range implementation.Methods {
+						if method.Name == e.Name {
+							f = method
+							break
+						}
+					}
+				}
+			}
+			if f == nil {
+				return nilVal(), r.fail(e, "trait '%s' has no implementation for receiver type %s", e.TraitName, receiverTypeName(typ))
+			}
+		} else {
+			f = e.Function
+		}
+		if f == nil {
+			f = r.Funcs[methodKey(r.Checker.Env.Types[e.Receiver.Type.String()], e.Name)]
+			if f == nil {
+				f = r.Funcs[methodKey(e.Receiver.Type, e.Name)]
+			}
+		}
+	} else if callable != nil {
+		f = callable.Function
+		functionEnv = callable.Environment
+	} else {
+		f = e.Function
+		if f == nil {
+			f = r.Funcs[e.Name]
+		}
+	}
+	if f == nil {
+		return nilVal(), r.fail(e, "unknown function or method '%s'", e.Name)
+	}
+	if r.Ctx.Calls >= r.Lim.MaxCallDepth {
+		return nilVal(), Diag(CatResource, e.Tok.Source, e.Tok.Line, e.Tok.Column, "call depth limit exceeded")
+	}
+	args := make([]Value, len(e.Args))
+	for i, a := range e.Args {
+		v, d := r.evalExpr(sc, a)
+		if d != nil {
+			return nilVal(), d
+		}
+		if p := r.takePropagated(); p != nil {
+			r.propagated = p
+			return nilVal(), nil
+		}
+		args[i] = v
+	}
+	// Defaults execute after explicit arguments in a scope containing the
+	// receiver and parameters whose values are already known.
+	defaultScope := newRunScope(functionEnv)
+	defaultScope.TypeParams = runtimeCallTypeParams(f, e.GenericArguments, receiver)
+	if receiver != nil {
+		_ = defaultScope.define("self", *receiver, false)
+	}
+	for i, value := range args {
+		_ = defaultScope.define(f.Params[i].Name, value, false)
+	}
+	// Fill omitted trailing arguments from their declared defaults.
+	for i := len(args); i < len(f.Params); i++ {
+		if f.Params[i].Default == nil {
+			break
+		}
+		v, d := r.evalExpr(defaultScope, f.Params[i].Default)
+		if d != nil {
+			return nilVal(), d
+		}
+		args = append(args, v)
+		_ = defaultScope.define(f.Params[i].Name, v, false)
+	}
+	if e.Tail {
+		return Value{Kind: VTailCall, Tail: &TailCall{Function: f, Environment: functionEnv, Receiver: receiver, Args: args, GenericArguments: append([]*Type(nil), e.GenericArguments...)}}, nil
+	}
+	return r.invokeFunction(e, f, functionEnv, receiver, args)
+}
+
+func receiverTypeName(typ *Type) string {
+	if typ == nil {
+		return "<unknown>"
+	}
+	return typ.String()
+}
+
+func (r *Runtime) invokeFunction(e *Expr, f *Function, functionEnv *RunScope, receiver *Value, args []Value) (Value, *Diagnostic) {
+	var genericArguments []*Type
+	if e != nil {
+		genericArguments = append([]*Type(nil), e.GenericArguments...)
+	}
+	debugFrameIndex := -1
+	if r.debugger != nil {
+		debugFrameIndex = len(r.debugFrames)
+		frame := StackFrame{Function: f.Name, Source: "<input>", Line: 1, Column: 1}
+		if e != nil {
+			frame.Line, frame.Column = e.Tok.Line, e.Tok.Column
+			if e.Tok.Source != nil {
+				frame.Source = e.Tok.Source.Name
+			}
+		}
+		r.debugFrames = append(r.debugFrames, frame)
+		defer func() { r.debugFrames = r.debugFrames[:debugFrameIndex] }()
+	}
+	for {
+		if debugFrameIndex >= 0 {
+			r.debugFrames[debugFrameIndex].Function = f.Name
+		}
+		child := newRunScope(functionEnv)
+		child.TypeParams = runtimeCallTypeParams(f, genericArguments, receiver)
+		if receiver != nil {
+			_ = child.define("self", *receiver, false)
+		}
+		for i, p := range f.Params {
+			_ = child.define(p.Name, args[i], false)
+		}
+		r.Ctx.Calls++
+		child.ReturnType = mustResolve(r.Checker.Env, f.Return)
+		x := r.execBlock(child, f.Body)
+		r.Ctx.Calls--
+		if x.Diag != nil {
+			if x.Diag == r.debugAbort {
+				return nilVal(), x.Diag
+			}
+			frame := StackFrame{Function: f.Name, Source: "<input>", Line: 1, Column: 1}
+			if e != nil {
+				frame.Line, frame.Column = e.Tok.Line, e.Tok.Column
+				if e.Tok.Source != nil {
+					frame.Source = e.Tok.Source.Name
+				}
+			}
+			x.Diag.Stack = append(x.Diag.Stack, frame)
+			return nilVal(), x.Diag
+		}
+		if x.Code == evalReturn && x.Value.Kind == VTailCall && x.Value.Tail != nil {
+			f = x.Value.Tail.Function
+			functionEnv = x.Value.Tail.Environment
+			receiver = x.Value.Tail.Receiver
+			args = x.Value.Tail.Args
+			genericArguments = x.Value.Tail.GenericArguments
+			continue
+		}
+		if x.Code == evalReturn {
+			return x.Value, nil
+		}
+		return nilVal(), nil
+	}
+}
+
+func runtimeCallTypeParams(function *Function, genericArguments []*Type, receiver *Value) map[string]*Type {
+	params := map[string]*Type{}
+	if function == nil {
+		return params
+	}
+	for i, parameter := range function.TypeParams {
+		if i < len(genericArguments) && genericArguments[i] != nil {
+			params[parameter.Name] = genericArguments[i]
+		}
+	}
+	if function.Receiver != nil && receiver != nil && receiver.StructType != nil && receiver.StructType.Struct != nil {
+		for i, parameter := range receiver.StructType.Struct.TypeParams {
+			if i < len(receiver.StructType.Params) {
+				params[parameter.Name] = receiver.StructType.Params[i]
+			}
+		}
+	}
+	return params
+}
+func (r *Runtime) evalBuiltin(e *Expr, b Builtin, a []Value) (Value, *Diagnostic) {
+	bad := func(m string) (Value, *Diagnostic) { return nilVal(), r.fail(e, "%s", m) }
+	switch b.Name {
+	case "poly_register":
+		slot, handler, priority := a[0].S, a[1].S, a[2].I
+		f := r.Funcs[handler]
+		if f == nil || f.Receiver != nil || len(f.Params) != 1 || mustResolve(r.Checker.Env, f.Params[0].Type).Kind != TyString || mustResolve(r.Checker.Env, f.Return).Kind != TyString {
+			return resVal(false, stringVal("handler must be a top-level fn(String) -> String")), nil
+		}
+		if !r.registerDispatchEntry(slot, handler, priority) {
+			return resVal(false, stringVal("handler already registered in slot")), nil
+		}
+		return resVal(true, nilVal()), nil
+	case "poly_reorder":
+		slot, handler, before := a[0].S, a[1].S, a[2].S
+		if !r.reorderDispatchEntry(slot, handler, before) {
+			return resVal(false, stringVal("both handlers must already be registered and distinct")), nil
+		}
+		return resVal(true, nilVal()), nil
+	case "poly_dispatch":
+		handler, ok := r.firstDispatchHandler(a[0].S)
+		if !ok {
+			return resVal(false, stringVal("dispatch slot has no registered handlers")), nil
+		}
+		f := r.Funcs[handler]
+		value, d := r.invokeFunction(e, f, r.Global, nil, []Value{a[1]})
+		if d != nil {
+			return resVal(false, stringVal(d.Message)), nil
+		}
+		return resVal(true, value), nil
+	case "print":
+		return nilVal(), r.printValue(e, a[0], false)
+	case "println":
+		return nilVal(), r.printValue(e, a[0], true)
+	case "len":
+		switch a[0].Kind {
+		case VString:
+			return intVal(int64(utf8.RuneCountInString(a[0].S))), nil
+		case VArray:
+			return intVal(int64(arrayLength(a[0]))), nil
+		case VBytes:
+			return intVal(int64(len(a[0].Bytes))), nil
+		case VMap:
+			return intVal(int64(len(a[0].Map))), nil
+		case VSet:
+			return intVal(int64(len(a[0].Set))), nil
+		}
+		return bad("len expects String, Array, Bytes, Map, or Set")
+	case "bytes":
+		items := arrayValues(a[0])
+		out := make([]byte, len(items))
+		for i, v := range items {
+			if v.Kind != VInt || v.I < 0 || v.I > 255 {
+				return bad("bytes element must be in range 0..255")
+			}
+			out[i] = byte(v.I)
+		}
+		return bytesVal(out), nil
+	case "bytes_from_u8":
+		items := arrayValues(a[0])
+		out := make([]byte, len(items))
+		for i, v := range items {
+			if v.Kind != VUInt || v.UBits != 8 {
+				return bad("bytes_from_u8 element must be UInt8")
+			}
+			out[i] = byte(v.U)
+		}
+		return bytesVal(out), nil
+	case "u8_array":
+		out := make([]Value, len(a[0].Bytes))
+		for i, v := range a[0].Bytes {
+			out[i] = uintVal(8, uint64(v))
+		}
+		return arrVal(out), nil
+	case "string_to_bytes":
+		return bytesVal([]byte(a[0].S)), nil
+	case "bytes_to_string":
+		if !validUTF8(a[0].Bytes) {
+			return bad("bytes are not valid UTF-8")
+		}
+		return stringVal(string(a[0].Bytes)), nil
+	case "array_push":
+		if arrayLength(a[0]) >= r.Lim.MaxArrayElements {
+			return bad("array size limit exceeded")
+		}
+		return persistentArrayAppend(a[0], a[1]), nil
+	case "int":
+		return r.toInt(e, a[0])
+	case "u8", "u16", "u32", "u64":
+		bits := map[string]uint8{"u8": 8, "u16": 16, "u32": 32, "u64": 64}[b.Name]
+		return r.toUInt(e, a[0], bits)
+	case "float":
+		return r.toFloat(e, a[0])
+	case "str":
+		return stringVal(display(a[0])), nil
+	case "bool":
+		return boolVal(toBool(a[0])), nil
+	case "assert":
+		if !a[0].Bool {
+			return bad("assertion failed")
+		}
+		return nilVal(), nil
+	case "assert_eq":
+		if !equalValue(a[0], a[1]) {
+			return bad("assertion failed: values are not equal")
+		}
+		return nilVal(), nil
+	case "abs":
+		if a[0].Kind == VInt {
+			if a[0].I == math.MinInt64 {
+				return bad("minimum Int cannot be represented by abs")
+			}
+			if a[0].I < 0 {
+				return intVal(-a[0].I), nil
+			}
+			return a[0], nil
+		}
+		if a[0].Kind == VUInt {
+			return a[0], nil
+		}
+		z := math.Abs(a[0].F)
+		if !isFinite(z) {
+			return bad("absolute value must be finite")
+		}
+		return floatVal(z), nil
+	case "sqrt":
+		z := numericFloat(a[0])
+		if z < 0 || !isFinite(z) {
+			return bad("sqrt domain error")
+		}
+		q := math.Sqrt(z)
+		if !isFinite(q) {
+			return bad("sqrt result must be finite")
+		}
+		return floatVal(q), nil
+	case "min", "max":
+		if a[0].Kind == VInt {
+			if b.Name == "min" && a[0].I < a[1].I || b.Name == "max" && a[0].I > a[1].I {
+				return a[0], nil
+			}
+			return a[1], nil
+		}
+		if a[0].Kind == VUInt {
+			if b.Name == "min" && a[0].U < a[1].U || b.Name == "max" && a[0].U > a[1].U {
+				return a[0], nil
+			}
+			return a[1], nil
+		}
+		if b.Name == "min" && a[0].F < a[1].F || b.Name == "max" && a[0].F > a[1].F {
+			return a[0], nil
+		}
+		return a[1], nil
+	case "floor", "ceil", "round":
+		z := map[string]float64{"floor": math.Floor(a[0].F), "ceil": math.Ceil(a[0].F), "round": math.Round(a[0].F)}[b.Name]
+		if z < float64(math.MinInt64) || z > float64(math.MaxInt64) {
+			return bad("rounded value is outside Int range")
+		}
+		return intVal(int64(z)), nil
+	case "pow", "log", "sin", "cos":
+		var z float64
+		if b.Name == "pow" {
+			z = powFinite(a[0].F, a[1].F)
+		} else if b.Name == "log" {
+			if a[0].F <= 0 {
+				return bad("log domain error")
+			}
+			z = logPositive(a[0].F)
+		} else if b.Name == "sin" {
+			z = math.Sin(a[0].F)
+		} else {
+			z = math.Cos(a[0].F)
+		}
+		if !isFinite(z) {
+			return bad("math result must be finite")
+		}
+		return floatVal(z), nil
+	case "is_nan":
+		return boolVal(math.IsNaN(a[0].F)), nil
+	case "is_finite":
+		return boolVal(isFinite(a[0].F)), nil
+	case "is_some":
+		return boolVal(a[0].Kind == VOption && a[0].Present), nil
+	case "is_none":
+		return boolVal(a[0].Kind == VOption && !a[0].Present), nil
+	case "is_ok":
+		return boolVal(a[0].Kind == VResult && a[0].OK), nil
+	case "is_err":
+		return boolVal(a[0].Kind == VResult && !a[0].OK), nil
+	case "unwrap_or":
+		if a[0].Present {
+			return cloneValue(*a[0].Inner), nil
+		}
+		return a[1], nil
+	case "result_unwrap":
+		if !a[0].OK {
+			return nilVal(), r.fail(e, "cannot unwrap error Result: %s", display(*a[0].Inner))
+		}
+		return cloneValue(*a[0].Inner), nil
+	case "result_error":
+		if a[0].OK {
+			return optVal(false, nilVal()), nil
+		}
+		return optVal(true, *a[0].Inner), nil
+	case "some":
+		return optVal(true, a[0]), nil
+	case "none":
+		return optVal(false, nilVal()), nil
+	case "ok":
+		return resVal(true, a[0]), nil
+	case "err":
+		return resVal(false, a[0]), nil
+	case "substring":
+		return r.substring(e, a)
+	case "contains":
+		return boolVal(strings.Contains(a[0].S, a[1].S)), nil
+	case "starts_with":
+		return boolVal(strings.HasPrefix(a[0].S, a[1].S)), nil
+	case "ends_with":
+		return boolVal(strings.HasSuffix(a[0].S, a[1].S)), nil
+	case "trim":
+		return stringVal(strings.TrimSpace(a[0].S)), nil
+	case "split":
+		parts := strings.Split(a[0].S, a[1].S)
+		vs := make([]Value, len(parts))
+		for i, x := range parts {
+			vs[i] = stringVal(x)
+		}
+		return arrVal(vs), nil
+	case "replace":
+		return stringVal(strings.ReplaceAll(a[0].S, a[1].S, a[2].S)), nil
+	case "codepoints":
+		runes := []rune(a[0].S)
+		vs := make([]Value, len(runes))
+		for i, x := range runes {
+			vs[i] = intVal(int64(x))
+		}
+		return arrVal(vs), nil
+	case "byte_at":
+		i := a[1].I
+		if i < 0 || i >= int64(len([]byte(a[0].S))) {
+			return resVal(false, stringVal("index out of range")), nil
+		}
+		return resVal(true, intVal(int64([]byte(a[0].S)[i]))), nil
+	case "hex_encode":
+		return stringVal(hex.EncodeToString(a[0].Bytes)), nil
+	case "hex_decode":
+		v, err := hex.DecodeString(a[0].S)
+		if err != nil {
+			return resVal(false, stringVal("invalid hex")), nil
+		}
+		return resVal(true, bytesVal(v)), nil
+	case "base64_encode":
+		return stringVal(base64.StdEncoding.EncodeToString(a[0].Bytes)), nil
+	case "base64_decode":
+		v, err := base64.StdEncoding.DecodeString(a[0].S)
+		if err != nil {
+			return resVal(false, stringVal("invalid base64")), nil
+		}
+		return resVal(true, bytesVal(v)), nil
+	case "array_pop":
+		if arrayLength(a[0]) == 0 {
+			return optVal(false, nilVal()), nil
+		}
+		return optVal(true, arrayAt(a[0], arrayLength(a[0])-1)), nil
+	case "array_get":
+		if a[1].I < 0 || a[1].I >= int64(arrayLength(a[0])) {
+			return optVal(false, nilVal()), nil
+		}
+		return optVal(true, arrayAt(a[0], int(a[1].I))), nil
+	case "array_set":
+		if a[1].I < 0 || a[1].I >= int64(arrayLength(a[0])) {
+			return resVal(false, stringVal("array index out of range")), nil
+		}
+		return resVal(true, persistentArraySet(a[0], int(a[1].I), a[2])), nil
+	case "array_concat":
+		left, right := arrayValues(a[0]), arrayValues(a[1])
+		if len(left) > r.Lim.MaxArrayElements-len(right) {
+			return bad("array size limit exceeded")
+		}
+		return arrVal(append(append([]Value{}, left...), right...)), nil
+	case "array_contains":
+		for _, v := range arrayValues(a[0]) {
+			if equalValue(v, a[1]) {
+				return boolVal(true), nil
+			}
+		}
+		return boolVal(false), nil
+	case "array_slice":
+		start, n := a[1].I, a[2].I
+		if start < 0 || n < 0 || start > int64(arrayLength(a[0])) || n > int64(arrayLength(a[0]))-start {
+			return bad("array slice range is out of bounds")
+		}
+		items := arrayValues(a[0])
+		return arrVal(items[start : start+n]), nil
+	case "array_reverse":
+		v := append([]Value{}, arrayValues(a[0])...)
+		for i, j := 0, len(v)-1; i < j; i, j = i+1, j-1 {
+			v[i], v[j] = v[j], v[i]
+		}
+		return arrVal(v), nil
+	case "array_join":
+		items := arrayValues(a[0])
+		ss := make([]string, len(items))
+		for i, v := range items {
+			ss[i] = v.S
+		}
+		return stringVal(strings.Join(ss, a[1].S)), nil
+	case "map_get":
+		for _, x := range a[0].Map {
+			if equalValue(x.Key, a[1]) {
+				return optVal(true, x.Value), nil
+			}
+		}
+		return optVal(false, nilVal()), nil
+	case "map_insert":
+		m := make([]MapEntry, len(a[0].Map))
+		found := false
+		for i, x := range a[0].Map {
+			m[i] = x
+			if equalValue(x.Key, a[1]) {
+				m[i].Value = a[2]
+				found = true
+			}
+		}
+		if !found {
+			if len(m) >= r.Lim.MaxArrayElements {
+				return bad("map size limit exceeded")
+			}
+			m = append(m, MapEntry{Key: a[1], Value: a[2]})
+		}
+		return Value{Kind: VMap, Map: m}, nil
+	case "map_keys":
+		keys := make([]Value, len(a[0].Map))
+		for i, x := range a[0].Map {
+			keys[i] = x.Key
+		}
+		return arrVal(keys), nil
+	case "set_contains":
+		for _, x := range a[0].Set {
+			if equalValue(x, a[1]) {
+				return boolVal(true), nil
+			}
+		}
+		return boolVal(false), nil
+	case "set_insert":
+		for _, x := range a[0].Set {
+			if equalValue(x, a[1]) {
+				return cloneValue(a[0]), nil
+			}
+		}
+		if len(a[0].Set) >= r.Lim.MaxArrayElements {
+			return bad("set size limit exceeded")
+		}
+		s := make([]Value, len(a[0].Set), len(a[0].Set)+1)
+		copy(s, a[0].Set)
+		s = append(s, a[1])
+		return Value{Kind: VSet, Set: s}, nil
+	case "set_len":
+		return intVal(int64(len(a[0].Set))), nil
+	case "json_parse":
+		if len(a[0].S) > r.Lim.MaxJSONBytes {
+			return resVal(false, stringVal("JSON input exceeds configured limit")), nil
+		}
+		if jsonExceedsNestingDepth(a[0].S, maxJSONNestingDepth) {
+			return resVal(false, stringVal("JSON nesting exceeds configured limit")), nil
+		}
+		if !json.Valid([]byte(a[0].S)) {
+			return resVal(false, stringVal("invalid JSON")), nil
+		}
+		// Use a number-preserving decoder so large integers keep their exact
+		// value instead of being rounded through float64, then normalize each
+		// number to Int when integral and Float otherwise. This matches the
+		// native backend's JSON model exactly.
+		dec := json.NewDecoder(strings.NewReader(a[0].S))
+		dec.UseNumber()
+		var raw any
+		if err := dec.Decode(&raw); err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		normalized := normalizeJSON(raw)
+		canon, err := json.Marshal(normalized)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, jsonValue(string(canon), normalized)), nil
+	case "json_stringify":
+		return stringVal(jsonText(a[0])), nil
+	case "json_kind":
+		raw, err := jsonRawValue(a[0])
+		if err != nil {
+			return nilVal(), r.fail(e, "invalid Json value: %v", err)
+		}
+		return stringVal(jsonNodeKind(raw)), nil
+	case "json_object_get":
+		raw, err := jsonRawValue(a[0])
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		obj, ok := raw.(map[string]any)
+		if !ok {
+			return resVal(false, stringVal("JSON value is not an object")), nil
+		}
+		child, ok := obj[a[1].S]
+		if !ok {
+			return resVal(false, stringVal("JSON object key not found")), nil
+		}
+		// Preserve the decoded subtree directly. Serializing every child here
+		// makes recursive consumers (such as the selfhost KIR validator) copy
+		// each nested subtree once per ancestor, yielding quadratic work.
+		return resVal(true, jsonValueRaw(child)), nil
+	case "json_object_keys":
+		raw, err := jsonRawValue(a[0])
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		object, ok := raw.(map[string]any)
+		if !ok {
+			return resVal(false, stringVal("JSON value is not an object")), nil
+		}
+		if len(object) > r.Lim.MaxArrayElements {
+			return resVal(false, stringVal("JSON object key count exceeds configured limit")), nil
+		}
+		keys := make([]string, 0, len(object))
+		for key := range object {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		values := make([]Value, len(keys))
+		for index, key := range keys {
+			values[index] = stringVal(key)
+		}
+		return resVal(true, arrVal(values)), nil
+	case "json_object_keys_allowed":
+		raw, err := jsonRawValue(a[0])
+		if err != nil {
+			return boolVal(false), nil
+		}
+		return boolVal(jsonObjectKeysAllowed(raw, a[1].S)), nil
+	case "json_object_fields_empty_except":
+		raw, err := jsonRawValue(a[0])
+		if err != nil {
+			return boolVal(false), nil
+		}
+		return boolVal(jsonObjectFieldsEmptyExcept(raw, a[1].S, a[2].S, a[3].S)), nil
+	case "json_array_len":
+		raw, err := jsonRawValue(a[0])
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		items, ok := raw.([]any)
+		if !ok {
+			return resVal(false, stringVal("JSON value is not an array")), nil
+		}
+		return resVal(true, intVal(int64(len(items)))), nil
+	case "json_array_get":
+		raw, err := jsonRawValue(a[0])
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		items, ok := raw.([]any)
+		if !ok {
+			return resVal(false, stringVal("JSON value is not an array")), nil
+		}
+		if a[1].I < 0 || a[1].I >= int64(len(items)) {
+			return resVal(false, stringVal("JSON array index out of range")), nil
+		}
+		return resVal(true, jsonValueRaw(items[a[1].I])), nil
+	case "json_string":
+		var value string
+		if a[0].JSONReady {
+			var ok bool
+			value, ok = a[0].JSON.(string)
+			if !ok {
+				return resVal(false, stringVal("JSON value is not a string")), nil
+			}
+		} else if err := json.Unmarshal([]byte(a[0].S), &value); err != nil {
+			return resVal(false, stringVal("JSON value is not a string")), nil
+		}
+		return resVal(true, stringVal(value)), nil
+	case "json_int":
+		raw, err := jsonRawValue(a[0])
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		var value int64
+		switch n := raw.(type) {
+		case int64:
+			value = n
+		case json.Number:
+			value, err = n.Int64()
+			if err != nil {
+				return resVal(false, stringVal("JSON number is not a signed Int")), nil
+			}
+		default:
+			return resVal(false, stringVal("JSON value is not a number")), nil
+		}
+		return resVal(true, intVal(value)), nil
+	case "json_uint":
+		raw, err := jsonRawValue(a[0])
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		var numberText string
+		switch n := raw.(type) {
+		case int64:
+			numberText = strconv.FormatInt(n, 10)
+		case json.Number:
+			numberText = n.String()
+		default:
+			return resVal(false, stringVal("JSON value is not a number")), nil
+		}
+		value, err := strconv.ParseUint(numberText, 10, 64)
+		if err != nil {
+			return resVal(false, stringVal("JSON number is not a UInt64")), nil
+		}
+		return resVal(true, uintVal(64, value)), nil
+	case "json_float":
+		raw, err := jsonRawValue(a[0])
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		var value float64
+		switch n := raw.(type) {
+		case float64:
+			value = n
+		case json.Number:
+			value, err = n.Float64()
+		default:
+			return resVal(false, stringVal("JSON value is not a number")), nil
+		}
+		if err != nil || !isFinite(value) {
+			return resVal(false, stringVal("JSON number is not a finite Float")), nil
+		}
+		return resVal(true, floatVal(value)), nil
+	case "json_bool":
+		var value bool
+		if a[0].JSONReady {
+			var ok bool
+			value, ok = a[0].JSON.(bool)
+			if !ok {
+				return resVal(false, stringVal("JSON value is not a Bool")), nil
+			}
+		} else if err := json.Unmarshal([]byte(a[0].S), &value); err != nil {
+			return resVal(false, stringVal("JSON value is not a Bool")), nil
+		}
+		return resVal(true, boolVal(value)), nil
+	case "json_is_null":
+		if a[0].JSONReady {
+			return boolVal(a[0].JSON == nil), nil
+		}
+		return boolVal(strings.TrimSpace(a[0].S) == "null"), nil
+	case "http_get":
+		return r.httpRequest(e, "GET", a[0].S, "")
+	case "http_request":
+		return r.httpRequest(e, a[0].S, a[1].S, a[2].S)
+	case "http_request_auth":
+		return r.httpRequestAuth(e, a[0].S, a[1].S, a[2].S, a[3].S)
+	case "discord_api_request":
+		return r.discordAPIRequest(a[0].S, a[1].S, a[2].S, a[3].S)
+	case "discord_user_api_request":
+		return r.discordUserAPIRequest(a[0].S, a[1].S, a[2].S, a[3].S)
+	case "discord_api_request_with_reason":
+		return r.discordAPIRequestWithReason(a[0].S, a[1].S, a[2].S, a[3].S, a[4].S)
+	case "discord_gateway_session_bind":
+		return r.discordGatewayBindSession(a[0].WS, a[1].I)
+	case "discord_gateway_send":
+		return r.discordGatewaySend(a[0].I, a[1].S)
+	case "discord_gateway_session_unbind":
+		return r.discordGatewayUnbindSession(), nil
+	case "discord_gateway_request_members":
+		if a[3].Kind != VArray {
+			return resVal(false, stringVal("Discord member request user_ids must be an Array[String]")), nil
+		}
+		return r.discordGatewayRequestMembers(a[0].S, a[1].S, a[2].I, arrayValues(a[3]), a[4].Bool, a[5].S, a[6].Bool)
+	case "discord_gateway_member_chunk":
+		return r.discordGatewayMemberChunkResult(a[0].S)
+	case "discord_gateway_rate_limit":
+		return r.discordGatewayRateLimitResult(a[0].S)
+	case "discord_gateway_take_member_query_failures":
+		return r.discordGatewayTakeMemberQueryFailures(), nil
+	case "discord_interaction_request":
+		return r.discordInteractionRequest(a[0].S, a[1].S, a[2].S)
+	case "discord_api_upload":
+		return r.discordAPIUpload(a[0].S, a[1].S, a[2].S, a[3].S, a[4].Bytes, a[5].S)
+	case "discord_api_upload_with_reason":
+		return r.discordAPIUploadWithReason(a[0].S, a[1].S, a[2].S, a[3].S, a[4].Bytes, a[5].S, a[6].S)
+	case "discord_api_upload_files", "discord_api_upload_files_with_reason", "discord_user_api_upload_files", "discord_webhook_upload":
+		uploadName := "Discord webhook upload"
+		if b.Name == "discord_api_upload_files" || b.Name == "discord_api_upload_files_with_reason" {
+			uploadName = "Discord API upload"
+		} else if b.Name == "discord_user_api_upload_files" {
+			uploadName = "Discord user API upload"
+		}
+		if a[3].Kind != VArray || a[4].Kind != VArray {
+			return resVal(false, stringVal(uploadName+" expects arrays of filenames and bytes")), nil
+		}
+		if arrayLength(a[3]) == 0 || arrayLength(a[3]) > discordMaxUploadFiles || arrayLength(a[3]) != arrayLength(a[4]) {
+			return resVal(false, stringVal(uploadName+" needs matching arrays with 1 to 10 files")), nil
+		}
+		filenames, fileData := arrayValues(a[3]), arrayValues(a[4])
+		files := make([]discordUploadFile, len(filenames))
+		for index := range filenames {
+			if filenames[index].Kind != VString || fileData[index].Kind != VBytes {
+				return resVal(false, stringVal(uploadName+" expects String filenames and Bytes file data")), nil
+			}
+			files[index] = discordUploadFile{filename: filenames[index].S, data: fileData[index].Bytes}
+		}
+		if b.Name == "discord_api_upload_files_with_reason" {
+			return r.discordAPIUploadFilesWithReason(a[0].S, a[1].S, a[2].S, files, a[5].S, a[6].S)
+		}
+		if b.Name == "discord_api_upload_files" {
+			return r.discordAPIUploadFiles(a[0].S, a[1].S, a[2].S, files, a[5].S)
+		}
+		if b.Name == "discord_user_api_upload_files" {
+			return r.discordUserAPIUploadFiles(a[0].S, a[1].S, a[2].S, files, a[5].S)
+		}
+		return r.discordWebhookUpload(a[0].S, a[1].S, a[2].S, files, a[5].S)
+	case "discord_verify_interaction":
+		valid, err := verifyDiscordInteraction(a[0].S, a[1].S, a[2].S, a[3].S)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, boolVal(valid)), nil
+	case "discord_cache_get":
+		if !validDiscordCacheKind(a[0].S) || !validDiscordCacheID(a[1].S) {
+			return resVal(false, stringVal("invalid Discord cache kind or ID")), nil
+		}
+		if r.discordCache == nil {
+			return resVal(false, stringVal("Discord cache is unavailable")), nil
+		}
+		value, ok := r.discordCache.get(a[0].S, a[1].S)
+		if !ok {
+			return resVal(false, stringVal("Discord cache miss")), nil
+		}
+		return resVal(true, stringVal(value)), nil
+	case "discord_cache_put":
+		if r.discordCache == nil {
+			return resVal(false, stringVal("Discord cache is unavailable")), nil
+		}
+		if err := r.discordCache.put(a[0].S, a[1].S, a[2].S); err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, nilVal()), nil
+	case "discord_cache_delete":
+		if r.discordCache != nil && validDiscordCacheKind(a[0].S) && validDiscordCacheID(a[1].S) {
+			r.discordCache.delete(a[0].S, a[1].S)
+		}
+		return nilVal(), nil
+	case "discord_cache_clear":
+		if r.discordCache != nil {
+			r.discordCache.clear()
+		}
+		return nilVal(), nil
+	case "discord_cache_ingest":
+		if r.discordCache == nil {
+			return resVal(false, stringVal("Discord cache is unavailable")), nil
+		}
+		if err := r.discordCache.ingest(a[0].S, a[1].S); err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, nilVal()), nil
+	case "win_registry_get":
+		value, err := windowsRegistryGet(a[0].S, a[1].S)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, stringVal(value)), nil
+	case "win_service_query":
+		value, err := windowsServiceQuery(a[0].S)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, stringVal(value)), nil
+	case "win_eventlog_write":
+		if err := windowsEventLogWrite(a[0].S, a[1].S); err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, nilVal()), nil
+	case "win_raw_input":
+		data, err := windowsRawInputRead()
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, bytesVal(data)), nil
+	case "win_device_io_control":
+		data, err := windowsDeviceIoControl(a[0].S, a[1].I, a[2].Bytes)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, bytesVal(data)), nil
+	case "websocket_connect":
+		conn, err := connectWebSocket(r.Ctx.Ctx, a[0].S, networkTimeout(r.Lim.MaxWallTimeMS))
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		r.trackResource(e, "WebSocket", conn.isClosed, conn.close)
+		return resVal(true, Value{Kind: VWebSocket, WS: conn}), nil
+	case "websocket_send":
+		if a[0].WS == nil {
+			return resVal(false, stringVal("closed WebSocket")), nil
+		}
+		if err := a[0].WS.sendText(a[1].S); err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, nilVal()), nil
+	case "websocket_send_binary":
+		if a[0].WS == nil {
+			return resVal(false, stringVal("closed WebSocket")), nil
+		}
+		if err := a[0].WS.sendBinary(a[1].Bytes); err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, nilVal()), nil
+	case "websocket_receive":
+		if a[0].WS == nil {
+			return resVal(false, stringVal("closed WebSocket")), nil
+		}
+		text, err := a[0].WS.receiveText(r.Lim.MaxSourceBytes)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, stringVal(text)), nil
+	case "websocket_receive_timeout":
+		if a[0].WS == nil {
+			return resVal(false, stringVal("closed WebSocket")), nil
+		}
+		if a[1].I < 1 || a[1].I > 300000 {
+			return resVal(false, stringVal("WebSocket receive timeout must be between 1 and 300000 milliseconds")), nil
+		}
+		text, err := a[0].WS.receiveTextTimeout(r.Lim.MaxSourceBytes, time.Duration(a[1].I)*time.Millisecond)
+		if err != nil {
+			if errors.Is(err, errWebSocketReceiveTimeout) {
+				return resVal(false, stringVal("WebSocket receive timed out")), nil
+			}
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, stringVal(text)), nil
+	case "websocket_receive_binary":
+		if a[0].WS == nil {
+			return resVal(false, stringVal("closed WebSocket")), nil
+		}
+		data, err := a[0].WS.receiveBinaryTimeout(r.Lim.MaxSourceBytes, 0)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, bytesVal(data)), nil
+	case "websocket_receive_binary_timeout":
+		if a[0].WS == nil {
+			return resVal(false, stringVal("closed WebSocket")), nil
+		}
+		if a[1].I < 1 || a[1].I > 300000 {
+			return resVal(false, stringVal("WebSocket receive timeout must be between 1 and 300000 milliseconds")), nil
+		}
+		data, err := a[0].WS.receiveBinaryTimeout(r.Lim.MaxSourceBytes, time.Duration(a[1].I)*time.Millisecond)
+		if err != nil {
+			if errors.Is(err, errWebSocketReceiveTimeout) {
+				return resVal(false, stringVal("WebSocket receive timed out")), nil
+			}
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, bytesVal(data)), nil
+	case "websocket_close":
+		if a[0].WS != nil && !a[0].WS.isClosed() {
+			if err := a[0].WS.close(); err != nil {
+				return nilVal(), r.fail(e, "WebSocket close failed: %s", err)
+			}
+		}
+		return nilVal(), nil
+	case "process_run":
+		argValues := arrayValues(a[1])
+		args := make([]string, len(argValues))
+		for i, x := range argValues {
+			if x.Kind != VString {
+				return bad("process_run arguments must be String")
+			}
+			args[i] = x.S
+		}
+		processCtx, cancel := context.WithCancel(r.Ctx.Ctx)
+		defer cancel()
+		cmd := exec.CommandContext(processCtx, a[0].S, args...)
+		outputLimit := &processOutputLimit{limit: r.Lim.MaxOutputBytes, cancel: cancel}
+		cmd.Stdout = outputLimit
+		cmd.Stderr = outputLimit
+		err := cmd.Run()
+		if outputLimit.exceededOutput() {
+			return bad("process output exceeds configured limit")
+		}
+		if err == nil {
+			return resVal(true, intVal(0)), nil
+		}
+		if ee, ok := err.(*exec.ExitError); ok {
+			return resVal(false, stringVal(fmt.Sprintf("process exited with code %d", ee.ExitCode()))), nil
+		}
+		return resVal(false, stringVal(err.Error())), nil
+	case "process_args":
+		values := make([]Value, len(r.Args))
+		for i, value := range r.Args {
+			values[i] = stringVal(value)
+		}
+		return arrVal(values), nil
+	case "uuid_v4":
+		value, err := uuidV4()
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, stringVal(value)), nil
+	case "uuid_v5":
+		value, err := uuidV5(a[0].S, a[1].S)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, stringVal(value)), nil
+	case "uuid_is_valid":
+		return boolVal(validUUID(a[0].S)), nil
+	case "platform_os":
+		return stringVal(platformOS()), nil
+	case "platform_arch":
+		return stringVal(platformArch()), nil
+	case "platform_runtime":
+		return stringVal(platformRuntime()), nil
+	case "platform_os_version":
+		value, err := platformOSVersion()
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, stringVal(value)), nil
+	case "platform_hostname":
+		host, err := os.Hostname()
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, stringVal(host)), nil
+	case "dotenv_load":
+		data, err := r.readFileLimited(a[0].S)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		values, err := dotenvParse(string(data))
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		entries := make([]MapEntry, 0, len(values))
+		keys := make([]string, 0, len(values))
+		for key := range values {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			entries = append(entries, MapEntry{Key: stringVal(key), Value: stringVal(values[key])})
+		}
+		return resVal(true, Value{Kind: VMap, Map: entries}), nil
+	case "datetime_now":
+		return stringVal(time.Now().UTC().Format(time.RFC3339Nano)), nil
+	case "datetime_unix_ms":
+		return intVal(time.Now().UnixMilli()), nil
+	case "datetime_format":
+		value := time.UnixMilli(a[0].I).UTC().Format(a[1].S)
+		return resVal(true, stringVal(value)), nil
+	case "datetime_parse":
+		value, err := time.Parse(a[1].S, a[0].S)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, intVal(value.UnixMilli())), nil
+	case "random_new":
+		return Value{Kind: VRandom, Random: newRandom(a[0].I)}, nil
+	case "random_int":
+		value, err := randomInt(a[0].Random, a[1].I, a[2].I)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, intVal(value)), nil
+	case "random_float":
+		value, err := randomFloat(a[0].Random)
+		if err != nil {
+			return bad(err.Error())
+		}
+		return floatVal(value), nil
+	case "random_choice":
+		if a[0].Random == nil {
+			return bad("invalid Random handle")
+		}
+		if arrayLength(a[1]) == 0 {
+			return optVal(false, nilVal()), nil
+		}
+		index, err := randomInt(a[0].Random, 0, int64(arrayLength(a[1])-1))
+		if err != nil {
+			return bad(err.Error())
+		}
+		return optVal(true, arrayAt(a[1], int(index))), nil
+	case "regex_compile":
+		re, err := regexp.Compile(a[0].S)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, Value{Kind: VRegex, Regex: &regexHandle{re: re}}), nil
+	case "regex_is_match":
+		if a[0].Regex == nil || a[0].Regex.re == nil {
+			return bad("invalid Regex handle")
+		}
+		return boolVal(a[0].Regex.re.MatchString(a[1].S)), nil
+	case "regex_find":
+		if a[0].Regex == nil || a[0].Regex.re == nil {
+			return bad("invalid Regex handle")
+		}
+		indices := a[0].Regex.re.FindStringIndex(a[1].S)
+		if indices == nil {
+			return optVal(false, nilVal()), nil
+		}
+		return optVal(true, stringVal(a[1].S[indices[0]:indices[1]])), nil
+	case "regex_find_all":
+		if a[0].Regex == nil || a[0].Regex.re == nil {
+			return bad("invalid Regex handle")
+		}
+		matches := a[0].Regex.re.FindAllString(a[1].S, r.Lim.MaxArrayElements)
+		out := make([]Value, len(matches))
+		for i, match := range matches {
+			out[i] = stringVal(match)
+		}
+		return arrVal(out), nil
+	case "regex_replace_all":
+		if a[0].Regex == nil || a[0].Regex.re == nil {
+			return bad("invalid Regex handle")
+		}
+		return stringVal(a[0].Regex.re.ReplaceAllString(a[1].S, a[2].S)), nil
+	case "regex_split":
+		if a[0].Regex == nil || a[0].Regex.re == nil {
+			return bad("invalid Regex handle")
+		}
+		parts := a[0].Regex.re.Split(a[1].S, r.Lim.MaxArrayElements)
+		out := make([]Value, len(parts))
+		for i, part := range parts {
+			out[i] = stringVal(part)
+		}
+		return arrVal(out), nil
+	case "sqlite_open":
+		db, err := sqliteOpen(r.Sandbox, a[0].S)
+		if err != nil {
+			return resVal(false, stringVal(sqliteErrorMessage(err.Error()))), nil
+		}
+		r.trackResource(e, "SQLite", db.isClosed, func() error { return sqliteClose(db) })
+		return resVal(true, Value{Kind: VSQLite, SQLite: db}), nil
+	case "sqlite_exec":
+		count, err := sqliteExec(a[0].SQLite, a[1].S)
+		if err != nil {
+			return resVal(false, stringVal(sqliteErrorMessage(err.Error()))), nil
+		}
+		return resVal(true, intVal(count)), nil
+	case "sqlite_query":
+		rows, err := sqliteQuery(a[0].SQLite, a[1].S, r.Lim.MaxArrayElements)
+		if err != nil {
+			return resVal(false, stringVal(sqliteErrorMessage(err.Error()))), nil
+		}
+		result := make([]Value, len(rows))
+		for i, row := range rows {
+			cells := make([]Value, len(row))
+			for j, cell := range row {
+				cells[j] = stringVal(cell)
+			}
+			result[i] = arrVal(cells)
+		}
+		return resVal(true, arrVal(result)), nil
+	case "sqlite_close":
+		if err := sqliteClose(a[0].SQLite); err != nil {
+			return bad(sqliteErrorMessage(err.Error()))
+		}
+		return nilVal(), nil
+	case "tcp_connect":
+		socket, err := tcpConnect(a[0].S, a[1].I, networkTimeout(r.Lim.MaxWallTimeMS))
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		r.trackResource(e, "TcpSocket", socket.isClosed, func() error { return tcpClose(socket) })
+		return resVal(true, Value{Kind: VTCP, TCP: socket}), nil
+	case "tcp_listen":
+		listener, err := tcpListen(a[0].S, a[1].I)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		r.trackResource(e, "TcpListener", listener.isClosed, func() error { return tcpListenerClose(listener) })
+		return resVal(true, Value{Kind: VTCPListener, TCPList: listener}), nil
+	case "tcp_accept":
+		listener := a[0].TCPList
+		if listener == nil {
+			return bad("invalid TcpListener handle")
+		}
+		listener.mu.Lock()
+		if listener.closed {
+			listener.mu.Unlock()
+			return resVal(false, stringVal("TcpListener handle is closed")), nil
+		}
+		if tcp, ok := listener.listener.(*net.TCPListener); ok {
+			_ = tcp.SetDeadline(socketDeadline(r.Lim.MaxWallTimeMS))
+		}
+		conn, err := listener.listener.Accept()
+		listener.mu.Unlock()
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		socket := &tcpSocketHandle{conn: conn}
+		r.trackResource(e, "TcpSocket", socket.isClosed, func() error { return tcpClose(socket) })
+		return resVal(true, Value{Kind: VTCP, TCP: socket}), nil
+	case "tcp_send":
+		socket := a[0].TCP
+		if socket == nil {
+			return bad("invalid TcpSocket handle")
+		}
+		socket.mu.Lock()
+		defer socket.mu.Unlock()
+		if socket.closed {
+			return resVal(false, stringVal("TcpSocket handle is closed")), nil
+		}
+		if err := socket.conn.SetWriteDeadline(socketDeadline(r.Lim.MaxWallTimeMS)); err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		written := 0
+		for written < len(a[1].Bytes) {
+			n, err := socket.conn.Write(a[1].Bytes[written:])
+			written += n
+			if err != nil {
+				return resVal(false, stringVal(err.Error())), nil
+			}
+			if n == 0 {
+				return resVal(false, stringVal("TCP write made no progress")), nil
+			}
+		}
+		return resVal(true, intVal(int64(written))), nil
+	case "tcp_receive":
+		socket := a[0].TCP
+		if socket == nil {
+			return bad("invalid TcpSocket handle")
+		}
+		if a[1].I < 1 || a[1].I > int64(r.Lim.MaxSourceBytes) {
+			return resVal(false, stringVal("receive size is outside configured limits")), nil
+		}
+		socket.mu.Lock()
+		defer socket.mu.Unlock()
+		if socket.closed {
+			return resVal(false, stringVal("TcpSocket handle is closed")), nil
+		}
+		if err := socket.conn.SetReadDeadline(socketDeadline(r.Lim.MaxWallTimeMS)); err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		data := make([]byte, int(a[1].I))
+		n, err := socket.conn.Read(data)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, bytesVal(data[:n])), nil
+	case "tcp_local_port":
+		listener := a[0].TCPList
+		if listener == nil {
+			return bad("invalid TcpListener handle")
+		}
+		listener.mu.Lock()
+		defer listener.mu.Unlock()
+		if listener.closed {
+			return resVal(false, stringVal("TcpListener handle is closed")), nil
+		}
+		addr, ok := listener.listener.Addr().(*net.TCPAddr)
+		if !ok {
+			return resVal(false, stringVal("listener does not expose a TCP port")), nil
+		}
+		return resVal(true, intVal(int64(addr.Port))), nil
+	case "tcp_close":
+		if err := tcpClose(a[0].TCP); err != nil {
+			return bad(err.Error())
+		}
+		return nilVal(), nil
+	case "tcp_listener_close":
+		if err := tcpListenerClose(a[0].TCPList); err != nil {
+			return bad(err.Error())
+		}
+		return nilVal(), nil
+	case "udp_bind":
+		socket, err := udpBind(a[0].S, a[1].I)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		r.trackResource(e, "UdpSocket", socket.isClosed, func() error { return udpClose(socket) })
+		return resVal(true, Value{Kind: VUDP, UDP: socket}), nil
+	case "udp_send":
+		socket := a[0].UDP
+		if socket == nil {
+			return bad("invalid UdpSocket handle")
+		}
+		if err := validPort(a[2].I, false); err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		addr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(a[1].S, strconv.FormatInt(a[2].I, 10)))
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		socket.mu.Lock()
+		defer socket.mu.Unlock()
+		if socket.closed {
+			return resVal(false, stringVal("UdpSocket handle is closed")), nil
+		}
+		if err := socket.conn.SetWriteDeadline(socketDeadline(r.Lim.MaxWallTimeMS)); err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		n, err := socket.conn.WriteToUDP(a[3].Bytes, addr)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, intVal(int64(n))), nil
+	case "udp_receive", "udp_receive_from":
+		if a[1].I < 1 || a[1].I > int64(r.Lim.MaxSourceBytes) {
+			return resVal(false, stringVal("receive size is outside configured limits")), nil
+		}
+		data, addr, err := udpReceive(a[0].UDP, int(a[1].I), socketDeadline(r.Lim.MaxWallTimeMS))
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		if b.Name == "udp_receive" {
+			return resVal(true, bytesVal(data)), nil
+		}
+		value, err := udpSenderJSON(data, addr)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, Value{Kind: VJSON, S: value}), nil
+	case "udp_close":
+		if err := udpClose(a[0].UDP); err != nil {
+			return bad(err.Error())
+		}
+		return nilVal(), nil
+	case "ffi_library_open":
+		library, err := ffiLibraryOpen(a[0].S)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		r.trackResource(e, "FFILibrary", library.isClosed, func() error { return ffiLibraryClose(library) })
+		return resVal(true, Value{Kind: VFFILibrary, FFILib: library}), nil
+	case "ffi_thread_pin":
+		runtime.LockOSThread()
+		return nilVal(), nil
+	case "ffi_thread_unpin":
+		runtime.UnlockOSThread()
+		return nilVal(), nil
+	case "ffi_symbol":
+		symbol, err := ffiSymbol(a[0].FFILib, a[1].S)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, Value{Kind: VFFISymbol, FFISym: symbol}), nil
+	case "ffi_call":
+		result, err := ffiCall(a[0].FFISym, a[1].S, arrayValues(a[2]))
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, intVal(result)), nil
+	case "ffi_buffer_new":
+		buffer := ffiBufferNew(a[0].Bytes)
+		r.trackResource(e, "FFIBuffer", buffer.isClosed, func() error { return ffiBufferClose(buffer) })
+		return Value{Kind: VFFIBuffer, FFIBuf: buffer}, nil
+	case "ffi_buffer_new_sized":
+		if a[0].I < 1 || a[0].I > int64(r.Lim.MaxStringBytes) {
+			return resVal(false, stringVal(fmt.Sprintf("FFI buffer capacity must be in 1..%d bytes", r.Lim.MaxStringBytes))), nil
+		}
+		buffer, err := ffiBufferNewSized(int(a[0].I))
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		r.trackResource(e, "FFIBuffer", buffer.isClosed, func() error { return ffiBufferClose(buffer) })
+		return resVal(true, Value{Kind: VFFIBuffer, FFIBuf: buffer}), nil
+	case "ffi_buffer_address":
+		address, err := ffiBufferAddress(a[0].FFIBuf)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, intVal(address)), nil
+	case "ffi_buffer_read":
+		data, err := ffiBufferRead(a[0].FFIBuf)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
+		}
+		return resVal(true, bytesVal(data)), nil
+	case "ffi_buffer_close":
+		if err := ffiBufferClose(a[0].FFIBuf); err != nil {
+			return bad(err.Error())
+		}
+		return nilVal(), nil
+	case "ffi_library_close":
+		if err := ffiLibraryClose(a[0].FFILib); err != nil {
+			return bad(err.Error())
+		}
+		return nilVal(), nil
+	case "process_list":
+		value, err := processListJSON(r.Ctx.Ctx, r.Lim.MaxArrayElements)
+		if err != nil {
+			return resVal(false, stringVal(err.Error())), nil
 		}
 		return resVal(true, Value{Kind: VJSON, S: value}), nil
 	case "process_info":
