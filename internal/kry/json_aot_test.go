@@ -31,7 +31,7 @@ func requireJSONNativeParity(t *testing.T, source string) {
 
 func TestCAOTJSONAccessorsMatchInterpreter(t *testing.T) {
 	source := `fn main() -> Result[Nil, String] {
-    let doc: Json = json_parse("{\"z\":1,\"a\":2,\"z\":3,\"name\":\"Ã©\\nðŸ™‚<>&\",\"surrogate\":\"\\ud83d\\ude42\",\"unpaired\":\"\\ud800\",\"controls\":\"\\b\\f\",\"items\":[null,true,false,1.25,18446744073709551615]}")?
+    let doc: Json = json_parse("{\"z\":1,\"a\":2,\"z\":3,\"name\":\"é\\n🙂<>&\",\"surrogate\":\"\\ud83d\\ude42\",\"unpaired\":\"\\ud800\",\"controls\":\"\\b\\f\",\"items\":[null,true,false,1.25,18446744073709551615]}")?
     println(doc)
     println(json_kind(doc))
     return ok(nil)
@@ -42,12 +42,12 @@ func TestCAOTJSONAccessorsMatchInterpreter(t *testing.T) {
 
 func TestCAOTJSONObjectKeysMatchInterpreter(t *testing.T) {
 	source := `fn main() -> Result[Nil, String] {
-    let doc: Json = json_parse("{\"z\":1,\"Ã©\":2,\"a\":3,\"ðŸ’©\":4,\"z\":5}")?
+    let doc: Json = json_parse("{\"z\":1,\"é\":2,\"a\":3,\"💩\":4,\"z\":5}")?
     let keys: Array[String] = json_object_keys(doc)?
     println(keys[0] == "a")
     println(keys[1] == "z")
-    println(keys[2] == "Ã©")
-    println(keys[3] == "ðŸ’©")
+    println(keys[2] == "é")
+    println(keys[3] == "💩")
     println(str(keys))
     println(json_object_keys(json_parse("[]")?))
     return ok(nil)
@@ -66,7 +66,7 @@ func TestCAOTJSONObjectKeysAllowedMatchesInterpreter(t *testing.T) {
     println(json_object_keys_allowed(json_parse("{}")?, ""))
     println(json_object_keys_allowed(json_parse("{\"x\":1}")?, ""))
     println(json_object_keys_allowed(json_parse("[]")?, "|length|"))
-    println(json_object_keys_allowed(json_parse("{\"Ã©\":1}")?, "|Ã©|"))
+    println(json_object_keys_allowed(json_parse("{\"é\":1}")?, "|é|"))
     return ok(nil)
 }`
 	requireJSONNativeParity(t, source)
