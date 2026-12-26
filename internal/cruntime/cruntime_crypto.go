@@ -1,6 +1,6 @@
 package cruntime
 
-// Extended hashing, AES-GCM, key derivation, comparisons, and URL-safe base64.
+// Extended hashing, AES-GCM, key derivation, and comparisons.
 const cRuntimeCrypto = `
 /* ---- SHA-512 / SHA-384 ------------------------------------------------- */
 typedef struct { uint64_t h[8]; uint64_t len; unsigned char buf[128]; size_t n; } KSha512;
@@ -398,7 +398,7 @@ static KValue k_crypto_hkdf_sha256(KValue ikm, KValue salt, KValue info, KValue 
     return kv_res(1,kv_bytesn((const char*)out,(size_t)len));
 }
 
-/* ---- constant-time compare, XOR, base64url ----------------------------- */
+/* ---- constant-time compare and XOR ------------------------------------ */
 static KValue k_crypto_constant_time_equal(KValue a, KValue b) {
     if (a.u.s.len!=b.u.s.len) return kv_bool(0);
     unsigned char diff=0;
@@ -411,37 +411,6 @@ static KValue k_crypto_xor(KValue a, KValue b) {
     for (size_t i=0;i<n;i++) p[i]=(char)(a.u.s.data[i]^b.u.s.data[i]);
     return kv_res(1,kv_bytesn(p,n));
 }
-static const char k_b64url[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-static KValue k_base64url_encode(KValue v) {
-    size_t n=v.u.s.len; size_t olen=((n+2)/3)*4;
-    char *p=(char*)kalloc(olen+1); size_t j=0;
-    for (size_t i=0;i<n;i+=3) {
-        unsigned int b0=(unsigned char)v.u.s.data[i];
-        unsigned int b1=i+1<n?(unsigned char)v.u.s.data[i+1]:0;
-        unsigned int b2=i+2<n?(unsigned char)v.u.s.data[i+2]:0;
-        unsigned int t=(b0<<16)|(b1<<8)|b2;
-        p[j++]=k_b64url[(t>>18)&0x3f]; p[j++]=k_b64url[(t>>12)&0x3f];
-        if (i+1<n) p[j++]=k_b64url[(t>>6)&0x3f];
-        if (i+2<n) p[j++]=k_b64url[t&0x3f];
-    }
-    p[j]=0;
-    return kv_strn(p,j);
-}
-static KValue k_base64url_decode(KValue v) {
-    size_t n=v.u.s.len;
-    while (n>0 && v.u.s.data[n-1]=='=') n--;
-    size_t olen=(n/4)*3+3; char *p=(char*)kalloc(olen+1); size_t j=0;
-    unsigned int buf=0; int bits=0;
-    for (size_t i=0;i<n;i++) {
-        char c=v.u.s.data[i];
-        const char *f=strchr(k_b64url,c);
-        if (!f) return kv_res(0,kv_cstr("invalid base64url input"));
-        buf=(buf<<6)|(unsigned int)(f-k_b64url); bits+=6;
-        if (bits>=8) { bits-=8; p[j++]=(char)((buf>>bits)&0xff); }
-    }
-    return kv_res(1,kv_bytesn(p,j));
-}
-
 /* ---- obfuscated string literals ---------------------------------------- */
 /* k_obf_str rebuilds a string literal that was XOR-masked at build time. The
    mask is derived from the literal's own length and index, so no key material
@@ -459,15 +428,6 @@ static long long k_norm_index(long long i, long long len) {
     if (i<0) return 0;
     if (i>len) return len;
     return i;
-}
-static KValue k_string_slice(KValue v, KValue s, KValue e) {
-    size_t total=k_utf8_count(v.u.s.data,v.u.s.len);
-    long long start=k_norm_index(s.u.i,(long long)total);
-    long long end=k_norm_index(e.u.i,(long long)total);
-    if (end<start) end=start;
-    size_t b0=k_utf8_off(v.u.s.data,v.u.s.len,(size_t)start);
-    size_t b1=k_utf8_off(v.u.s.data,v.u.s.len,(size_t)end);
-    return kv_res(1,kv_strn(v.u.s.data+b0,b1-b0));
 }
 static KValue k_array_slice_range(KValue a, KValue s, KValue e) {
     if (a.tag!=K_ARRAY) kfail("array_slice_range expects Array[T]");

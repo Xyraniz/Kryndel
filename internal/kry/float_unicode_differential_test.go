@@ -313,7 +313,7 @@ fn main() -> Nil {
 			var native string
 			var code int
 			var err error
-			if interaction.name == "thread_array_result" {
+			if interaction.name == "thread_array_result" || interaction.name == "unicode_substring_bytes" {
 				native, code, err = buildAndRunNativeDirect(t, interaction.source)
 			} else {
 				native, code, err = buildAndRunNativeAOT(t, interaction.source)

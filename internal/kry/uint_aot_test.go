@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestCAOTUnsignedConversionsMatchInterpreter(t *testing.T) {
+func TestNativeUnsignedConversionsMatchInterpreter(t *testing.T) {
 	source := `fn main() -> Nil {
     println(u8(255))
     println(u16(65535))
@@ -20,9 +20,9 @@ func TestCAOTUnsignedConversionsMatchInterpreter(t *testing.T) {
 	if diagnostic != nil {
 		t.Fatalf("interpreter rejected unsigned conversion fixture: %s", diagnostic.Message)
 	}
-	nativeOutput, status, err := buildAndRunNativeAOT(t, source)
+	nativeOutput, status, err := buildAndRunNativeDirect(t, source)
 	if err != nil || status != 0 || nativeOutput != wantOutput {
-		t.Fatalf("C AOT unsigned conversions differ: interpreter=%q; native output=%q status=%d err=%v", wantOutput, nativeOutput, status, err)
+		t.Fatalf("native unsigned conversions differ: interpreter=%q; native output=%q status=%d err=%v", wantOutput, nativeOutput, status, err)
 	}
 
 	for _, test := range []struct {
@@ -39,9 +39,9 @@ func TestCAOTUnsignedConversionsMatchInterpreter(t *testing.T) {
 			if diagnostic == nil || !strings.Contains(diagnostic.Message, test.wantMessage) {
 				t.Fatalf("interpreter error = %#v, want %q", diagnostic, test.wantMessage)
 			}
-			nativeOutput, status, err := buildAndRunNativeAOT(t, test.source)
+			nativeOutput, status, err := buildAndRunNativeDirect(t, test.source)
 			if err != nil || status != 1 || !strings.Contains(nativeOutput, "kryndel: "+diagnostic.Message) {
-				t.Fatalf("C AOT error differs: interpreter=%q; native output=%q status=%d err=%v", diagnostic.Message, nativeOutput, status, err)
+				t.Fatalf("native error differs: interpreter=%q; native output=%q status=%d err=%v", diagnostic.Message, nativeOutput, status, err)
 			}
 		})
 	}

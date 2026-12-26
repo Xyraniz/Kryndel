@@ -163,68 +163,6 @@ static KValue k_some(KValue v) { return kv_opt(1,v); }
 static KValue k_none(void) { return kv_opt(0,kv_nil()); }
 static KValue k_ok(KValue v) { return kv_res(1,v); }
 static KValue k_err(KValue v) { return kv_res(0,v); }
-static KValue k_substring(KValue v, KValue s, KValue n) {
-    size_t total=k_utf8_count(v.u.s.data,v.u.s.len);
-    long long start=s.u.i, cnt=n.u.i;
-    if (start<0 || cnt<0 || start>(long long)total || cnt>(long long)total-start) return kv_res(0,kv_cstr("substring range is out of bounds"));
-    size_t b0=k_utf8_off(v.u.s.data,v.u.s.len,(size_t)start);
-    size_t b1=k_utf8_off(v.u.s.data,v.u.s.len,(size_t)(start+cnt));
-    return kv_res(1,kv_strn(v.u.s.data+b0,b1-b0));
-}
-static KValue k_split(KValue v, KValue sep) {
-    if (sep.u.s.len==0) {
-        size_t n=k_utf8_count(v.u.s.data,v.u.s.len);
-        KValue *p=(KValue*)kalloc(sizeof(KValue)*(n?n:1));
-        size_t c=0,i=0;
-        while (i<v.u.s.len) {
-            unsigned char ch=(unsigned char)v.u.s.data[i]; size_t w;
-            if (ch<0x80) w=1; else if ((ch>>5)==0x6) w=2; else if ((ch>>4)==0xe) w=3; else if ((ch>>3)==0x1e) w=4; else w=1;
-            p[c++]=kv_strn(v.u.s.data+i,w); i+=w;
-        }
-        return kv_arr(p,c);
-    }
-    size_t cap=8,cnt=0; KValue *p=(KValue*)kalloc(sizeof(KValue)*cap);
-    size_t start=0,i=0;
-    while (i+sep.u.s.len<=v.u.s.len) {
-        if (memcmp(v.u.s.data+i,sep.u.s.data,sep.u.s.len)==0) {
-            if (cnt==cap) { cap*=2; KValue *q=(KValue*)kalloc(sizeof(KValue)*cap); memcpy(q,p,sizeof(KValue)*cnt); p=q; }
-            p[cnt++]=kv_strn(v.u.s.data+start,i-start); i+=sep.u.s.len; start=i;
-        } else i++;
-    }
-    if (cnt==cap) { cap*=2; KValue *q=(KValue*)kalloc(sizeof(KValue)*cap); memcpy(q,p,sizeof(KValue)*cnt); p=q; }
-    p[cnt++]=kv_strn(v.u.s.data+start,v.u.s.len-start);
-    return kv_arr(p,cnt);
-}
-static KValue k_replace(KValue v, KValue from, KValue to) {
-    if (from.u.s.len==0) return v;
-    KBuf b; kb_init(&b);
-    size_t i=0;
-    while (i<v.u.s.len) {
-        if (i+from.u.s.len<=v.u.s.len && memcmp(v.u.s.data+i,from.u.s.data,from.u.s.len)==0) {
-            kb_putn(&b,to.u.s.data,to.u.s.len); i+=from.u.s.len;
-        } else { kb_putc(&b,v.u.s.data[i]); i++; }
-    }
-    return kv_strn(b.buf,b.len);
-}
-static KValue k_codepoints(KValue v) {
-    size_t n=k_utf8_count(v.u.s.data,v.u.s.len);
-    KValue *p=(KValue*)kalloc(sizeof(KValue)*(n?n:1));
-    size_t c=0,i=0;
-    while (i<v.u.s.len) {
-        unsigned char ch=(unsigned char)v.u.s.data[i]; long long cp; size_t w;
-        if (ch<0x80) { cp=ch; w=1; }
-        else if ((ch>>5)==0x6) { cp=((ch&0x1f)<<6)|((unsigned char)v.u.s.data[i+1]&0x3f); w=2; }
-        else if ((ch>>4)==0xe) { cp=((ch&0x0f)<<12)|(((unsigned char)v.u.s.data[i+1]&0x3f)<<6)|((unsigned char)v.u.s.data[i+2]&0x3f); w=3; }
-        else { cp=((ch&0x07)<<18)|(((unsigned char)v.u.s.data[i+1]&0x3f)<<12)|(((unsigned char)v.u.s.data[i+2]&0x3f)<<6)|((unsigned char)v.u.s.data[i+3]&0x3f); w=4; }
-        p[c++]=kv_int(cp); i+=w;
-    }
-    return kv_arr(p,c);
-}
-static KValue k_byte_at(KValue v, KValue idx) {
-    long long i=idx.u.i;
-    if (i<0 || i>=(long long)v.u.s.len) return kv_res(0,kv_cstr("index out of range"));
-    return kv_res(1,kv_int((unsigned char)v.u.s.data[i]));
-}
 static const char k_hexd[]="0123456789abcdef";
 static KValue k_hex_encode(KValue v) {
     char *p=(char*)kalloc(v.u.s.len*2+1);
@@ -242,42 +180,6 @@ static KValue k_hex_decode(KValue v) {
         p[i]=(char)((hi<<4)|lo);
     }
     return kv_res(1,kv_bytesn(p,n));
-}
-static const char k_b64[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-static KValue k_base64_encode(KValue v) {
-    size_t n=v.u.s.len; size_t olen=((n+2)/3)*4;
-    char *p=(char*)kalloc(olen+1);
-    size_t j=0;
-    for (size_t i=0;i<n;i+=3) {
-        unsigned int b0=(unsigned char)v.u.s.data[i];
-        unsigned int b1=i+1<n?(unsigned char)v.u.s.data[i+1]:0;
-        unsigned int b2=i+2<n?(unsigned char)v.u.s.data[i+2]:0;
-        unsigned int t=(b0<<16)|(b1<<8)|b2;
-        p[j++]=k_b64[(t>>18)&0x3f]; p[j++]=k_b64[(t>>12)&0x3f];
-        p[j++]=i+1<n?k_b64[(t>>6)&0x3f]:'='; p[j++]=i+2<n?k_b64[t&0x3f]:'=';
-    }
-    p[j]=0;
-    return kv_strn(p,j);
-}
-static KValue k_base64_decode(KValue v) {
-    size_t n=v.u.s.len;
-    if (n%4!=0) return kv_res(0,kv_cstr("invalid base64"));
-    size_t olen=(n/4)*3; char *p=(char*)kalloc(olen+1); size_t j=0;
-    for (size_t i=0;i<n;i+=4) {
-        int q[4];
-        for (int k=0;k<4;k++) {
-            char c=v.u.s.data[i+k];
-            if (c=='=') { q[k]=-2; continue; }
-            const char *f=strchr(k_b64,c);
-            if (!f) return kv_res(0,kv_cstr("invalid base64"));
-            q[k]=(int)(f-k_b64);
-        }
-        unsigned int t=((unsigned)q[0]<<18)|((unsigned)q[1]<<12)|((q[2]<0?0:(unsigned)q[2])<<6)|(q[3]<0?0:(unsigned)q[3]);
-        p[j++]=(char)((t>>16)&0xff);
-        if (q[2]>=0) p[j++]=(char)((t>>8)&0xff);
-        if (q[3]>=0) p[j++]=(char)(t&0xff);
-    }
-    return kv_res(1,kv_bytesn(p,j));
 }
 static KValue k_map_get(KValue m, KValue key) {
     if (m.tag!=K_MAP) kfail("map_get expects Map[K,V]");

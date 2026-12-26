@@ -1503,24 +1503,10 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_ok(%s)", arg(0))
 	case "err":
 		return fmt.Sprintf("k_err(%s)", arg(0))
-	case "substring":
-		return fmt.Sprintf("k_substring(%s, %s, %s)", arg(0), arg(1), arg(2))
-	case "split":
-		return fmt.Sprintf("k_split(%s, %s)", arg(0), arg(1))
-	case "replace":
-		return fmt.Sprintf("k_replace(%s, %s, %s)", arg(0), arg(1), arg(2))
-	case "codepoints":
-		return fmt.Sprintf("k_codepoints(%s)", arg(0))
-	case "byte_at":
-		return fmt.Sprintf("k_byte_at(%s, %s)", arg(0), arg(1))
 	case "hex_encode":
 		return fmt.Sprintf("k_hex_encode(%s)", arg(0))
 	case "hex_decode":
 		return fmt.Sprintf("k_hex_decode(%s)", arg(0))
-	case "base64_encode":
-		return fmt.Sprintf("k_base64_encode(%s)", arg(0))
-	case "base64_decode":
-		return fmt.Sprintf("k_base64_decode(%s)", arg(0))
 	case "map_get":
 		return fmt.Sprintf("k_map_get(%s, %s)", arg(0), arg(1))
 	case "map_insert":
@@ -1619,12 +1605,6 @@ func (g *cgen) builtinCall(e *KIRExpr, b Builtin) string {
 		return fmt.Sprintf("k_crypto_constant_time_equal(%s, %s)", arg(0), arg(1))
 	case "crypto_xor":
 		return fmt.Sprintf("k_crypto_xor(%s, %s)", arg(0), arg(1))
-	case "base64url_encode":
-		return fmt.Sprintf("k_base64url_encode(%s)", arg(0))
-	case "base64url_decode":
-		return fmt.Sprintf("k_base64url_decode(%s)", arg(0))
-	case "string_slice":
-		return fmt.Sprintf("k_string_slice(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "array_slice_range":
 		return fmt.Sprintf("k_array_slice_range(%s, %s, %s)", arg(0), arg(1), arg(2))
 	case "string_format":
